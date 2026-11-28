@@ -1,0 +1,13 @@
+# Pinned with the training image, so a model trained here is a model the scorer can load: the library versions
+# that wrote a booster are the versions that read it back.
+numpy==2.2.6
+pandas==2.3.3
+scipy==1.15.3
+scikit-learn==1.7.2
+lightgbm==4.7.0
+xgboost==3.2.0
+mlflow==3.18.0
+psycopg[binary]==3.2.12
+fastapi==0.162.5
+uvicorn==0.54.0
+pydantic==2.14.3

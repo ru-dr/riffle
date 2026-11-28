@@ -1,0 +1,8 @@
+# Build context for infra/docker/outcome-trainer/Dockerfile (BuildKit reads <Dockerfile>.dockerignore): the
+# trainer, the scorer's model code, the shared feature module, and nothing else.
+*
+!services/trainer/requirements.txt
+!services/trainer/riffle_trainer/
+!services/scorer/riffle_scorer/
+!pipelines/training/outcome_features.py
+**/__pycache__/

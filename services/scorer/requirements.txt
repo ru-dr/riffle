@@ -1,0 +1,14 @@
+# Pinned for the inference image (infra/docker/outcome-inference). numpy, pandas, scipy, lightgbm and xgboost match
+# the training image, so the service scores with the libraries the model was trained with. Full mlflow rather than
+# mlflow-skinny: the registry client and artifact download are what the service depends on, and the full package
+# is the combination the training side (register_model.py) is already run with.
+numpy==2.2.6
+pandas==2.3.3
+scipy==1.15.3
+scikit-learn==1.7.2
+lightgbm==4.7.0
+xgboost==3.2.0
+mlflow==3.18.0
+fastapi==0.162.5
+uvicorn==0.54.0
+pydantic==2.14.3
