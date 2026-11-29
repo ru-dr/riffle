@@ -142,7 +142,7 @@ class Trainer:
                            "repos": fetched.repos}
         if fetched.renamed:
             job.note(f"the table folded {len(fetched.renamed)} column names to lower case "
-                     f"({', '.join(fetched.renamed[:4])} ...); put back, but see services/trainer/schema.sql")
+                     f"({', '.join(fetched.renamed[:4])} ...); put back, but see infra/db/migrations/20261129000001_mined_prs.sql")
         folder = os.path.join(self.registry.work_dir, job.id)
         if job.scope == REPO:
             return self._tenant(job, d, y, repo_of, trainable, rows.weight, folder, counts, fetched)

@@ -54,7 +54,7 @@ def restore_case(frame: pd.DataFrame) -> tuple[pd.DataFrame, list]:
 
     14 of the miner's columns are mixed case (LA, EXP, Entropy, NF ...). Postgres lower-cases an unquoted
     identifier, so such a table answers with `la` where the model wants `LA`, and every one of those features
-    would silently read as blank. schema.sql quotes them; this is what happens when it was not used."""
+    would silently read as blank. The mined_prs migration quotes them; this is what happens when a table did not."""
     want = {c.lower(): c for c in OF.FEATURES + ("repo", "pr_number", "created_at", "closed_at", "head_sha")
             if c != c.lower()}
     renamed = {c: want[c.lower()] for c in frame.columns if c.lower() in want and c not in want.values()}

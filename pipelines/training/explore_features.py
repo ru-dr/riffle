@@ -102,10 +102,6 @@ def _n(count, word):
     return f"{count:,} {word}{'' if count == 1 else 's'}"
 
 
-def _safe(name):
-    return re.sub(r"[^A-Za-z0-9_.-]+", "_", str(name))
-
-
 def _true(df, col):
     """Rows where a yes/no column is True (False where it is missing or the column is absent)."""
     if col not in df.columns:

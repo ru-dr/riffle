@@ -69,8 +69,6 @@ _SEVERITY_RANK = {"LOW": 1, "MODERATE": 2, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4
 _RANK_SEVERITY = {1: "LOW", 2: "MODERATE", 3: "HIGH", 4: "CRITICAL"}
 
 _COUNT_KEYS = ("n_deps_added", "n_deps_upgraded", "n_deps_downgraded", "n_major_bumps")
-_CVE_KEYS = ("osv_vulns_introduced", "osv_vulns_fixed", "ghsa_max_severity_introduced",
-             "ghsa_malware_dep", "vuln_has_fix_available", "osv_ghsa_disagreement")
 
 _EMPTY = {
     "n_deps_added": 0, "n_deps_upgraded": 0, "n_deps_downgraded": 0,
@@ -310,11 +308,6 @@ def _put(deps: dict, name: str, ver) -> None:
 
 def _norm_py(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()       # PEP 503
-
-
-def _parse_manifest(text: str, eco: str) -> dict[str, str]:
-    """Compatibility wrapper: {} where _parse_file cannot read the text."""
-    return _parse_file(text, eco, None) or {}
 
 
 def _parse_file(text: str, eco: str, path: str | None) -> dict | None:

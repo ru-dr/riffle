@@ -15,7 +15,7 @@ jobs:
           BRANCH: ${{ github.head_ref }}
         run: |
           pattern='^(intake|scorer|explainer|app|miner|compiler|pipelines|infra|site|docs|ci|chore|fix|deps)/[a-z0-9]+(-[a-z0-9]+)*$'
-          if [[ "$BRANCH" =~ ^dependabot/ ]] || [[ "$BRANCH" =~ $pattern ]]; then
+          if [[ "$BRANCH" =~ $pattern ]]; then
             echo "ok: $BRANCH"
           else
             echo "::error::Branch '$BRANCH' does not follow docs/adr/0003-branch-and-merge-rules.md"

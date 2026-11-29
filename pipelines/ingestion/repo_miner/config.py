@@ -347,8 +347,9 @@ class Settings:
 DEFAULT = Settings()
 
 
-def _match_any(path: str, patterns: list[str]) -> bool:
-    return any(re.search(p, path, re.IGNORECASE) for p in patterns)
+# Automation accounts (Dependabot, Renovate, github-actions, other [bot] logins), matched as substrings of a
+# lower-cased email or login. One list for the PR-level author_is_bot (mine_repo) and the history features.
+BOT_MARKERS = ("[bot]", "dependabot", "renovate", "github-actions", "greenkeeper")
 
 
 def _union(patterns: list[str]) -> re.Pattern:

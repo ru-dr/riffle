@@ -103,7 +103,7 @@ Steps in `infra/terraform/README.md`, Applying:
 | Merging | It and this branch both change `services/scorer/README.md` and `services/scorer/requirements.txt`; whichever merges second resolves them. The two scorer packages live side by side (`scorer/` the queue worker, `riffle_scorer/` the HTTP API and model library) |
 | Images | After it merges: add `outcome-trainer` (and `outcome-inference` if the HTTP scorer is deployed) to `.github/workflows/images.yml`, then put the trainer's tag in `23-trainer.yaml` |
 | Repo runs and tenants | A repo run must set `app.tenant_id` to read that tenant's rows in `mined_prs` (`riffle_trainer/db.py`); global runs read the public corpus unchanged (ADR 0029) |
-| `schema.sql` | Point it to `infra/db/migrations/20261129000001_mined_prs.sql`, which is now the table's source |
+| `schema.sql` | Done: removed; the trainer and its README point to `infra/db/migrations/20261129000001_mined_prs.sql` |
 | Global versions | `promote.py` holds a trainer's global version until it is tagged `gates=passed` (the bias gates of `model_gates.py`); decide who runs them |
 | Single copy of the model code | Once merged, the queue scorer can import `riffle_scorer.bundle` instead of its copy in `scorer/predict.py` (they were checked identical) |
 

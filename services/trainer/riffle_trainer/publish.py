@@ -19,7 +19,9 @@ Settings:
 from __future__ import annotations
 
 import os
-import re
+
+# The scorer's own naming rule, so a version registered here is the name the scorer resolves.
+from riffle_scorer.registry import model_name
 
 GLOBAL_DESCRIPTION = ("Riffle at-open outcome model (setup G): seen_repos and new_repos bundles, trained by the "
                       "trainer service. The registry decides which version serves.")
@@ -28,13 +30,6 @@ GLOBAL_DESCRIPTION = ("Riffle at-open outcome model (setup G): seen_repos and ne
 def _env(name, default=None):
     v = os.environ.get(name)
     return v if v not in (None, "") else default
-
-
-def model_name(repo: str, template: str) -> str:
-    """facebook/react -> riffle-outcome-facebook-react, as the scorer resolves it."""
-    owner, _, name = repo.partition("/")
-    slug = lambda s: re.sub(r"[^A-Za-z0-9_.-]+", "-", s.strip()).strip("-").lower()  # noqa: E731
-    return template.format(owner=slug(owner), repo=slug(name), slug=slug(repo.replace("/", "-")))
 
 
 class Registry:

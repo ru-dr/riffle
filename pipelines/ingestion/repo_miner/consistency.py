@@ -8,7 +8,7 @@ copies go stale and nothing else would say so. A re-mine changes `mined_at`
 those per PR catches it.
 
 pipelines/training/frames.py carries the same check; the two trees don't share
-code, so keep them in step (tests/test_consistency.py and training's test_frames.py
+code, so keep them in step (tests/test_merge_shards.py and training's test_frames.py
 use the same cases).
 """
 from __future__ import annotations

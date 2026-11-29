@@ -88,8 +88,9 @@ they are never trained on, and `GET /jobs/{id}` reports both counts.
 
 ### The table
 
-`schema.sql` is the table the trainer reads: the miner's columns as `contracts/mined_dataset.schema.json` defines
-them, with the two indexes the trainer's statements use. Every name is quoted, because 14 of the miner's columns
+The trainer reads `mined_prs`, created by the migration `infra/db/migrations/20261129000001_mined_prs.sql`
+(ADR 0029): the miner's columns as `contracts/mined_dataset.schema.json` defines them, plus `tenant_id` for
+row-level security, with the indexes the trainer's statements use. Every name is quoted, because 14 of the miner's columns
 are mixed case (`LA`, `EXP`, `Entropy`, `NF` …) and Postgres folds an unquoted name to lower case; a feature
 called `LA` cannot be found in a column called `la`, so those features would read as blank. The trainer puts the
 names back when it meets such a table and says so in the job log, but the quotes are the place to get it right.

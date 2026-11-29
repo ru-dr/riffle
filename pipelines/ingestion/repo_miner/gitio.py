@@ -25,7 +25,6 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from functools import lru_cache
 from typing import Iterable, NamedTuple
 
 import config
@@ -164,27 +163,6 @@ def default_branch(repo: str) -> str:
             except GitError:
                 continue
     return "HEAD"
-
-
-def _parse_git_time(s: str) -> datetime:
-    """
-    Parse a git ISO-8601 commit time, tolerating the corrupt timezone offsets
-    that appear in some old repo histories (e.g. '...+518:00'). Falls back to
-    parsing just the datetime part as UTC, then to the epoch, rather than
-    letting one bad commit crash a whole PR.
-
-    NOTE: the extractor now reads commit times as Unix epoch seconds (%ct / %at
-    via _parse_git_epoch), which have no timezone string to corrupt. This ISO
-    parser is kept only for any remaining ISO inputs.
-    """
-    s = s.strip()
-    try:
-        return datetime.fromisoformat(s)
-    except ValueError:
-        try:
-            return datetime.fromisoformat(s[:19]).replace(tzinfo=timezone.utc)
-        except ValueError:
-            return datetime.fromtimestamp(0, tz=timezone.utc)
 
 
 def _parse_git_epoch(s: str) -> datetime:
@@ -1157,11 +1135,6 @@ def _epoch() -> datetime:
     return datetime.fromtimestamp(0, tz=timezone.utc)
 
 
-@lru_cache(maxsize=1)
-def _warn_shallow(repo: str) -> bool:
-    return False
-
-
 def changed_files_of_commit(repo: str, sha: str) -> list[str]:
     return [p for _, _, p in numstat(repo, sha)]
 
@@ -1335,16 +1308,6 @@ def first_parent_chain(repo: str, head: str, stop: str | None = None,
         if sha and ct.isdigit():
             out.append((sha, int(ct)))
     return out
-
-
-def commits_behind(repo: str, base: str, target: str) -> int | None:
-    """Number of commits reachable from `target` but not from `base` — i.e. how
-    far `base` is behind `target`. Returns None if the range can't be computed."""
-    out = _run(repo, "rev-list", "--count", f"{base}..{target}", check=False).strip()
-    try:
-        return int(out)
-    except ValueError:
-        return None
 
 
 def commits_in_range(repo: str, base: str, head: str) -> set:

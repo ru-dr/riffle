@@ -14,11 +14,10 @@ from __future__ import annotations
 import bisect
 import hashlib
 import math
-import statistics
 import threading
 from collections import defaultdict, Counter, OrderedDict
 from collections.abc import Mapping
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from itertools import chain
 
 import config
@@ -41,15 +40,12 @@ def _decay(days: float, half_life: float) -> float:
     return 0.5 ** (days / half_life) if half_life > 0 else 0.0
 
 
-_BOT_MARKERS = ("[bot]", "dependabot", "renovate", "github-actions", "greenkeeper")
-
-
 def _is_bot_email(email: str) -> bool:
     """An automation account by its commit email, the same markers mine_repo
     uses for author_is_bot. Bots are not people who know a file, so they are
     left out of NDEV and the line-ownership features."""
     e = (email or "").lower()
-    return any(m in e for m in _BOT_MARKERS)
+    return any(m in e for m in config.BOT_MARKERS)
 
 
 class _BoundedCache:
@@ -924,14 +920,6 @@ def per_file_features(repo: str, base: str, path: str, idx: dict,
 def _windowed_churn(times: list[datetime], base_time: datetime, days: int) -> int:
     cutoff = base_time - timedelta(days=days)
     return sum(1 for t in times if t >= cutoff)
-
-
-def _lizard_ccn(repo: str, sha: str, path: str) -> float | None:
-    """Max cyclomatic complexity of the file at `sha`, via lizard (optional)."""
-    content = gitio.file_content_at(repo, sha, path)
-    if content is None:
-        return None
-    return _lizard_ccn_from_content(content, path)
 
 
 # complexity per (blob sha, path): a file version shared by many PRs' base

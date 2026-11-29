@@ -118,7 +118,6 @@ def _pr_author_identity(repo: str, sha: str) -> tuple[str, str]:
     return email.lower().strip(), name.strip()
 
 
-_BOT_MARKERS = ("[bot]", "dependabot", "renovate", "github-actions", "greenkeeper")
 # specific bot identifiers (not bare first names) so a human named e.g. "Devin"
 # isn't flagged as an AI agent; matched against the author EMAIL
 _AGENT_MARKERS = ("copilot", "cursoragent", "devin-ai", "codex-bot", "chatgpt-codex",
@@ -127,7 +126,7 @@ _AGENT_MARKERS = ("copilot", "cursoragent", "devin-ai", "codex-bot", "chatgpt-co
 
 def _is_bot_identity(email: str, name: str) -> bool:
     s = f"{email} {name}".lower()
-    return any(m in s for m in _BOT_MARKERS)
+    return any(m in s for m in config.BOT_MARKERS)
 
 
 def _is_agent_identity(email: str, name: str) -> bool:
