@@ -13,7 +13,7 @@ Riffle is a self-hosted GitHub App that ranks pull requests by learned risk. The
 - `contracts/`: JSON Schemas (draft 2020-12), the real source of truth, plus `gen_reference.py`.
 - `docs/adr/`: numbered decision records. `docs/contracts.md` holds the schema version history.
 - `docs/infra-handover.md`: the platform's state, how every CI job was checked, and what is pending, by who picks it up. Start there for infra work.
-- `fixtures/config/`: example `riffle.yml` files that must validate against the schemas.
+- `fixtures/config/`: example `riffle.yml` files; `contracts/tests/test_schemas_and_fixtures.py` checks they validate against `org_config.schema.json`.
 - `site/`: the marketing page and `/docs` (Next.js 16, React 19, Tailwind 4, Bun). This is the only part that builds.
 - `pipelines/ingestion/repo_miner/`: the repo miner, the primary source of training data. It writes three tables (see "Repo miner" below). Its `README.md` is the operator guide, `ARCHITECTURE.md` the full reference (why it is built this way, every stage, column, flag and file; also on the docs site as Architecture > Repo miner), and `version.py` holds its version. `pipelines/ingestion/README.md` holds the directory's rule that normalisation lives there.
 - `pipelines/dags/`: Airflow DAGs (scheduling only; a smoke DAG and `riffle_miner`, which shows each miner stage from the run traces and then merges, checks and DVC-versions the tables, ADR 0017). `infra/docker/airflow/`: the Docker Compose stack that runs Airflow locally and on one VM, with its own README (ADR 0013).

@@ -20,7 +20,7 @@ Every rule kind, value, setting and default is listed in
 | `explain.schema.json` | `scorer` → `explainer` (`POST /v1/explain`) | `scorer` | #9 Inference |
 | `mined_features.schema.json` | `scorer` (extractor), `pipelines/ingestion` (repo miner) | `scorer` (model), narrator, `pipelines/training` | #1 Features |
 | `outcome_import.schema.json` | Organisation systems (`POST /v1/outcomes`) | `pipelines` (label mining) | #5 Ingestion |
-| `mined_history.schema.json` | `miner` (Go, ADR 0004) | `pipelines`, `scorer` | #5 Ingestion |
+| `mined_history.schema.json` | none (deprecated: the Go miner of ADR 0004 was never built) | none | #5 Ingestion |
 | `mined_dataset.schema.json` | `pipelines/ingestion` (repo miner), one training row per closed PR | `pipelines/training` | #5 Ingestion |
 | `mined_snapshot.schema.json` | `pipelines/ingestion` (repo miner `snapshots.py`), one row per PR snapshot | `pipelines/training` | #5 Ingestion |
 | `mined_commit_features.schema.json` | `pipelines/ingestion` (repo miner), code features per head commit | `pipelines/training` | #5 Ingestion |
@@ -117,9 +117,10 @@ unflatten(flat, schema)   # back to the document; the schema decides list vs obj
   `test_contract_sync.py` checks that each mined schema's recorded miner version
   is not ahead of `version.py` and has a row in `docs/contracts.md`.
 - `contracts/tests/test_flatten.py` round-trips the files in `fixtures/config/`
-  through the flat form. Nothing in CI yet validates the schemas against the
-  draft 2020-12 meta-schema or the fixtures against their schemas, and there is
-  no `invalid/` fixture directory.
+  through the flat form, and `contracts/tests/test_schemas_and_fixtures.py`
+  checks every schema against the draft 2020-12 meta-schema and every
+  `fixtures/config/*.riffle.yml` against `org_config.schema.json`. There is no
+  `invalid/` fixture directory yet.
 - `x-riffle-code-checks` rules are tested in the consuming service, not here.
 
 ## Open decisions

@@ -170,7 +170,7 @@ flowchart TD
 | `scout.py` | Metadata-only ranking of candidate repos (no clone). |
 | `llm_compare.py` | Compares two LLM models on the same diffs, per flag agreement. |
 | `audit_export.py` | Stratified CSV for the human label audit. |
-| `repos.txt`, `repos_web_ts.txt`, `repos_vite.txt` | Repository lists (see 15.1). |
+| `repos.txt`, `repos_web_ts.txt` | Repository lists (see 15.1). |
 | `.env.example`, `requirements.txt` | Config template and optional dependencies. |
 | `tests/` | See section 19. |
 
@@ -1261,7 +1261,6 @@ The Go history miner (`services/miner`, ADR 0004) writes a manifest and six Parq
 | --- | --- |
 | `repos.txt` | The 100-repo corpus (v1 #1-50, v2 #51-100) from `site/content/docs/dataset-plan.md`, each with a `# Train/Val/Test [~N commits]` comment; the split labels are for reference, the miner ignores comments except the two tags. |
 | `repos_web_ts.txt` | The first domain (ADR 0011): JavaScript/TypeScript web repos tagged `[domain: web-ts]`, with `[N PRs]`, `[~N commits]` (GitHub API, 2026-10-19) and `[monorepo]` on app monorepos; the header records what was left out and why (e.g. TypeScript is now Go, pnpm is Rust, nodejs/node uses a commit queue, angular has its own merge tooling, electron is mostly backport bots, astro is two-thirds bot PRs, sentry/posthog have few outside PRs). Hold out 6 to 8 repos for validation and 6 to 8 for test, at least one monorepo in each. |
-| `repos_vite.txt` | A one-repo list for the night-1 pilot (`vitejs/vite`). |
 | `.env` | Auto-loaded at import (`GITHUB_TOKEN`, `LLM_*`); real shell variables win over `.env`; looked up in the package dir, then the current directory. Gitignored. `.env.example` is the template. |
 
 ### 15.2 Outputs and caches (all under the working directory unless noted)

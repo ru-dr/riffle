@@ -22,8 +22,8 @@ not have an unclear review process of its own.
   `compiler/` were added by ADR 0004.
 - Other work uses a type prefix: `docs/` (docs and ADRs only), `ci/` (GitHub
   Actions), `chore/` (repo hygiene, config, tooling), `fix/` (bug fixes that
-  cross areas), `deps/` (manual dependency bumps). Dependabot keeps its own
-  branch names.
+  cross areas), `deps/` (dependency bumps, made by hand: Dependabot is off,
+  ADR 0031).
 - No direct pushes to `main`. Every change goes through a PR.
 - CI must be green before merge.
 - One approval from the named reviewer. If they have not responded within 24

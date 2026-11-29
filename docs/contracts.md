@@ -100,3 +100,4 @@ Earlier drafts (1–4) were never merged and need no migration.
 | Version | Date | Changes |
 | --- | --- | --- |
 | 1.0 | 2026-09-29 | Go miner run manifest and six Parquet tables (ADR 0004) |
+| 1.1 | 2026-11-28 | Marked `deprecated`: the Go miner was never built; the repo miner's `mined_*` tables and `mined_prs` replaced it. No key changes |

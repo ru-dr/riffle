@@ -1010,9 +1010,9 @@ One row of the training dataset written by the repo miner (pipelines/ingestion/r
 
 ## Riffle mined history manifest (`mined_history.schema.json`)
 
-**Version:** 1.0
+**Version:** 1.1
 
-Manifest written by the Go history miner (services/miner) for one repository and one run, next to the Parquet tables it lists. pipelines/ and scorer read the tables only through this manifest. Tables are raw history, not model features: every feature is computed in Python from these tables, in training and serving alike. Data stays inside the installation; author emails are stored only as salted hashes. A run is usable only when status is complete; partial runs carry a checkpoint and are resumed, never read.
+Superseded: nothing writes or reads this manifest. The Go history miner (services/miner, ADR 0004) was never built; the Python repo miner writes the mined_dataset, mined_snapshot and mined_commit_features tables instead (ADR 0007), and the live path reads mined_prs (ADR 0029). Kept so the history of the contract stays readable. Manifest written by the Go history miner (services/miner) for one repository and one run, next to the Parquet tables it lists. pipelines/ and scorer read the tables only through this manifest. Tables are raw history, not model features: every feature is computed in Python from these tables, in training and serving alike. Data stays inside the installation; author emails are stored only as salted hashes. A run is usable only when status is complete; partial runs carry a checkpoint and are resumed, never read.
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
