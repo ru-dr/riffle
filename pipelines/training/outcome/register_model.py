@@ -4,7 +4,6 @@ and is not worse than the model currently in service (guidelines 2.6, 4, 7.4, 7.
 
     python register_model.py                       # after the notebook and bias_report.py
     python register_model.py --data riffle_mined_v0.1.zip --note "open-now fix"
-    python register_model.py --rollback            # point 'champion' back at the previous version
 
 What it does
   1. Runs model_gates.py on eval/ (validation and bias). Any failure: nothing is registered.
@@ -14,9 +13,11 @@ What it does
      seeds, feature count, build time), the git commit, the data file's hash when --data is given; every metric of
      both splits from eval/*/summary.json; the bias numbers; and as artifacts the model files (models/seen_repos,
      models/new_repos), the eval reports and the bias reports.
-  4. Registers the run's model folder as a new version of MODEL_NAME, tags it with its scores, moves the alias
-     'champion' to it and the alias 'previous' to the version it replaces.
---rollback moves 'champion' back to 'previous' (and 'previous' to the one before it, if tagged).
+  4. Registers the run's model folder as a new version of MODEL_NAME, tagged with its scores and gates=passed.
+
+It never moves an alias. promote.py (ADR 0030) is the only thing that sets @champion and @previous, for this model
+and every repo model, and it holds the rollback: python promote.py --rollback riffle-outcome-setup-g --apply.
+The daily promote-models CronJob decides the new version; run promote.py --apply to decide it at once.
 
 Where: $MLFLOW_TRACKING_URI if set (a team server, or one backed by the team's GCS bucket); otherwise a local
 SQLite store at mlruns/mlflow.db in this folder, with artifacts in mlruns/artifacts (gitignored). Needs mlflow.
@@ -155,34 +156,13 @@ def register(args):
     except Exception:  # noqa: BLE001  already exists
         pass
     keep = ("by_repo_skill", "by_repo_calibration_error", "by_repo_brier", "by_pr_skill", "bias_ff_newcomer")
-    mv = client.create_model_version(MODEL_NAME, source=f"{artifact_uri}/model", run_id=run_id,
-                                     tags={k: f"{mets[k]:.6f}" for k in keep if k in mets})
-    if champ is not None:
-        client.set_registered_model_alias(MODEL_NAME, "previous", champ.version)
-        client.set_model_version_tag(MODEL_NAME, mv.version, "replaces", str(champ.version))
-    client.set_registered_model_alias(MODEL_NAME, "champion", mv.version)
-    print(f"registered {MODEL_NAME} version {mv.version} as champion (run {run_id}) in {uri}"
-          + (f"; version {champ.version} is now 'previous'" if champ is not None else ""))
+    # gates=passed goes on the version, which is where promote.py reads it (a run tag alone left the version held).
+    tags = {k: f"{mets[k]:.6f}" for k in keep if k in mets}
+    tags["gates"] = "passed"
+    mv = client.create_model_version(MODEL_NAME, source=f"{artifact_uri}/model", run_id=run_id, tags=tags)
+    print(f"registered {MODEL_NAME} version {mv.version} (run {run_id}) in {uri}; promote.py decides whether it "
+          "becomes champion")
     return mv.version
-
-
-def rollback(args):
-    import mlflow
-    from mlflow.tracking import MlflowClient
-
-    uri = setup(mlflow, args.tracking_uri)
-    client = MlflowClient()
-    champ, prev = champion(client, MODEL_NAME), champion(client, MODEL_NAME, "previous")
-    if champ is None or prev is None:
-        raise SystemExit("nothing to roll back to: no 'previous' version")
-    client.set_registered_model_alias(MODEL_NAME, "champion", prev.version)
-    before = (prev.tags or {}).get("replaces")
-    if before:
-        client.set_registered_model_alias(MODEL_NAME, "previous", before)
-    else:
-        client.delete_registered_model_alias(MODEL_NAME, "previous")
-    print(f"champion rolled back from version {champ.version} to {prev.version} in {uri}")
-    return prev.version
 
 
 def main(argv=None):
@@ -194,11 +174,10 @@ def main(argv=None):
     ap.add_argument("--tracking-uri", help="MLflow tracking URI (default $MLFLOW_TRACKING_URI, else a local store)")
     ap.add_argument("--note", help="a short name for this run")
     ap.add_argument("--force", action="store_true", help="register even if worse than the champion")
-    ap.add_argument("--rollback", action="store_true", help="move 'champion' back to the previous version")
     args = ap.parse_args(argv)
     if args.data and not os.path.isfile(args.data):
         args.data = None
-    rollback(args) if args.rollback else register(args)
+    register(args)
     return 0
 
 

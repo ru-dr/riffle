@@ -5,9 +5,9 @@
 #   1. fetch-data  copies the data release from the snapshots bucket
 #   2. train       the outcome model container (infra/docker/outcome-training): notebook,
 #                  bias report, SHAP and model_gates.py; exits 1 if a gate fails
-#   3. register    register_model.py: registers the run in MLflow and moves @champion to it only if
-#                  it is not worse than the champion (ADR 0030); a weaker run is not registered, and
-#                  that never fails the job (the champion simply stays)
+#   3. register    register_model.py: registers the run in MLflow (no alias) only if it is not worse
+#                  than the champion; a weaker run is not registered, and that never fails the job.
+#                  promote-models (promote.py, ADR 0030) decides whether it becomes @champion
 #   4. publish     copies the results (models, eval, notebook) to the models bucket, under
 #                  runs/<job name>/; only reached when every gate passed
 #
@@ -91,7 +91,7 @@ spec:
                 - >-
                   python register_model.py --models /out/models --eval /out/eval
                   --tracking-uri "$MLFLOW_TRACKING_URI" --note "weekly $JOB_NAME"
-                  || echo "not registered: the champion stays (see above)"
+                  || echo "not registered (see above)"
               env:
                 - { name: MLFLOW_TRACKING_URI, value: "http://mlflow.riffle-ml.svc:5000" }
                 - { name: HOME, value: /tmp }

@@ -116,13 +116,13 @@ Application's `image.tag`. Services still to write follow `services/<name>/READM
 `platform/training` runs the outcome model container (`infra/docker/outcome-training`, the same
 one that runs on a laptop) every Sunday at 02:00 UTC as a Job in the Kueue queue `training`:
 fetch the data release from the snapshots bucket, train and run the gates, register the run in
-MLflow with `register_model.py` (it moves `@champion` only if the run is not worse; a weaker run
+MLflow with `register_model.py` (no alias: `promote-models` decides `@champion`; a weaker run
 is not registered and the job still succeeds), then copy the results to
 `gs://<models bucket>/runs/<job name>/`. A failed gate stops the run at once; a Spot preemption
 starts it again.
 
 `promote-models` (`platform/training/promote.yaml`) runs `pipelines/training/outcome/promote.py`
-daily at 06:00 UTC as the `retrain` account (ADR 0030). For every `riffle-outcome-*` model, the newest
+daily at 06:00 UTC as the `retrain` account (ADR 0030). It is the only thing that moves `@champion`. For every `riffle-outcome-*` model, the newest
 undecided version becomes `@champion` only if its validation skill is not worse than the one it
 replaces; the replaced one becomes `@previous`, and a worse one is tagged rejected. Versions older
 than 90 days beyond `@champion`, `@previous` and the newest 5 are deleted. Rollback:

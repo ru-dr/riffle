@@ -80,20 +80,21 @@ compiler; until then every tenant gets the defaults.
 
 The model is not in the image. The scorer downloads the version that the alias `champion` points
 to, through the MLflow server. `register_model.py` uploads both folders (`seen_repos`, `new_repos`)
-after the gates pass, and moves `champion`:
+after the gates pass, and `promote.py` makes the version `champion` (ADR 0030):
 
 ```bash
 kubectl -n riffle-ml port-forward svc/mlflow 5000:5000 &
 cd pipelines/training/outcome
 python register_model.py --tracking-uri http://localhost:5000 --note "first upload"
+python promote.py --tracking-uri http://localhost:5000 --apply      # or wait for the daily promote-models run
 ```
 
 Then set the tag `miner_version` on that model version in the MLflow UI (Models >
 riffle-outcome-setup-g > the version). Use the miner version the training data was mined with, for
 example `7.2.2`. The scorer then refuses rows from another miner MAJOR version. Without the tag,
 the version is recorded but not checked. Within a minute the scorer logs `model in service` and
-`riffle_scorer_model_info` shows the new version. `python register_model.py --rollback` points
-`champion` back to the previous version.
+`riffle_scorer_model_info` shows the new version. `python promote.py --rollback riffle-outcome-setup-g --apply`
+points `champion` back to the previous version.
 
 ## Configuration
 

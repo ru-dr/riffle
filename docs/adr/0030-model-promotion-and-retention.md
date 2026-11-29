@@ -22,6 +22,7 @@ The trainer service registers every version without an alias and says "the regis
 - **Rollback:** `promote.py --rollback <model> --apply` moves `@champion` back to `@previous`, and `@previous` to the version that one replaced when it is still there.
 - **Every decision is recorded on the version** as tags (`promotion`, `promoted_at`, `replaces`, `compared_with`, `reason`). Every score records the exact model that made it (`score_results.model_version`, `<model>/<version>/<bundle>`).
 - The weekly training CronJob registers its run with `register_model.py` (the image now has `mlflow-skinny`). A weaker run is not registered, and that never fails the job.
+- **`promote.py` is the only thing that moves `@champion` and `@previous`**, for the global model as for repo models. `register_model.py` registers a version with `gates=passed` on it and never sets an alias, and it has no rollback of its own: two writers of one alias could undo each other's decisions (a rollback reversed by the next promotion, or a version promotion rejected pushed live by hand). A new global version therefore serves after the next daily run, or at once with `promote.py --apply`.
 
 ## Options not taken
 
