@@ -46,7 +46,7 @@ The outcome model (`lgbm_history`) returns P(lands_clean), P(lands_after_rework)
 
 - New contract `contracts/score_result.schema.json`. `contracts/org_config.schema.json` gains the `ranking` block, which is a config schema version bump (ADR 0006). `docs/contracts.md` and `contracts/REFERENCE.md` need regenerating.
 - The scorer computes `rank_score` from `score_result`. `rank_bands` and `pr_output.show_score` refer to `rank_score`; `risk_score` keeps its ADR 0009 meaning (`risk`).
-- `pipelines/narrator/reasons.py` reads the active formula. `pipelines/training/train_why.py` already produces the why probabilities.
+- `pipelines/narrator/reasons.py` reads the active formula. Setup G's reason model (ADR 0023) produces the why probabilities (`p_reason_*`); `pipelines/training/train_why.py`, which produced them when this was written, is kept at the tag `archive/pre-setup-g`.
 - `risk_first` depends on a `label_bad` model (ADR 0002), which is not trained yet.
 - Invariants: the formula is deterministic, so no LLM is on the scoring path. Floors still apply, so nothing skips review. Riffle still never blocks merges, nothing leaves the installation, and every input is a point-in-time prediction. No conflict.
 

@@ -8,7 +8,7 @@ scored by the same evaluation script on the same PRs, with the same truth labels
 
 - **Data**: the v0.1 release (`dataset_merged.parquet`, 23 repos), outside-contributor PRs at least 180 days old
   with an at-open diff: 64,788 PRs. Setup G scores PRs from 90 days, so the 2,762 PRs only it has are left out.
-- **Split**: Ananth's 5 by-repo folds (`fold_predictions.ananth_fold`): every repo is predicted by models that never
+- **Split**: Ananth's 5 by-repo folds (`fold_predictions.ananth_fold`, at tag `archive/pre-setup-g`): every repo is predicted by models that never
   saw it, and the same repos are held out together for every pipeline.
 - **Leaks**: every pipeline is run without the features found to leak the outcome: the PR body and the similarity
   features built from it (read as they are at mining time, not at open), `author_association` and the repo signals
@@ -25,6 +25,10 @@ scored by the same evaluation script on the same PRs, with the same truth labels
 
 ## The four pipelines
 
+Setup G won and is the model in service. The other three pipelines' code was removed from `main` afterwards and is
+kept at the git tag **`archive/pre-setup-g`** (`git checkout archive/pre-setup-g`), so the paths below for Nishit,
+Preeyal and Rudra refer to that tag.
+
 | | Setup G (Ananth) | Nishit v3 | Preeyal | Rudra |
 |---|---|---|---|---|
 | Code | `pipelines/training/outcome/` | `pipelines/training/` (`prepare_training_data.py`, `fold_predictions.py`) | `pipelines/training/preeyal_riffle_model/training/by_repo_v2.py` | `pipelines/training/rudra_riffle_model/code/by_repo_v3.py` |
@@ -38,6 +42,8 @@ Preeyal's run uses the earlier v2 table, which still had `ai_agent_authored` and
 on recovered diffs; the other three use the stricter table.
 
 ## Reproducing it
+
+Run the first three commands from a checkout of the tag `archive/pre-setup-g`.
 
 ```powershell
 # predictions on the shared folds (each writes predictions.csv in the eval_script.py layout)
