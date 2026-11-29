@@ -3,8 +3,7 @@
 Airflow DAGs. Scheduling only — the work itself lives in `ingestion/` and
 `training/` so it stays runnable without Airflow.
 
-`riffle_smoke.py` is a check that the Airflow stack works; delete it once a real DAG
-exists. The stack that runs these DAGs is in
+The stack that runs these DAGs is in
 [`infra/docker/airflow`](../../infra/docker/airflow).
 
 `riffle_miner.py` draws the repo miner as a graph: one task per per-repo stage

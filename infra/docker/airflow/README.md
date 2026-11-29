@@ -41,8 +41,8 @@ docker compose ps          # wait for the apiserver and scheduler to be healthy 
 ```
 
 Open http://localhost:8080 and sign in as one of the users from `AIRFLOW_USERS`.
-`riffle_smoke` is a check that the stack works; DAGs start paused, so unpause
-it to run it.
+DAGs start paused: unpause `riffle_miner` to run it (see
+[`pipelines/dags`](../../../pipelines/dags/README.md)).
 
 ## Users
 
@@ -128,5 +128,3 @@ The helper scripts in `scripts/` have tests:
   the machine, and offboarding means editing it by hand. Use an SSO auth manager
   (Google sign-in) once the team grows.
 - No TLS, and no Cloud SQL or Secret Manager integration.
-- No DAGs beyond `riffle_smoke`. The expected ones are listed in
-  [`pipelines/dags`](../../../pipelines/dags/README.md).

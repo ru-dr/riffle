@@ -49,13 +49,13 @@ with CI's versions:
 | `intake` (Go 1.27.4, race detector) | All packages ok, `gofmt` and `go vet` clean |
 | `scorer` (with Postgres 17) | 51 passed, 1 skipped (needs the trained model: `RIFFLE_MODEL_DIR`) |
 | `scorelog-writer` (with Postgres 17) | 24 passed |
-| `aidev` | 117 passed, 3 skipped (network) |
+| `aidev` | 117 passed, 3 skipped (network). The package and its job were removed later: AIDev is not ingested (ADR 0009) |
 | `terraform` (1.9.8) | `fmt` clean, both roots valid |
 | `images.yml` | intake, outcome-training, scorer, scorelog-writer images build |
 | Workflows | `actionlint` clean |
 | Kubernetes | All 19 Argo CD Applications and the Argo CD install render; 319 resources, 0 invalid (kubeconform, with the CRD catalog) |
 
-The miner's tests need `git`, and two logging and aidev tests need `docker` and `git`; GitHub's runners
+The miner's tests need `git`, and two logging tests need `docker` and `git`; GitHub's runners
 have both.
 
 ## Before the first apply (infra owner)

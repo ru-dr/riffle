@@ -61,10 +61,6 @@ cd services/scorelog-writer && python -m pytest tests -q   # CI job `scorelog-wr
 cd services/trainer && python -m pytest tests -q   # CI job `trainer`: fakes for Postgres, MLflow and the boosters
 ```
 
-```bash
-python -m pytest pipelines/ingestion/aidev/tests -q   # CI job `aidev`: offline; add RUN_NETWORK_TESTS=1 to also query Hugging Face
-```
-
 The miner tests need no network, no semgrep and no LLM; CI never runs those. Tests that need pandas skip themselves when it is absent.
 
 ## Repo miner (`pipelines/ingestion/repo_miner/`)
@@ -118,4 +114,4 @@ The miner tests need no network, no semgrep and no LLM; CI never runs those. Tes
   - Status stays `Proposed` unless the owners agreed.
   - Never edit an Accepted decision; supersede it with a new ADR.
   - Use British spelling, plain language, no emoji, and no invented facts (unknowns go under `## Open`).
-- When adding CI for a new service, add a separate job per service instead of extending the `site` build job. CI (`.github/workflows/ci.yml`) has one job per area: `build` (the site), `contracts` (schemas, flat form and the miner on core dependencies), `pipelines` (miner, training loader and Airflow scripts, with pandas), `model-gates`, `logging`, `intake`, `scorer`, `trainer`, `scorelog-writer`, `aidev` and `terraform`. Only `build` and `branch-name` are required checks. `images.yml` builds and pushes the service images.
+- When adding CI for a new service, add a separate job per service instead of extending the `site` build job. CI (`.github/workflows/ci.yml`) has one job per area: `build` (the site), `contracts` (schemas, flat form and the miner on core dependencies), `pipelines` (miner, training loader and Airflow scripts, with pandas), `model-gates`, `logging`, `intake`, `scorer`, `trainer`, `scorelog-writer` and `terraform`. Only `build` and `branch-name` are required checks. `images.yml` builds and pushes the service images.
