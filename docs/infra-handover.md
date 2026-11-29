@@ -148,7 +148,7 @@ Steps in `infra/terraform/README.md`, Applying:
 
 ## Open points in accepted decisions
 
-ADRs 0024 to 0030 are accepted. Some leave points open: ADR 0025 leaves the workflow engine, the
+ADRs 0024 to 0031 are accepted. Some leave points open: ADR 0025 leaves the workflow engine, the
 grace period and key caching open, and ADR 0024 leaves the score log's retention open.
 
 ## Things to know

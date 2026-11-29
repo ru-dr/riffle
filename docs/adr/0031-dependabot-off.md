@@ -1,7 +1,7 @@
 # 0031: Dependabot is off; dependencies are bumped by hand
 
 - **Date:** 2026-11-28
-- **Status:** Proposed
+- **Status:** Accepted
 - **Owners:** #10 Deployment & CI/CD
 
 ## Context
