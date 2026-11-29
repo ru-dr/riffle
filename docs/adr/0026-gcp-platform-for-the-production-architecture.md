@@ -1,7 +1,7 @@
 # 0026: Run the production architecture on GCP
 
 - **Date:** 2026-11-26
-- **Status:** Proposed
+- **Status:** Accepted
 - **Owners:** #10 Deployment & CI/CD (to confirm, see Open)
 
 ## Context

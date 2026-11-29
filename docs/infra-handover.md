@@ -111,7 +111,7 @@ Steps in `infra/terraform/README.md`, Applying:
 
 | Item | Notes |
 | --- | --- |
-| Three miner changes | GitHub App login, a saved clone and history index, callable as a library (`services/pr-miner/README.md`) |
+| Two miner changes | A saved clone and history index, callable as a library with the token passed in. GitHub App login is the service's own work; batch dataset runs keep personal tokens (`services/pr-miner/README.md`) |
 | The pr-miner service | `pr-events` → a `mined_dataset` row → `pr-features` (ADR 0027). Its identity, secret and topic exist |
 | Writing `mined_prs` | The public corpus load (from the team store), the pr-miner when a PR closes, the install backfill, the outcome labeller (ADR 0029). Until then every repo scores as if it had no history and the trainer has nothing to read |
 
@@ -146,11 +146,10 @@ Steps in `infra/terraform/README.md`, Applying:
 | Score log reader | ADR 0024's loader beside `pipelines/training/frames.py` |
 | Repo-specific model | For premium; the scorer serves `new_repos` only (`layer_weight` 0) |
 
-## Decisions still Proposed
+## Open points in accepted decisions
 
-These need their owners' agreement: ADR 0026 (GCP platform), 0027 (live PR rows from the repo miner),
-0028 (tenant data keys in Postgres), 0029 (mined PR rows in Postgres), 0030 (model promotion and retention). ADR 0025 leaves the workflow engine, the grace period and key
-caching open. ADR 0024 leaves the score log's retention open.
+ADRs 0024 to 0030 are accepted. Some leave points open: ADR 0025 leaves the workflow engine, the
+grace period and key caching open, and ADR 0024 leaves the score log's retention open.
 
 ## Things to know
 

@@ -1,7 +1,7 @@
 # 0027: Score live PRs from rows made by the repo miner
 
 - **Date:** 2026-11-27
-- **Status:** Proposed
+- **Status:** Accepted
 - **Owners:** #9 Inference, with #5 Data ingestion (to confirm, see Open)
 
 ## Context

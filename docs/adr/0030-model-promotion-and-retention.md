@@ -1,7 +1,7 @@
 # 0030: Promote a model version only if it is not worse, and remove old versions
 
 - **Date:** 2026-11-28
-- **Status:** Proposed
+- **Status:** Accepted
 - **Owners:** #2 Training, with #9 Inference (to confirm, see Open)
 
 ## Context

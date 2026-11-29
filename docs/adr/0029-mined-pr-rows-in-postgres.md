@@ -1,7 +1,7 @@
 # 0029: Keep mined PR rows in Postgres, for training and for the scorer's history
 
 - **Date:** 2026-11-28
-- **Status:** Proposed
+- **Status:** Accepted
 - **Owners:** #9 Inference and #2 Training, with #10 Deployment & CI/CD (to confirm, see Open)
 
 ## Context

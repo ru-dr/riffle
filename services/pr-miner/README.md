@@ -4,7 +4,7 @@ Turns each PR event into the row the model was trained on: a row of
 `contracts/mined_dataset.schema.json`, made by the repo miner's own code, published as a
 `PrFeatures` message (`contracts/pr_features.schema.json`) for the scorer. ADR 0027.
 
-> Not built yet. It needs three changes in the miner first (below).
+> Not built yet. It needs two changes in the miner first (below).
 
 ```
 pr-events ─► pr-miner ─► pr-features ─► scorer
@@ -31,9 +31,18 @@ Invariants:
 
 | Change | Why |
 | --- | --- |
-| Log in as the GitHub App (installation token per tenant) | It uses personal tokens today |
-| Reuse a saved clone and history index | It rebuilds them per run, which takes hours on a big repo |
-| Callable as a library (`mine_pr()` with the saved setup) | It is a command-line batch tool today |
+| Reuse a saved clone and history index passed in by the caller | It rebuilds them per run, which takes hours on a big repo |
+| Callable as a library (`mine_pr()` with the token and the saved setup passed in) | It is a command-line batch tool today |
+
+Batch runs that build the training dataset keep personal tokens and do not change.
+
+## What this service does itself
+
+- **Logs in as the GitHub App.** It gets an installation token per tenant and passes it to
+  `mine_pr()`; the miner already takes a token as a setting (`github_token` in its `config.py`).
+  Installation tokens last one hour, so it gets a fresh one for each PR, and the install backfill
+  refreshes it between PRs.
+- **Keeps the repo copies and history indexes** in the `snapshots` bucket and hands them to the miner.
 
 ## Deploy (when built)
 

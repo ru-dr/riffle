@@ -1,7 +1,7 @@
 # 0028: Keep tenant data keys in Postgres and encrypt score log files on the client
 
 - **Date:** 2026-11-27
-- **Status:** Proposed
+- **Status:** Accepted
 - **Owners:** #10 Deployment & CI/CD, with #9 Inference (to confirm, see Open)
 
 ## Context
