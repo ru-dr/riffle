@@ -1,0 +1,18 @@
+cd ~/proyecto/riffle
+git checkout pipelines/ci-snapshot
+git pull
+export GITHUB_TOKEN=github_pat_YOUR_TOKEN_HERE
+cd pipelines/ingestion/ci-snapshot/bin
+tmux new -s ci
+
+# window 1
+./ci-snapshot-linux-amd64 -mode commits
+./ci-snapshot-linux-amd64 -mode prs -shard 1/2
+
+# window 2 (Ctrl+b c)
+./ci-snapshot-linux-amd64 -mode checks
+
+# after all finish
+cd ~/proyecto/riffle-data
+tar czf ci-snapshot-2026-09-30.tar.gz ci-snapshot
+sha256sum ci-snapshot-2026-09-30.tar.gz > ci-snapshot-2026-09-30.tar.gz.sha256

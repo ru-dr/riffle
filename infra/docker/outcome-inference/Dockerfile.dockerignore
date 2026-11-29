@@ -1,0 +1,7 @@
+# Build context for infra/docker/outcome-inference/Dockerfile (BuildKit reads <Dockerfile>.dockerignore): only the
+# service, its requirements and the shared feature module reach the build.
+*
+!services/scorer/requirements.txt
+!services/scorer/riffle_scorer/
+!pipelines/training/outcome_features.py
+**/__pycache__/

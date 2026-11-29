@@ -1,5 +1,7 @@
 # The model libraries are pinned to the training image's versions (infra/docker/outcome-training/requirements.txt),
 # so a saved model loads and computes here exactly as it did in training; tests/test_same_as_training.py checks it.
+# Both images use this file: services/scorer/Dockerfile (the Pub/Sub scorer) and infra/docker/outcome-inference
+# (the riffle_scorer HTTP API).
 numpy==2.2.6
 pandas==2.3.3
 pyarrow==25.0.1
@@ -7,9 +9,15 @@ scipy==1.15.3
 scikit-learn==1.7.2
 lightgbm==4.7.0
 xgboost==3.2.0
-# The service.
-mlflow-skinny==3.18.0
+# Full mlflow rather than mlflow-skinny: riffle_scorer's registry client and artifact download are run with the
+# full package, which is the combination the training side (register_model.py) uses. It includes mlflow-skinny.
+mlflow==3.18.0
+# The Pub/Sub scorer (scorer/).
 google-cloud-pubsub==2.44.0
 psycopg[binary]==3.3.9
 prometheus-client==0.26.0
 jsonschema==4.23.0
+# The HTTP API (riffle_scorer/).
+fastapi==0.162.5
+uvicorn==0.54.0
+pydantic==2.14.3
