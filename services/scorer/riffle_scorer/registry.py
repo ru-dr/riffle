@@ -7,7 +7,7 @@ global model. Both come from the MLflow registry at MLFLOW_TRACKING_URI.
 
 Downloads are cached on disk by model name and version, so a restart or a second request reuses the files; a
 version is immutable, so a cached copy never goes stale. What can change is which version `@champion` points at,
-so the alias is resolved again every CHAMPION_TTL seconds (and immediately on /reload).
+so the alias is resolved again every CHAMPION_TTL seconds.
 
 Settings, all optional except the tracking URI:
   MLFLOW_TRACKING_URI      the registry, e.g. http://mlflow:5000

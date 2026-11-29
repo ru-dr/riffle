@@ -1,4 +1,5 @@
-"""riffle scorer: the inference service for the at-open outcome model (ADR 0023)."""
+"""riffle_scorer: the at-open outcome model library (ADR 0023) the trainer builds on: bundle loading and scoring
+(bundle.py) and champion resolution (registry.py). Not the deployed scorer, which is services/scorer/scorer/."""
 import os
 import sys
 
