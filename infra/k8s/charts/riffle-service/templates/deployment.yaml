@@ -38,6 +38,9 @@ spec:
       terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
+        {{- with .Values.runAsUser }}
+        runAsUser: {{ . }}
+        {{- end }}
         seccompProfile:
           type: RuntimeDefault
       # Spread over the region's zones, so one zone failing leaves the rest running.
@@ -62,6 +65,9 @@ spec:
             - --structured-logs
             - --health-check
             - --http-address=0.0.0.0
+            # Not the proxy's default 9090: that is the service's metrics port, and the containers
+            # of a pod share one network, so both cannot listen on it.
+            - --http-port=9801
             - $(DB_CONNECTION_NAME)
           envFrom:
             - configMapRef:
@@ -69,7 +75,7 @@ spec:
           startupProbe:
             httpGet:
               path: /startup
-              port: 9090
+              port: 9801
             periodSeconds: 2
             failureThreshold: 30
           securityContext:

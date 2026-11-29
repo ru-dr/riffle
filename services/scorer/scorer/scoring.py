@@ -26,6 +26,7 @@ import jsonschema
 from prometheus_client import Counter
 
 from . import predict, ranking
+from .models import REPO
 
 log = logging.getLogger("scorer")
 
@@ -122,10 +123,11 @@ class Scorer:
         row = msg["row"]
         if not predict.is_outside_contributor(row):
             return unranked(record, "not_outside_contributor")
-        model = self.models.current
+        model = self.models.for_repo(msg["repo"])      # the repo's own model, else the global one
         if model is None:
             return unranked(record, "model_unavailable")
         record["model_version"] = model.model_version
+        record["layer_weight"] = 1.0 if model.source == REPO else 0.0
         if not same_major(msg["miner_version"], model.miner_version):
             log.warning("row from miner %s, model trained on miner %s", msg["miner_version"], model.miner_version,
                         extra=ctx)

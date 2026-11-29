@@ -54,6 +54,13 @@ class Store:
                 self._local.conn = None
             raise
 
+    def query(self, tenant_id: str, sql: str, params: tuple) -> tuple[list[str], list]:
+        """Any read as this tenant (row-level security applies): (column names, rows)."""
+        def run(c):
+            cur = c.execute(sql, params)
+            return [d.name for d in cur.description], cur.fetchall()
+        return self._run(tenant_id, run)
+
     def get(self, tenant_id: str, delivery_id: str) -> dict | None:
         row = self._run(tenant_id, lambda c: c.execute(SELECT, (delivery_id,)).fetchone())
         return _record(row) if row else None

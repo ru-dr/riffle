@@ -1,0 +1,72 @@
+# Daily promotion and clean-up of registered models (ADR 0030): pipelines/training/outcome/promote.py.
+#   - The newest undecided version of each riffle-outcome-* model becomes @champion only if its validation skill
+#     is not worse than the version it replaces (model_gates.MAX_SKILL_DROP); the replaced one becomes @previous.
+#     A worse version is tagged rejected and @champion stays: the scorer keeps the better model.
+#   - Versions older than 90 days are deleted, except @champion, @previous and the newest 5 of each model.
+# The scorer picks up a new @champion within a minute (services/scorer/scorer/models.py).
+# Rollback by hand: kubectl -n riffle-ml create job --from=cronjob/promote-models rollback-now, after setting the
+# args to ["--rollback", "<model>", "--apply"]; or run promote.py --rollback from a laptop through port-forward.
+# Uses the training image (same tag as the training CronJob, set in kustomization.yaml) and the retrain account,
+# which the network rules let reach MLflow. Light work: no Kueue queue, no Spot.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: promote-models
+  namespace: riffle-ml
+  labels:
+    app.kubernetes.io/name: retrain
+    app.kubernetes.io/part-of: riffle
+spec:
+  schedule: "0 6 * * *" # daily 06:00 UTC
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: retrain
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: retrain
+            app.kubernetes.io/part-of: riffle
+        spec:
+          serviceAccountName: retrain # Google account riffle-staging-retrain
+          automountServiceAccountToken: false
+          priorityClassName: riffle-workers
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: promote
+              image: outcome-training # set to the Artifact Registry image in kustomization.yaml
+              command: [python, promote.py]
+              args: [--apply]
+              workingDir: /riffle/pipelines/training/outcome
+              env:
+                - { name: MLFLOW_TRACKING_URI, value: "http://mlflow.riffle-ml.svc:5000" }
+                - { name: RIFFLE_KEEP_VERSIONS, value: "5" }
+                - { name: RIFFLE_MAX_VERSION_AGE_DAYS, value: "90" }
+                - { name: HOME, value: /tmp }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+          volumes:
+            - name: tmp
+              emptyDir: {}

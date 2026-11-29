@@ -14,6 +14,10 @@ args: []
 # Live path: riffle-serving. Background: riffle-workers. Training: riffle-batch.
 priorityClassName: riffle-serving
 
+# Numeric user to run as, for an image whose USER is a name (Kubernetes cannot check that a named
+# user is not root, so runAsNonRoot refuses it). Empty: the image's own numeric USER.
+runAsUser: ""
+
 # Read the Secret <name>-secrets (infra/k8s/platform/secrets) into the environment.
 secrets: false
 

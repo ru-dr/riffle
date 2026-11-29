@@ -2,13 +2,14 @@
 
 Ranks each live PR with the outcome model (setup G, ADR 0023). It reads `PrFeatures`
 (`contracts/pr_features.schema.json`): the PR as a row of the miner's dataset table, made by the
-pr-miner with the miner's own code (ADR 0027). It adds the repo's earlier rows from the history store,
-builds the model's 161 inputs with the training code, scores, ranks, stores the result in
-`score_results` and publishes `ScoreResult` and `ScoreLog`.
+pr-miner with the miner's own code (ADR 0027). It adds the repo's earlier rows from `mined_prs`
+(ADR 0029), builds the model's 161 inputs with the training code, scores with the repo's own model or
+the global one, ranks, stores the result in `score_results` and publishes `ScoreResult` and `ScoreLog`.
 
 ```
-pr-features ─► scorer ─┬─ history store (gs://…snapshots/history/…)  the repo's earlier PRs
-                       ├─ model in memory  ◄── MLflow riffle-outcome-setup-g@champion, checked every minute
+pr-features ─► scorer ─┬─ mined_prs (Postgres)  the repo's earlier PRs, the rows the trainer trains on
+                       ├─ models in memory ◄── MLflow: riffle-outcome-<owner>-<repo>@champion, else
+                       │                        riffle-outcome-setup-g@champion; checked every minute
                        ├─ score_results (Postgres, key delivery_id)
                        └─► score-results, score-log
 ```
@@ -25,8 +26,30 @@ Invariants:
   store without bound). They go only to the score log. A republished score therefore sends no score
   log row; that loss is counted in `riffle_score_log_dropped_total`.
 - **One pinned model per request.** A request keeps the model it started with, and a new champion is
-  swapped in whole. `model_version` is `riffle-outcome-setup-g/<version>/new_repos`, and the row's
-  `miner_version` is stored with it.
+  swapped in whole. `model_version` is `<model>/<version>/<bundle>`, for example
+  `riffle-outcome-setup-g/7/new_repos` or `riffle-outcome-acme-corp-payments/3/seen_repos`, and the
+  row's `miner_version` is stored with it.
+
+## Which model scores a repo
+
+The same rule as the trainer (`services/trainer`) and `riffle_scorer.registry` on branch
+`scorer/inference-and-trainer`:
+
+1. The repo's own model, `riffle-outcome-<owner>-<repo>@champion` (paid plans): the global model
+   continued on that repo's PRs by the trainer, scored with its `seen_repos` bundle. `layer_weight`
+   is 1.
+2. Otherwise the global model, `riffle-outcome-setup-g@champion`, with its `new_repos` bundle.
+   `layer_weight` is 0.
+
+The global model is loaded at start; a repo model when that repo's first PR arrives. Each is checked
+again every `MODEL_CHECK_SECONDS`; at most `MAX_REPO_MODELS` repo models are kept. If MLflow is down,
+the loaded model stays; a repo with none loaded is scored by the global model. A version's files are
+found by their `meta.json`, so a repo version holding only `seen_repos/` loads too. What becomes
+`@champion` is decided by the daily promoter (ADR 0030): a version serves only if it is not worse
+than the one it replaces, and a repo model only if it beats the global model on the same rows.
+
+On a model the trainer produced (both bundle kinds), this scorer and `riffle_scorer` give identical
+probabilities (checked on 60 PRs, difference 0).
 - **Point in time.** Only PRs that closed before this PR opened count in its history
   (`build_features`).
 - **Fail open.** A PR is always stored and published: ranked, or unranked with a reason.
@@ -42,7 +65,7 @@ Invariants:
 | A bot or a confirmed maintainer | Unranked, `not_outside_contributor`. The model is trained and evaluated on outside contributors only |
 | No model yet (none uploaded, or MLflow never answered) | Unranked, `model_unavailable` |
 | The row breaks its contract, or comes from a miner MAJOR version other than the model's `miner_version` tag | Unranked, `invalid_input` |
-| Scoring raises (for example, the history store cannot be read) | Retried. On the 3rd delivery: unranked, `scoring_failed` |
+| Scoring raises (for example, Postgres cannot be read for the history) | Retried. On the 3rd delivery: unranked, `scoring_failed` |
 | Postgres down, or `score-results` cannot be published | Not acknowledged, redelivered. After 5 deliveries the message goes to the dead-letter topic and is kept for 7 days |
 | `score-log` cannot be published | The score still goes out. The log row is dropped and counted (`riffle_score_log_dropped_total`): logging is never on the scoring path (ADR 0024) |
 | Not JSON, or no ids | Dropped and logged |
@@ -82,10 +105,12 @@ the Application (`infra/k8s/apps/staging/21-scorer.yaml`).
 | `PUBSUB_PROJECT_ID` | settings | required |
 | `SUBSCRIPTION_SCORER_PR_FEATURES` | settings (`riffle-staging-scorer-pr-features`) | required |
 | `TOPIC_SCORE_RESULTS`, `TOPIC_SCORE_LOG` | settings | required |
-| `BUCKET_SNAPSHOTS` | settings (the history store) | required |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME` | the chart (`cloudSql.enabled`: Cloud SQL Proxy sidecar, IAM login) and settings | `127.0.0.1`, `5432`, required, required |
 | `MLFLOW_TRACKING_URI` | Application | `http://mlflow.riffle-ml.svc:5000` |
 | `MODEL_NAME`, `MODEL_ALIAS`, `MODEL_VARIANT` | Application | `riffle-outcome-setup-g`, `champion`, `new_repos` |
+| `REPO_MODEL_TEMPLATE`, `REPO_MODEL_VARIANT` | Application | `riffle-outcome-{owner}-{repo}` (empty: repo models off), `seen_repos` |
+| `MAX_REPO_MODELS` | — | `8` |
+| `HISTORY_DAYS` | — | `365` (the trainer's `RIFFLE_HISTORY_DAYS`) |
 | `MODEL_CHECK_SECONDS` | — | `60` |
 | `MODEL_FIRST_WAIT_SECONDS` | — | `300` (how long the first model check may take before messages are pulled) |
 | `WORKERS`, `TENANT_MAX_IN_FLIGHT` | Application | `16`, `WORKERS / 4` |
@@ -93,9 +118,8 @@ the Application (`infra/k8s/apps/staging/21-scorer.yaml`).
 | `HEALTH_PORT`, `METRICS_PORT` | — | `8080`, `9090` |
 
 Google credentials come from Workload Identity: the pod runs as the `scorer` service account. It may
-read the `pr-features` subscription, publish `score-results` and `score-log`, read the `snapshots`
-bucket, use the tenant key and log in to Cloud SQL. It has no GitHub key and no access to the models
-bucket.
+read the `pr-features` subscription, publish `score-results` and `score-log`, and log in to Cloud
+SQL. It has no GitHub key, no bucket access and no tenant key.
 
 Ports: `8080` serves `GET /healthz` and `GET /readyz`. `/readyz` turns ready once the first model
 check is done and messages are being pulled. `9090` (named `metrics`) serves `GET /metrics`:
@@ -139,19 +163,16 @@ kubectl -n riffle-serving logs deploy/scorer -c scorer | grep '"scored"'
 | `scorer/__main__.py` | The process: model checks, the Pub/Sub consumer with fair shares, health and metrics |
 | `scorer/scoring.py` | One message: checks, fail open, store then publish, the outgoing messages |
 | `scorer/predict.py` | The training notebook's model code, and scoring one PR with its history |
-| `scorer/models.py` | The champion from MLflow, in memory, swapped whole |
-| `scorer/history.py` | The repo's earlier rows from the snapshots bucket |
+| `scorer/models.py` | The repo's own champion or the global one from MLflow, in memory, swapped whole |
+| `scorer/history.py` | The repo's earlier rows from `mined_prs` (tenant rows and the public corpus) |
 | `scorer/ranking.py` | `rank_score` and bands |
 | `scorer/store.py` | `score_results`, with row-level security |
 | `tests/tiny_bundle.py` | A tiny model in the exact saved format, for the tests |
 
 ## Not done yet
 
-- **The history store has no writer.** The backfill (the miner run at install) and the outcome
-  labeller are not built. Until they are, every repo scores as if it had no history. The files are
-  not yet encrypted with the tenant's key (ADR 0025).
-- **Only the global model (`new_repos`) is served.** `layer_weight` is 0. The repo model comes later,
-  for premium.
+- **Nothing writes `mined_prs` yet.** The corpus load, the pr-miner at close, the install backfill
+  and the outcome labeller are not built. Until then every repo scores as if it had no history.
 - **The `holdout_fraction` of `org_config`** (PRs left unranked to measure lift) is not applied.
 - **No per-tenant settings** yet: the config compiler is not built.
 - **The Pub/Sub wiring** (subscribe, ack, publish) is covered by unit tests with fakes, not by a run

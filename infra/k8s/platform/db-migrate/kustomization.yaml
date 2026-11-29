@@ -13,6 +13,7 @@ configMapGenerator:
       - ../../../db/migrations/20261127000001_readonly_role.sql
       - ../../../db/migrations/20261127000002_score_results_predictions.sql
       - ../../../db/migrations/20261128000001_tenant_keys.sql
+      - ../../../db/migrations/20261129000001_mined_prs.sql
   - name: db-grants
     files:
       - grants.sql

@@ -31,13 +31,9 @@ module "identity" {
       description = "Scores each PR (from the pr-miner) with the model in MLflow"
       subscribes  = ["scorer-pr-features"]
       publishes   = ["score-results", "score-log"]
-      buckets = {
-        snapshots = "roles/storage.objectViewer" # the history store: the repo's earlier rows
-      }
-      # The model comes through MLflow (--serve-artifacts), not the models bucket; the PR comes
-      # from the pr-miner, so no GitHub key.
-      tenant_kek = true # decrypts a tenant's history
-      database   = true
+      # History comes from mined_prs in Postgres (ADR 0029) and the model through MLflow
+      # (--serve-artifacts), so no bucket; the PR comes from the pr-miner, so no GitHub key.
+      database = true
     }
     explainer = {
       namespace   = "riffle-serving"

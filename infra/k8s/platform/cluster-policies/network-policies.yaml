@@ -101,6 +101,23 @@ spec:
           podSelector:
             matchLabels: { app.kubernetes.io/name: scorer }
 ---
+# The trainer's API (POST /train): the retrain service may call it; people use kubectl port-forward.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-retrain-to-trainer
+  namespace: riffle-ml
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: trainer }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: retrain }
+      ports:
+        - { port: 8081 }
+---
 # ---- every Riffle namespace: metrics scraping by Managed Prometheus ----
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

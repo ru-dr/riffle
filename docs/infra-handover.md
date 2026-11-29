@@ -15,9 +15,11 @@ region `us-east4`) and what is left, by who picks it up. Terraform is written an
 | GCP platform | `infra/terraform` (`envs/staging`, `envs/staging-bootstrap`) | Network, GKE Autopilot (regional), Cloud SQL Postgres 17 (private IP only), Memorystore, buckets, KMS `tenant-kek`, Secret Manager, Pub/Sub from `infra/pubsub/topics.json`, one Google account per service, CI access, load balancer and Cloud Armor, alerts, team access |
 | Cluster platform | `infra/k8s` (Argo CD app of apps from `main`) | Policies and quotas, service accounts, External Secrets, KEDA, Kueue, Gateway, database migrations, Loki, Tempo, Alloy, Grafana and dashboards, MLflow, weekly training (suspended), the services |
 | intake | `services/intake` (Go) | GitHub webhooks: verify, dedupe, publish `pr-events` and `installation-events` |
-| scorer | `services/scorer` (Python) | `pr-features` → setup G model from MLflow (`riffle-outcome-setup-g@champion`) → `score_results` → `score-results` and `score-log` (ADR 0027) |
+| scorer | `services/scorer` (Python) | `pr-features` → history from `mined_prs` → the repo's own model (`riffle-outcome-<owner>-<repo>@champion`) or the global one (`riffle-outcome-setup-g@champion`) from MLflow → `score_results` → `score-results` and `score-log` (ADR 0027, 0029). Identical probabilities to the trainer branch's `riffle_scorer` on trainer-made models |
+| Model promotion | `pipelines/training/outcome/promote.py`, CronJob `promote-models` | Daily: a new version becomes `@champion` only if not worse than the one it replaces; `@previous` kept for rollback; versions older than 90 days beyond the newest 5 deleted (ADR 0030). The weekly training CronJob registers its run with `register_model.py` |
+| trainer (deploy only) | `infra/k8s/apps/staging/23-trainer.yaml` | The trainer service from branch `scorer/inference-and-trainer`, 0 replicas until a run is needed |
 | scorelog-writer | `services/scorelog-writer` (Python) | `score-log` → Parquet per tenant and day, encrypted with each tenant's key (ADR 0024, ADR 0028) |
-| Database | `infra/db/migrations` | `tenants`, `repos`, `score_results`, `tenant_keys`; row-level security on every table; `riffle_readonly` for people |
+| Database | `infra/db/migrations` | `tenants`, `repos`, `score_results`, `tenant_keys`, `mined_prs` (the miner's 210 columns, checked against the contract); row-level security on every table; `riffle_readonly` for people |
 | Contracts | `contracts/` | `pr_event`, `installation_event`, `pr_features`, `score_result`, `score_log`, the miner tables, config |
 | Monitoring | `infra/terraform/modules/monitoring`, `infra/k8s/platform/dashboards` | Cloud Monitoring alerts (uptime, dead letters, backlog, intake, scorer, score log); Grafana "Riffle: live path" and "Riffle: logs" |
 | Logging | `infra/k8s/apps/staging/12-alloy.yaml` | Every Riffle and platform pod's logs and the Kubernetes events to Loki (30 days), one `level` label for every format; a second copy in Cloud Logging. `infra/k8s/README.md`, Logs |
@@ -94,13 +96,24 @@ Steps in `infra/terraform/README.md`, Applying:
 | `outcome-events` | Nobody publishes them yet (closed or merged PRs, pushes), so there are no new labels for retraining (`services/intake/README.md`, Known limits) |
 | Tenant rows | The scorer and writer need a `tenants` row per installation (the tenant workflow, ADR 0025). Until then, add it by hand to test |
 
+### Trainer and inference branch (`scorer/inference-and-trainer`)
+
+| Item | Notes |
+| --- | --- |
+| Merging | It and this branch both change `services/scorer/README.md` and `services/scorer/requirements.txt`; whichever merges second resolves them. The two scorer packages live side by side (`scorer/` the queue worker, `riffle_scorer/` the HTTP API and model library) |
+| Images | After it merges: add `outcome-trainer` (and `outcome-inference` if the HTTP scorer is deployed) to `.github/workflows/images.yml`, then put the trainer's tag in `23-trainer.yaml` |
+| Repo runs and tenants | A repo run must set `app.tenant_id` to read that tenant's rows in `mined_prs` (`riffle_trainer/db.py`); global runs read the public corpus unchanged (ADR 0029) |
+| `schema.sql` | Point it to `infra/db/migrations/20261129000001_mined_prs.sql`, which is now the table's source |
+| Global versions | `promote.py` holds a trainer's global version until it is tagged `gates=passed` (the bias gates of `model_gates.py`); decide who runs them |
+| Single copy of the model code | Once merged, the queue scorer can import `riffle_scorer.bundle` instead of its copy in `scorer/predict.py` (they were checked identical) |
+
 ### Data ingestion (pr-miner)
 
 | Item | Notes |
 | --- | --- |
 | Three miner changes | GitHub App login, a saved clone and history index, callable as a library (`services/pr-miner/README.md`) |
 | The pr-miner service | `pr-events` → a `mined_dataset` row → `pr-features` (ADR 0027). Its identity, secret and topic exist |
-| History store | `gs://<snapshots bucket>/history/tenant=<id>/repo=<owner>__<name>.parquet`: the backfill at install and closed PRs added later. Until then every repo scores as if it had no history. Not yet encrypted with the tenant's key |
+| Writing `mined_prs` | The public corpus load (from the team store), the pr-miner when a PR closes, the install backfill, the outcome labeller (ADR 0029). Until then every repo scores as if it had no history and the trainer has nothing to read |
 
 ### Explainer and LLM
 
@@ -127,14 +140,16 @@ Steps in `infra/terraform/README.md`, Applying:
 
 | Item | Notes |
 | --- | --- |
-| Register runs from the cluster | `register_model.py` needs `mlflow` in the training image; the weekly CronJob is suspended until the image and a data release exist |
+| Weekly CronJob | Registers its run now (`mlflow-skinny` is in the training image); still suspended until the image and a data release exist |
+| `mlflow gc` | Deleted versions' files stay in the models bucket until it runs on the server (ADR 0030, Open) |
+| Live-accuracy rollback | Promotion uses validation skill; rolling back on live accuracy needs the outcome labeller |
 | Score log reader | ADR 0024's loader beside `pipelines/training/frames.py` |
 | Repo-specific model | For premium; the scorer serves `new_repos` only (`layer_weight` 0) |
 
 ## Decisions still Proposed
 
 These need their owners' agreement: ADR 0026 (GCP platform), 0027 (live PR rows from the repo miner),
-0028 (tenant data keys in Postgres). ADR 0025 leaves the workflow engine, the grace period and key
+0028 (tenant data keys in Postgres), 0029 (mined PR rows in Postgres), 0030 (model promotion and retention). ADR 0025 leaves the workflow engine, the grace period and key
 caching open. ADR 0024 leaves the score log's retention open.
 
 ## Things to know
@@ -147,5 +162,6 @@ caching open. ADR 0024 leaves the score log's retention open.
 - **The Alloy chart runs its config through Helm's `tpl`.** Alloy's own templates are wrapped in Helm's
   raw-string markers; keep curly-brace pairs out of comments there.
 - **The model's inputs are never stored in Postgres** (ADR 0024); they are in the score log only.
+- **The Cloud SQL Proxy sidecar's health server is on 9801**, not its default 9090, which is the services' metrics port (`infra/k8s/charts/riffle-service`).
 - **Rules that apply to every change:** ADR rules in `docs/adr/PROMPT.md`; contract changes need
   `REFERENCE.md`, a row in `docs/contracts.md` and a version bump; branch names `<prefix>/<kebab>`.

@@ -165,8 +165,9 @@ def run():
     model_store.attempted.wait(timeout=float(env.get("MODEL_FIRST_WAIT_SECONDS", "300")))
 
     project = env["PUBSUB_PROJECT_ID"]
+    db = store.from_env()
     scorer = scoring.Scorer(
-        models=model_store, history=history.from_env(), store=store.from_env(),
+        models=model_store, history=history.from_env(db), store=db,
         publisher=Publisher(project, {"score-results": env["TOPIC_SCORE_RESULTS"],
                                       "score-log": env["TOPIC_SCORE_LOG"]}),
         contracts=scoring.Contracts())

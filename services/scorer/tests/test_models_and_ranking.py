@@ -159,3 +159,123 @@ def test_ready_only_after_the_first_model_check_and_while_consuming():
     h.stopping.set()
     assert code("/readyz") == 503 and code("/healthz") == 503
     srv.shutdown()
+
+
+# ---- a repo's own model (registered by services/trainer), else the global model
+
+class Registry:
+    """A fake MLflow: per model name, the champion version and the folders that version holds."""
+
+    def __init__(self, tiny):
+        self.tiny, self.models, self.down, self.lookups = tiny, {}, False, []
+
+    def add(self, name, version, layout=("seen_repos", "new_repos")):
+        self.models[name] = (str(version), layout)
+
+    def get_model_version_by_alias(self, name, alias):
+        self.lookups.append(name)
+        if self.down:
+            raise ConnectionError("mlflow down")
+        if name not in self.models:
+            raise LookupError(f"RESOURCE_DOES_NOT_EXIST: {name}")
+        version, _ = self.models[name]
+        return SimpleNamespace(version=version, source=f"mlflow-artifacts:/runs/{name}/{version}/artifacts/model",
+                               tags={})
+
+    def download(self, uri, dst):
+        name = uri.split("/runs/")[1].split("/")[0]
+        _, layout = self.models[name]
+        tail = uri.rsplit("/artifacts/model", 1)[1].strip("/")
+        if tail:                                    # one bundle asked for
+            if tail not in layout:
+                raise FileNotFoundError(uri)
+            shutil.copytree(self.tiny, f"{dst}/{tail}")
+            return f"{dst}/{tail}"
+        for b in layout:                            # the whole version
+            shutil.copytree(self.tiny, dst if b == "." else f"{dst}/{b}", dirs_exist_ok=True)
+        return dst
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+@pytest.fixture
+def reg(tiny_model_dir):
+    r = Registry(tiny_model_dir)
+    r.add("riffle-outcome-setup-g", 7)
+    return r
+
+
+def store_for(reg, tmp_path, **kw):
+    clock = Clock()
+    s = models.ModelStore("http://mlflow", client=reg, download=reg.download, cache_dir=str(tmp_path), now=clock, **kw)
+    s.refresh()
+    return s, clock
+
+
+def test_a_repo_with_its_own_model_is_scored_by_it(reg, tmp_path):
+    reg.add("riffle-outcome-acme-corp-payments", 3, layout=("seen_repos",))      # what the trainer registers
+    s, _ = store_for(reg, tmp_path)
+    m = s.for_repo("acme-corp/payments")
+    assert m.source == "repo" and m.model_version == "riffle-outcome-acme-corp-payments/3/seen_repos"
+
+
+def test_a_repo_without_one_gets_the_global_model(reg, tmp_path):
+    s, _ = store_for(reg, tmp_path)
+    m = s.for_repo("someone/else")
+    assert m is s.current and m.source == "global" and m.model_version == "riffle-outcome-setup-g/7/new_repos"
+
+
+def test_the_repo_model_is_looked_up_again_only_after_check_seconds(reg, tmp_path):
+    reg.add("riffle-outcome-acme-corp-payments", 3, layout=("seen_repos",))
+    s, clock = store_for(reg, tmp_path, check_seconds=60)
+    s.for_repo("acme-corp/payments")
+    n = len(reg.lookups)
+    s.for_repo("acme-corp/payments")
+    assert len(reg.lookups) == n
+    reg.add("riffle-outcome-acme-corp-payments", 4, layout=("seen_repos",))   # a new champion
+    clock.t = 61
+    assert s.for_repo("acme-corp/payments").version == "4"
+
+
+def test_mlflow_down_keeps_the_repo_model_and_falls_back_to_global_without_one(reg, tmp_path):
+    reg.add("riffle-outcome-acme-corp-payments", 3, layout=("seen_repos",))
+    s, clock = store_for(reg, tmp_path, check_seconds=60)
+    before = s.for_repo("acme-corp/payments")
+    reg.down, clock.t = True, 61
+    assert s.for_repo("acme-corp/payments") is before                  # keeps what it had
+    assert s.for_repo("never/seen") is s.current                       # nothing of its own: the global model
+
+
+def test_a_version_with_one_bundle_at_the_top_is_found_by_its_meta_json(reg, tmp_path):
+    reg.add("riffle-outcome-acme-corp-payments", 5, layout=(".",))
+    s, _ = store_for(reg, tmp_path)
+    assert s.for_repo("acme-corp/payments").model_version == "riffle-outcome-acme-corp-payments/5/seen_repos"
+
+
+def test_only_the_most_recently_used_repo_models_are_kept(reg, tmp_path):
+    for r in ("a", "b", "c"):
+        reg.add(f"riffle-outcome-o-{r}", 1, layout=("seen_repos",))
+    s, _ = store_for(reg, tmp_path, max_repo_models=2)
+    for r in ("a", "b", "c"):
+        s.for_repo(f"o/{r}")
+    assert sorted(s.repo_models()) == ["riffle-outcome-o-b/1/seen_repos", "riffle-outcome-o-c/1/seen_repos"]
+
+
+@pytest.mark.parametrize("repo, name", [("facebook/react", "riffle-outcome-facebook-react"),
+                                        ("Acme Corp/Pay.ments", "riffle-outcome-acme-corp-pay.ments"),
+                                        ("acme_corp/x@y", "riffle-outcome-acme_corp-x-y")])
+def test_repo_model_names_follow_the_trainers_rule(repo, name):
+    # services/trainer/riffle_trainer/publish.py model_name, with the default template
+    assert models.model_name(repo, "riffle-outcome-{owner}-{repo}") == name
+
+
+def test_repo_models_can_be_switched_off(reg, tmp_path):
+    reg.add("riffle-outcome-acme-corp-payments", 3, layout=("seen_repos",))
+    s, _ = store_for(reg, tmp_path, repo_template=None)
+    assert s.for_repo("acme-corp/payments") is s.current

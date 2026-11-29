@@ -41,11 +41,12 @@ infra/k8s/
 | 1 | `db-migrate` | Migrations and grants, on every sync | `platform/db-migrate` |
 | 2 | `loki`, `tempo` | Logs (30 days) and traces (14 days), stored in their buckets | Helm charts |
 | 2 | `mlflow` | MLflow 3.18 with a Cloud SQL Proxy sidecar; `http://mlflow.riffle-ml.svc:5000` | `platform/mlflow` |
-| 2 | `training` | Weekly global training CronJob (suspended, see Training) | `platform/training` |
+| 2 | `training` | Weekly global training CronJob (suspended) and the daily model promoter (see Training) | `platform/training` |
 | 3 | `alloy`, `grafana` | Log, Kubernetes event and trace collection (see Logs); Grafana with its dashboard sidecar | Helm charts |
 | 3 | `dashboards` | Grafana dashboards as ConfigMaps: `Riffle: live path` (intake, scorer, score-log writer, queues) and `Riffle: logs` (errors per service, one delivery's lines, platform errors, Kubernetes events) | `platform/dashboards` |
 | 4 | `intake` | The webhook front door (`services/intake`), at least 1 warm pod, HPA on CPU | `charts/riffle-service` |
 | 4 | `scorer` | Ranks PRs from `pr-features` with the MLflow champion (`services/scorer`), Cloud SQL sidecar, KEDA on its backlog | `charts/riffle-service` |
+| 4 | `trainer` | The trainer service (`services/trainer`): trains from `mined_prs` on request; 0 replicas until needed (see Training) | `charts/riffle-service` |
 | 4 | `scorelog-writer` | `score-log` to Parquet per tenant and day, encrypted with the tenant's key (`services/scorelog-writer`), Cloud SQL sidecar, KEDA | `charts/riffle-service` |
 
 Argo CD waits for each wave to be healthy before the next (configured in
@@ -96,13 +97,13 @@ platform expects, so a service cannot forget it:
 | Runs the pod as the service account from `platform/identity` (`serviceAccountName: <name>`), never its own | `name` |
 | Labels pods `app.kubernetes.io/name: <name>` (the network rules match on it) | `name` |
 | Reads `riffle-platform-settings`, and `<name>-secrets` when asked | `secrets: true` |
-| Adds the Cloud SQL Proxy sidecar and sets `DB_HOST`, `DB_PORT`, `DB_USER` (no password); the service sets `app.tenant_id` per transaction | `cloudSql.enabled: true` |
+| Adds the Cloud SQL Proxy sidecar and sets `DB_HOST`, `DB_PORT`, `DB_USER` (no password); the service sets `app.tenant_id` per transaction. The proxy's health server is on 9801, so it never takes the service's metrics port 9090 | `cloudSql.enabled: true` |
 | Makes a Service for the port, with readiness and liveness probes | `port`, `probes` |
 | Lets Managed Prometheus scrape `/metrics` on the port named `metrics` (`PodMonitoring`) | `metricsPort` |
 | Sets `OTEL_EXPORTER_OTLP_ENDPOINT` to Alloy, for traces | `otlpEndpoint` |
 | Scales on CPU (HPA) or on Pub/Sub backlog (KEDA), never below 1 warm pod | `autoscaling.hpa` or `autoscaling.keda` |
 | Keeps a pod up during upgrades (PodDisruptionBudget), rolls out without dropping below the current count, spreads pods over zones | `pdb` |
-| Runs as non-root with a read-only filesystem (a writable `/tmp`) | — |
+| Runs as non-root with a read-only filesystem (a writable `/tmp`); an image whose `USER` is a name needs its numeric id | `runAsUser` |
 
 The chart refuses to render without `name`, `image.repository` and `image.tag`, with both HPA
 and KEDA, or with KEDA but no subscription.
@@ -114,9 +115,24 @@ Application's `image.tag`. Services still to write follow `services/<name>/READM
 
 `platform/training` runs the outcome model container (`infra/docker/outcome-training`, the same
 one that runs on a laptop) every Sunday at 02:00 UTC as a Job in the Kueue queue `training`:
-fetch the data release from the snapshots bucket, train and run the gates, then copy the
-results to `gs://<models bucket>/runs/<job name>/`. A failed gate stops the run at once; a
-Spot preemption starts it again.
+fetch the data release from the snapshots bucket, train and run the gates, register the run in
+MLflow with `register_model.py` (it moves `@champion` only if the run is not worse; a weaker run
+is not registered and the job still succeeds), then copy the results to
+`gs://<models bucket>/runs/<job name>/`. A failed gate stops the run at once; a Spot preemption
+starts it again.
+
+`promote-models` (`platform/training/promote.yaml`) runs `pipelines/training/outcome/promote.py`
+daily at 06:00 UTC as the `retrain` account (ADR 0030). For every `riffle-outcome-*` model, the newest
+undecided version becomes `@champion` only if its validation skill is not worse than the one it
+replaces; the replaced one becomes `@previous`, and a worse one is tagged rejected. Versions older
+than 90 days beyond `@champion`, `@previous` and the newest 5 are deleted. Rollback:
+`python promote.py --rollback <model> --apply` through `kubectl -n riffle-ml port-forward svc/mlflow 5000:5000`.
+
+The trainer service (`apps/staging/23-trainer.yaml`, `services/trainer` on branch
+`scorer/inference-and-trainer`) trains from `mined_prs` on request and registers versions without an
+alias, for the promoter to decide. It runs with 0 replicas: scale it to 1 to train, then back to 0
+(the commands are at the top of the Application). Its image is added to `images.yml` once that
+branch merges.
 
 It ships suspended. To turn it on:
 
@@ -129,9 +145,8 @@ It ships suspended. To turn it on:
 
 To start one run by hand: `kubectl -n riffle-ml create job --from=cronjob/global-training train-now`.
 
-Not here yet: registering a passing run in MLflow from the cluster (`register_model.py` needs
-`mlflow` in the training image), the nightly repo model fits and the triggers on new labels or
-drift (their code does not exist yet).
+Not here yet: the triggers on new labels or drift (their code does not exist yet), and `mlflow gc`
+to free the files of deleted versions.
 
 ## Adding things
 

@@ -50,6 +50,6 @@ The outcome model (setup G, ADR 0023) was trained on the repo miner's dataset ta
 
 - Owners: #9 Inference and #5 Data ingestion are a proposal; confirm them.
 - How long a PR may wait for its rank, given mining time.
-- Where the history store lives (Parquet per tenant in the `snapshots` bucket, or a database table) and how outcomes are added to it.
+- How outcomes are added to the history store. Where it lives is proposed in ADR 0029: the `mined_prs` table in Postgres.
 - The model scores only outside contributors (not bots, not confirmed maintainers); what is shown for other PRs.
 - How the repo copies are stored in the cluster (disk per pod, or a shared file store) and kept up to date.

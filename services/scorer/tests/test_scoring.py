@@ -16,8 +16,11 @@ def loaded(tiny_model_dir):
 
 
 class Models:
-    def __init__(self, current):
-        self.current = current
+    def __init__(self, current, repo_model=None):
+        self.current, self.repo_model = current, repo_model
+
+    def for_repo(self, repo):
+        return self.repo_model or self.current
 
 
 def make(fakes, current, **kw):
@@ -128,3 +131,14 @@ def test_the_score_log_failing_never_stops_the_score(fakes, loaded, message):
 def test_a_message_without_its_ids_is_dropped(fakes, loaded, data):
     assert make(fakes, loaded).handle(data) == "dropped"
     assert fakes["publisher"].sent == []
+
+
+def test_a_repo_scored_by_its_own_model_says_so(fakes, loaded, message):
+    repo_model = models.Loaded(model_version="riffle-outcome-acme-corp-payments/3/seen_repos", version="3",
+                               variant=loaded.variant, miner_version=None, source="repo")
+    s = scoring.Scorer(models=Models(loaded, repo_model), history=fakes["history"], store=fakes["store"],
+                       publisher=fakes["publisher"], contracts=scoring.Contracts())
+    assert s.handle(json.dumps(message).encode()) == "ranked"
+    result, log = check_published(fakes["publisher"], message["delivery_id"])
+    assert result["model_version"] == "riffle-outcome-acme-corp-payments/3/seen_repos"
+    assert result["layer_weight"] == 1.0 and log["layer_weight"] == 1.0
