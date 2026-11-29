@@ -4,8 +4,9 @@ bundle.py - loading a saved setup G bundle and turning features into probabiliti
 The scoring half of pipelines/training/outcome/pipeline.ipynb (ADR 0023), lifted out so the service runs the same
 arithmetic as training: the encoder, the three calibrated members, the geometric blend, the reason model with its
 shrink towards the training base rate, and the post-merge label models. The notebook stays standalone and trains;
-this module only loads what it saved. tests/test_parity.py scores the notebook's own rows through both paths and
-fails if any probability differs by more than 1e-6.
+this module only loads what it saved. The queue scorer runs the same arithmetic from scorer/predict.py, a
+statement-for-statement copy of the notebook; services/scorer/tests/test_one_model_code.py loads one bundle through
+both and fails if any encoding or probability differs.
 
 A bundle directory holds meta.json plus, per seed: outcome_lgb_s*.txt, outcome_xgb_s*.ubj, outcome_logreg_s*.json,
 reason_lgb_s*.txt and label_<task>_lgb_s*.txt (absent when that label fell back to its base rate).
@@ -26,11 +27,19 @@ CLOSE_NAME = {"abandoned": "abandoned", "duplicate": "duplicate", "unwanted": "u
               "ci_technical": "ci_technical", "unknown": "other"}
 MEMBERS = ("lgb", "xgb", "logreg")
 BINARY_TASKS = ("bad", "bad_miner", "revert", "hotfix", "szz_bug")
+# The training notebook's categorical columns. A bundle's meta.json does not list them, so the loader uses this
+# list, as the notebook and the queue scorer (scorer/predict.py) do: a categorical column with no levels seen in
+# training is unknown everywhere, never read as a number.
+CATEGORICAL = ("migration_reversibility", "ghsa_max_severity_introduced", "api_contract_change",
+               "refactor_vs_behavior", "change_intent", "tests_added_for_behavior_change")
 
 
 def _flag(s: pd.Series) -> np.ndarray:
-    t = pd.Series(s).astype(str).str.strip().str.lower()
-    return np.where(t.isin(["true", "1", "1.0"]), 1.0, np.where(t.isin(["false", "0", "0.0"]), 0.0, np.nan))
+    """True / False / unknown (NaN) from bools, 0/1 or strings. The notebook's own rule (scorer/predict.py has the
+    same code; tests/test_one_model_code.py keeps them equal)."""
+    m = s.map(lambda v: 1.0 if v is True or v == 1 or str(v).lower() == "true" else
+              0.0 if v is False or v == 0 or str(v).lower() == "false" else np.nan)
+    return m.to_numpy(float)
 
 
 class Encoder:
@@ -128,8 +137,7 @@ def load(path: str, name: str | None = None) -> Bundle:
     import xgboost as xgb
 
     meta = json.load(open(os.path.join(path, "meta.json"), encoding="utf-8"))
-    categorical = meta.get("categorical", tuple(meta.get("categorical_levels", {})))
-    encoder = Encoder(meta.get("categorical_levels", {}), meta["features"], categorical)
+    encoder = Encoder(meta.get("categorical_levels", {}), meta["features"], CATEGORICAL)
     seeds = {}
     for s, m in meta["seeds"].items():
         s = int(s)

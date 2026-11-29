@@ -105,7 +105,7 @@ Steps in `infra/terraform/README.md`, Applying:
 | Repo runs and tenants | A repo run must set `app.tenant_id` to read that tenant's rows in `mined_prs` (`riffle_trainer/db.py`); global runs read the public corpus unchanged (ADR 0029) |
 | `schema.sql` | Done: removed; the trainer and its README point to `infra/db/migrations/20261129000001_mined_prs.sql` |
 | Global versions | `promote.py` holds a trainer's global version until it is tagged `gates=passed` (the bias gates of `model_gates.py`); decide who runs them |
-| Single copy of the model code | Once merged, the queue scorer can import `riffle_scorer.bundle` instead of its copy in `scorer/predict.py` (they were checked identical) |
+| Single copy of the model code | Two loaders remain (`scorer/predict.py`, the notebook's copy; `riffle_scorer/bundle.py`, the trainer's). They had drifted (flag parsing, categorical columns); `bundle.py` now follows the notebook and `services/scorer/tests/test_one_model_code.py` fails CI if any encoding or probability differs |
 
 ### Data ingestion (pr-miner)
 
