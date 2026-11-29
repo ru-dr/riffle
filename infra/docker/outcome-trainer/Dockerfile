@@ -8,7 +8,7 @@
 #     -e MLFLOW_TRACKING_URI=http://mlflow:5000 riffle-trainer
 #
 #   curl -XPOST localhost:8081/train -H 'content-type: application/json' \
-#        -d '{"scope":"global","rows":50000}'
+#        -d '{"scope":"repo","repo":"acme-corp/payments","tenant_id":"48213","rows":20000}'
 #
 # Settings (services/trainer/README.md): RIFFLE_DB_DSN, RIFFLE_DB_TABLE, RIFFLE_DB_BATCH, RIFFLE_DB_RETRIES,
 # RIFFLE_HISTORY_DAYS, RIFFLE_MIN_TRAIN_PRS, MLFLOW_TRACKING_URI, MLFLOW_EXPERIMENT, RIFFLE_MODEL_TEMPLATE,

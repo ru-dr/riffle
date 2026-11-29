@@ -65,7 +65,7 @@ def health():
                         "history_days": trainer.db.history_days},
            "registry": {"uri": trainer.registry.tracking_uri, "experiment": trainer.registry.experiment,
                         "global_model": trainer.registry.global_model},
-           "busy": trainer.busy(), "scopes": [GLOBAL, REPO]}
+           "busy": trainer.busy(), "scopes": [GLOBAL, REPO] if trainer.allow_global else [REPO]}
     ok = bool(trainer.db.dsn) and bool(trainer.registry.tracking_uri)
     out["status"] = "ok" if ok else "degraded"
     return JSONResponse(out, status_code=200 if ok else 503)

@@ -22,12 +22,14 @@ uvicorn riffle_trainer.api:app --port 8081
 
 ```bash
 curl -XPOST localhost:8081/train -H 'content-type: application/json' \
-     -d '{"scope": "global", "rows": 50000, "seeds": 3}'
-# {"job": "7f2a91c0b4d3", "state": "queued", "queued_behind": false, "follow": "/jobs/7f2a91c0b4d3"}
-
-curl -XPOST localhost:8081/train -H 'content-type: application/json' \
      -d '{"scope": "repo", "repo": "facebook/react", "tenant_id": "48213", "rows": 20000}'
+# {"job": "7f2a91c0b4d3", "state": "queued", "queued_behind": false, "follow": "/jobs/7f2a91c0b4d3"}
 ```
+
+In service the trainer trains **repo models only**. The global model is trained by the weekly training CronJob
+(`infra/k8s/platform/training`), whose versions carry the bias gates `promote.py` waits for (ADR 0030); a global
+run here could register a version but never serve. `RIFFLE_ALLOW_GLOBAL=1` enables `"scope": "global"` for an
+experiment.
 
 | Field | Meaning |
 | --- | --- |
@@ -114,6 +116,7 @@ names back when it meets such a table and says so in the job log, but the quotes
 | `RIFFLE_GLOBAL_MODEL` | `riffle-outcome-setup-g` | The global model's name |
 | `RIFFLE_WORK_DIR` | `/var/lib/riffle/trainer` | Where bundles are written before upload |
 | `RIFFLE_THREADS` | every core | Threads for LightGBM and XGBoost |
+| `RIFFLE_ALLOW_GLOBAL` | — | `1` allows `"scope": "global"` (experiments only; the weekly CronJob trains the global model) |
 
 ## Container
 

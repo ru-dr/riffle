@@ -24,6 +24,8 @@ on:
   push:
     branches: [main]
     paths:
+      - services/trainer/**
+      - infra/docker/outcome-trainer/**
       - services/scorelog-writer/**
       - contracts/flatten.py
       - services/scorer/**
@@ -39,6 +41,8 @@ on:
       - .github/workflows/images.yml
   pull_request:
     paths:
+      - services/trainer/**
+      - infra/docker/outcome-trainer/**
       - services/scorelog-writer/**
       - contracts/flatten.py
       - services/scorer/**
@@ -88,6 +92,11 @@ jobs:
           - image: scorelog-writer
             context: .
             dockerfile: services/scorelog-writer/Dockerfile
+          # The trainer for repo models (infra/k8s/apps/staging/23-trainer.yaml); from the repo root, for
+          # riffle_scorer (the model library) and the shared feature module.
+          - image: outcome-trainer
+            context: .
+            dockerfile: infra/docker/outcome-trainer/Dockerfile
     env:
       PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
     steps:

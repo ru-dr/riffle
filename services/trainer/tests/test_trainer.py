@@ -182,7 +182,18 @@ class FakeRegistry(publish.Registry):
 
 def a_trainer(tmp_path, table=None, **kw):
     db = a_database(mined(1200) if table is None else table, **kw)
-    return Trainer(database=db, registry=FakeRegistry(str(tmp_path / "work")))
+    return Trainer(database=db, registry=FakeRegistry(str(tmp_path / "work")), allow_global=True)
+
+
+def test_the_trainer_refuses_a_global_model_unless_allowed(tmp_path, monkeypatch):
+    """The weekly CronJob trains the global model; the trainer trains repo models (its global versions could
+    never pass promote.py's gates)."""
+    monkeypatch.delenv("RIFFLE_ALLOW_GLOBAL", raising=False)
+    trainer = Trainer(database=a_database(mined(100)), registry=FakeRegistry(str(tmp_path / "work")))
+    with pytest.raises(ValueError, match="weekly training CronJob"):
+        trainer.submit("global", 100)
+    monkeypatch.setenv("RIFFLE_ALLOW_GLOBAL", "1")
+    assert Trainer(database=a_database(mined(100)), registry=FakeRegistry(str(tmp_path / "w2"))).allow_global
 
 
 def wait_for(job, seconds=30):

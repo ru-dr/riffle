@@ -65,9 +65,16 @@ class Job:
 class Trainer:
     """Runs jobs one at a time and remembers the last ones."""
 
-    def __init__(self, database: Database | None = None, registry: publish.Registry | None = None, keep=50):
+    def __init__(self, database: Database | None = None, registry: publish.Registry | None = None, keep=50,
+                 allow_global: bool | None = None):
         self.db = database or Database()
         self.registry = registry or publish.Registry()
+        # The global model is trained by the weekly training CronJob (infra/k8s/platform/training), whose versions
+        # carry the bias gates promote.py waits for; a global run here could register but never serve. The trainer
+        # therefore trains repo models unless RIFFLE_ALLOW_GLOBAL=1 (a test or a one-off experiment).
+        if allow_global is None:
+            allow_global = os.environ.get("RIFFLE_ALLOW_GLOBAL", "") in ("1", "true", "yes")
+        self.allow_global = allow_global
         self.jobs: dict[str, Job] = {}
         self.order: list[str] = []
         self.keep = keep
@@ -84,6 +91,9 @@ class Trainer:
             # Row-level security (ADR 0029): without the tenant, a repo run sees only the public corpus and trains
             # on the wrong rows.
             raise ValueError("a repo model needs tenant_id")
+        if scope == GLOBAL and not self.allow_global:
+            raise ValueError("global models are trained by the weekly training CronJob, not the trainer "
+                             "(set RIFFLE_ALLOW_GLOBAL=1 for an experiment)")
         if scope == GLOBAL and tenant_id:
             raise ValueError("a global model reads the public corpus only; tenant_id is for repo models")
         job = Job(scope, int(rows), repo=repo, seeds=int(seeds), model=model, tenant_id=tenant_id)
