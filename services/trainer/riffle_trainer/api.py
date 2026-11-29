@@ -3,7 +3,7 @@ api.py - the trainer's HTTP shell.
 
     uvicorn riffle_trainer.api:app --host 0.0.0.0 --port 8081
 
-  POST /train       {"scope": "global"|"repo", "repo": "owner/name", "rows": 50000, "seeds": 3} -> a job id
+  POST /train       {"scope": "global"|"repo", "repo": "owner/name", "tenant_id": "48213", "rows": 50000, "seeds": 3} -> a job id
   GET  /jobs        the recent runs
   GET  /jobs/{id}   one run: its state, its steps, and what it registered
   GET  /health      the database and the registry
@@ -29,6 +29,7 @@ class TrainRequest(BaseModel):
     rows: int = Field(gt=0, le=5_000_000)
     scope: str = GLOBAL
     repo: str | None = None
+    tenant_id: str | None = None        # required for scope "repo": the installation whose rows it trains on
     seeds: int = Field(default=3, ge=1, le=10)
     model: str | None = None            # override the registered model name
 
@@ -36,7 +37,8 @@ class TrainRequest(BaseModel):
 @app.post("/train")
 def start(body: TrainRequest):
     try:
-        job = trainer.submit(body.scope, body.rows, repo=body.repo, seeds=body.seeds, model=body.model)
+        job = trainer.submit(body.scope, body.rows, repo=body.repo, seeds=body.seeds, model=body.model,
+                             tenant_id=body.tenant_id)
     except ValueError as err:
         return JSONResponse({"error": str(err)}, status_code=422)
     METRICS["submitted"] += 1

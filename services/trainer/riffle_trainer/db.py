@@ -10,6 +10,10 @@ Rows come back in batches through a server-side cursor, so a large window never 
 statement is retried with a growing wait, because a trainer that gives up on one dropped connection wastes the
 twenty minutes of work behind it.
 
+A repo run reads as its tenant: each statement first sets `app.tenant_id` for its transaction, so row-level
+security (ADR 0029) shows the tenant's own rows next to the public corpus (tenant_id null). Without it a repo run
+would see the corpus only. When a PR is in both, the tenant's row wins, as in the scorer's history.
+
 Settings:
   RIFFLE_DB_DSN         postgresql://user:password@host:5432/riffle   (required; PGPASSWORD etc. also work)
   RIFFLE_DB_TABLE       table or view of mined PRs; default mined_prs
@@ -89,12 +93,15 @@ class Database:
         return psycopg.connect(self.dsn, connect_timeout=10)
 
     # ---------------------------------------------------------------- reading
-    def _run(self, sql, params, on_batch=None):
-        """One statement, retried with a growing wait; rows arrive in batches."""
+    def _run(self, sql, params, on_batch=None, tenant_id=None):
+        """One statement, retried with a growing wait; rows arrive in batches. With `tenant_id`, the transaction
+        reads as that tenant under row-level security."""
         waits = []
         for attempt in range(1, self.retries + 1):
             try:
                 with self.connect() as conn:
+                    if tenant_id is not None:
+                        conn.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant_id),))
                     with conn.cursor(name=f"riffle_{int(time.time() * 1000)}") as cur:
                         cur.itersize = self.batch
                         cur.execute(sql, params)
@@ -117,13 +124,14 @@ class Database:
                 log.warning("database read failed (attempt %s/%s): %s", attempt, self.retries, err)
                 time.sleep(wait)
 
-    def latest(self, rows: int, repo: str | None = None, on_batch=None) -> Fetched:
-        """The latest `rows` PRs (of one repo when given), plus the older PRs their history is counted from."""
+    def latest(self, rows: int, repo: str | None = None, on_batch=None, tenant_id: str | None = None) -> Fetched:
+        """The latest `rows` PRs (of one repo when given), plus the older PRs their history is counted from.
+        With `tenant_id`, the tenant's own rows are read as well as the public corpus."""
         if rows < 1:
             raise ValueError("rows must be at least 1")
         where, params = ('WHERE "repo" = %s', [repo]) if repo else ("", [])
         train, batches, waits = self._run(
-            f'SELECT * FROM {self.table} {where} ORDER BY "created_at" DESC LIMIT %s', params + [rows], on_batch)
+            f'SELECT * FROM {self.table} {where} ORDER BY "created_at" DESC LIMIT %s', params + [rows], on_batch, tenant_id)
         train, renamed = restore_case(train)
         if train.empty:
             return Fetched(rows=train, train_prs=0, context_prs=0, repos=0, batches=batches, retries=waits,
@@ -133,11 +141,14 @@ class Database:
         repos = sorted(train["repo"].dropna().unique().tolist())
         context, c_batches, c_waits = self._run(
             f'SELECT * FROM {self.table} WHERE "repo" = ANY(%s) AND "created_at" < %s AND "created_at" >= %s',
-            [repos, oldest, oldest - pd.Timedelta(days=self.history_days)], on_batch)
+            [repos, oldest, oldest - pd.Timedelta(days=self.history_days)], on_batch, tenant_id)
         context, _ = restore_case(context)
         if not context.empty:
             context = context.assign(_train_window=False)
         both = pd.concat([train, context], ignore_index=True) if not context.empty else train
+        if "tenant_id" in both.columns:                  # the tenant's own row first, so it wins over the corpus copy
+            both = both.assign(_own=both["tenant_id"].notna()).sort_values(
+                ["_own", "_train_window"], ascending=False, kind="stable").drop(columns="_own")
         both = both.drop_duplicates(subset=["repo", "pr_number"], keep="first").reset_index(drop=True)
         newest = pd.to_datetime(both["created_at"], utc=True, errors="coerce").max()
         return Fetched(rows=both, train_prs=int(both["_train_window"].sum()),

@@ -26,7 +26,7 @@ curl -XPOST localhost:8081/train -H 'content-type: application/json' \
 # {"job": "7f2a91c0b4d3", "state": "queued", "queued_behind": false, "follow": "/jobs/7f2a91c0b4d3"}
 
 curl -XPOST localhost:8081/train -H 'content-type: application/json' \
-     -d '{"scope": "repo", "repo": "facebook/react", "rows": 20000}'
+     -d '{"scope": "repo", "repo": "facebook/react", "tenant_id": "48213", "rows": 20000}'
 ```
 
 | Field | Meaning |
@@ -34,6 +34,7 @@ curl -XPOST localhost:8081/train -H 'content-type: application/json' \
 | `rows` | How many of the latest PRs to train on |
 | `scope` | `global` (fit from nothing) or `repo` (continue the global champion on that repo) |
 | `repo` | `owner/name`, required when scope is `repo` |
+| `tenant_id` | The installation whose PRs a repo run trains on; required when scope is `repo`, refused for `global`. Each read sets `app.tenant_id`, so row-level security shows that tenant's rows next to the public corpus (ADR 0029); a PR in both is read from the tenant's row |
 | `seeds` | How many seeds to average; default 3 |
 | `model` | Override the registered model name |
 

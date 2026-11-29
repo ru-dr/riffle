@@ -82,6 +82,9 @@ class FakeConnection:
     def __init__(self, table, fail_times, state):
         self.table, self.fail_times, self.state = table, fail_times, state
 
+    def execute(self, sql, params=()):
+        self.state.setdefault("executed", []).append((sql, tuple(params)))
+
     def cursor(self, name=None):
         return FakeCursor(self.table, self.fail_times, self.state)
 
@@ -202,7 +205,42 @@ def test_a_job_that_cannot_train_says_why_and_does_not_register(tmp_path):
 
 def test_a_job_for_a_repo_needs_the_repo(tmp_path):
     with pytest.raises(ValueError):
-        a_trainer(tmp_path).submit("repo", 100)
+        a_trainer(tmp_path).submit("repo", 100, tenant_id="48213")
+
+
+def test_a_job_for_a_repo_needs_its_tenant(tmp_path):
+    """Without app.tenant_id, row-level security shows only the public corpus (ADR 0029)."""
+    with pytest.raises(ValueError, match="tenant_id"):
+        a_trainer(tmp_path).submit("repo", 100, repo="o/a")
+
+
+def test_a_global_job_takes_no_tenant(tmp_path):
+    with pytest.raises(ValueError, match="tenant_id"):
+        a_trainer(tmp_path).submit("global", 100, tenant_id="48213")
+
+
+def test_a_tenant_read_sets_the_tenant_before_every_statement():
+    db = a_database(mined(600))
+    db.latest(50, repo="o/b", tenant_id="48213")
+    sets = [p for sql, p in db.state["executed"] if "app.tenant_id" in sql]
+    assert sets == [("48213",)] * db.state["statements"] and db.state["statements"] == 2
+
+
+def test_a_corpus_read_sets_no_tenant():
+    db = a_database(mined(600))
+    db.latest(50)
+    assert not db.state.get("executed")
+
+
+def test_the_tenants_own_row_wins_over_the_corpus_copy():
+    """A PR can be in the corpus and in the tenant's rows; the tenant's row is the one trained on."""
+    corpus = mined(300).assign(tenant_id=None, LA=1)
+    own = corpus.tail(20).assign(tenant_id="48213", LA=999)
+    got = a_database(pd.concat([corpus, own], ignore_index=True)).latest(300, tenant_id="48213")
+    rows = got.rows.set_index(["repo", "pr_number"])
+    assert not rows.index.duplicated().any()
+    for key in own.set_index(["repo", "pr_number"]).index:
+        assert rows.loc[key, "tenant_id"] == "48213" and rows.loc[key, "LA"] == 999
 
 
 def test_an_unknown_scope_is_refused(tmp_path):

@@ -43,9 +43,10 @@ def _now():
 class Job:
     """One training run and what is known about it so far."""
 
-    def __init__(self, scope, rows, repo=None, seeds=3, model=None):
+    def __init__(self, scope, rows, repo=None, seeds=3, model=None, tenant_id=None):
         self.id = uuid.uuid4().hex[:12]
         self.scope, self.rows, self.repo, self.seeds = scope, rows, repo, seeds
+        self.tenant_id = tenant_id
         self.model_name = model
         self.state, self.step = "queued", "waiting for the worker"
         self.started, self.finished = _now(), None
@@ -57,7 +58,7 @@ class Job:
 
     def as_dict(self):
         return {"id": self.id, "state": self.state, "step": self.step, "scope": self.scope, "repo": self.repo,
-                "rows_requested": self.rows, "seeds": self.seeds, "started": self.started,
+                "tenant_id": self.tenant_id, "rows_requested": self.rows, "seeds": self.seeds, "started": self.started,
                 "finished": self.finished, "error": self.error, "result": self.result, "log": self.log[-20:]}
 
 
@@ -74,12 +75,18 @@ class Trainer:
         self._busy = threading.Lock()
 
     # ---------------------------------------------------------------- queue
-    def submit(self, scope, rows, repo=None, seeds=3, model=None) -> Job:
+    def submit(self, scope, rows, repo=None, seeds=3, model=None, tenant_id=None) -> Job:
         if scope not in (GLOBAL, REPO):
             raise ValueError(f"scope must be {GLOBAL} or {REPO}")
         if scope == REPO and not repo:
             raise ValueError("a repo model needs repo")
-        job = Job(scope, int(rows), repo=repo, seeds=int(seeds), model=model)
+        if scope == REPO and not tenant_id:
+            # Row-level security (ADR 0029): without the tenant, a repo run sees only the public corpus and trains
+            # on the wrong rows.
+            raise ValueError("a repo model needs tenant_id")
+        if scope == GLOBAL and tenant_id:
+            raise ValueError("a global model reads the public corpus only; tenant_id is for repo models")
+        job = Job(scope, int(rows), repo=repo, seeds=int(seeds), model=model, tenant_id=tenant_id)
         with self._lock:
             self.jobs[job.id] = job
             self.order.append(job.id)
@@ -114,7 +121,7 @@ class Trainer:
 
     def train(self, job: Job) -> dict:
         job.note(f"reading the latest {job.rows:,} PRs from the database")
-        fetched = self.db.latest(job.rows, repo=job.repo,
+        fetched = self.db.latest(job.rows, repo=job.repo, tenant_id=job.tenant_id,
                                  on_batch=lambda n, b: job.note(f"read {n:,} rows in {b} batches"))
         if fetched.train_prs == 0:
             raise RuntimeError("the database returned no rows for this scope")

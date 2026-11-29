@@ -222,6 +222,26 @@ jobs:
         env:
           SCORER_TEST_DATABASE_URL: postgresql://postgres:pw@localhost:5432/postgres
 
+  # trainer (Python): reading mined_prs under row-level security, history context, job handling, naming and
+  # tenant refinement, with fakes for Postgres, MLflow and the boosters. It imports riffle_scorer.bundle and
+  # pipelines/training/outcome_features.py from the repo, so it checks out the whole tree.
+  trainer:
+    name: trainer
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/trainer
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt pytest
+
+      - run: python -m pytest tests -q
+
   # scorelog-writer (Python): batching and acknowledgement with fakes for Pub/Sub, KMS and the bucket, the
   # encrypted file format and its flat columns, and tenant_keys on a real Postgres with the real migrations.
   scorelog-writer:
