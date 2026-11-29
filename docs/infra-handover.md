@@ -80,7 +80,6 @@ Steps in `infra/terraform/README.md`, Applying:
 | Tune scaling and size after testing | Requests, max pods, messages per pod, Cloud SQL tier, scale-to-zero for background services. Testing gives the numbers |
 | Database connections | The scorer opens up to 16 per pod (`WORKERS`); 10 pods can exceed what a 1 vCPU instance allows. Cap per pod or add a pooler (PgBouncer) if testing shows it |
 | Read replica, Redis cache for the dashboard | Only if testing shows the dashboard's reads slow the writes |
-| Tenant workflow engine | Temporal or Argo Workflows is still open (ADR 0025). It creates tenants, which the scorer and writer need |
 | Error tracking | Grouping exceptions across services; a tool is not chosen |
 | Traces | Alloy and Tempo are ready (the chart sets `OTEL_EXPORTER_OTLP_ENDPOINT`); no service sends traces yet |
 | Production environment | Only `envs/staging` exists. The prod settings are noted in the variables (`REGIONAL` Cloud SQL, `STANDARD_HA` Redis) |
