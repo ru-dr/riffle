@@ -110,7 +110,7 @@ The miner tests need no network, no semgrep and no LLM; CI never runs those. Tes
 
 - **Branch names are enforced by CI (ADR 0003):** `<prefix>/<kebab-description>`, using one of these prefixes: `intake scorer explainer app miner compiler pipelines infra site docs ci chore fix deps`.
 - Every change goes through a PR. Merges are squash only, and branches are rebased on `main`, not merged. The `protect-main` ruleset needs one approving review and the `build` and `branch-name` checks, with branches up to date; an admin can bypass the review on their own PRs.
-- Dependabot patch and minor PRs merge themselves once checks pass (`.github/workflows/dependabot-auto-merge.yml`; needs the repo settings that let Actions approve PRs and allow auto-merge). Majors are merged by hand.
+- Dependabot is off: no `.github/dependabot.yml`, and Dependabot security updates are disabled in the repo settings, so it opens no PRs. Dependencies are bumped by hand on a `deps/` branch.
 - Changes to `contracts/` need approval from every affected owner (see `.github/CODEOWNERS`).
 - A PR that implements a decision needs its ADR. Write ADRs following `docs/adr/PROMPT.md` exactly:
   - Use the next free `NNNN` and never renumber.
