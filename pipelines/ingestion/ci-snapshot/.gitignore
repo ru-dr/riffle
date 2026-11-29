@@ -1,0 +1,6 @@
+# Built or downloaded binaries; prebuilt ones are on the ci-snapshot-v1 release.
+bin/
+ci-snapshot
+ci-snapshot-*
+!ci-snapshot-*.go
+SHA256SUMS

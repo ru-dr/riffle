@@ -131,7 +131,7 @@ tmux new -s ci
 ### PC 2 (friend)
 
 Set up **your own** token first (see "Your GitHub token" above). Then, with
-the repository checked out on branch `pipelines/ci-snapshot`:
+the repository checked out on `main`:
 
 ```bash
 cd riffle/pipelines/ingestion/ci-snapshot
@@ -151,12 +151,14 @@ tmux new -s ci
 **After 8:00 PM, keep every window running.** GitHub's cleanup may not be
 instant, and anything captured is kept.
 
-No Go on the machine: use the prebuilt binary in [`bin/`](bin) for the
-machine (`ci-snapshot-linux-amd64`, `ci-snapshot-windows-amd64.exe`,
+No Go on the machine: download the prebuilt binary for the machine from the
+[`ci-snapshot-v1` release](https://github.com/ru-dr/riffle/releases/tag/ci-snapshot-v1)
+(`ci-snapshot-linux-amd64`, `ci-snapshot-windows-amd64.exe`,
 `ci-snapshot-darwin-arm64` for Apple silicon, `ci-snapshot-darwin-amd64` for
-Intel Macs), run from `bin/` so it finds `repos.txt`, e.g.
-`cd bin && ./ci-snapshot-linux-amd64 -mode prs -shard 2/2`. Checksums are in
-`bin/SHA256SUMS`. On macOS, if Gatekeeper blocks it:
+Intel Macs) into this folder, so it finds `repos.txt`, e.g.
+`./ci-snapshot-linux-amd64 -mode prs -shard 2/2`. Check it against the
+release's `SHA256SUMS` (`sha256sum -c SHA256SUMS --ignore-missing`). Binaries
+are not committed (`bin/` and `ci-snapshot-*` are ignored). On macOS, if Gatekeeper blocks it:
 `xattr -d com.apple.quarantine ci-snapshot-darwin-*`. On Windows, use two
 terminal windows instead of tmux:
 `ci-snapshot-windows-amd64.exe -mode prs` and
@@ -203,7 +205,7 @@ You need Go 1.22 or later and the GitHub CLI, logged in as yourself.
 ```bash
 gh auth login                      # once, as your own GitHub account
 git clone https://github.com/ru-dr/riffle.git
-cd riffle && git checkout pipelines/ci-snapshot
+cd riffle && git checkout main
 cd pipelines/ingestion/ci-snapshot
 go build -o ci-snapshot .
 ```
