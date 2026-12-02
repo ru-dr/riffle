@@ -1,12 +1,15 @@
-# Wave 0. The Gateway (creates the Google load balancer on the fixed IP), the routes /webhook,
+# Wave 5, last. The Gateway (creates the Google load balancer on the fixed IP), the routes /webhook,
 # /healthz and /app, and Cloud Armor on the backends. Source: infra/k8s/platform/gateway.
+# Last because GKE marks the Gateway unhealthy while a route points at a Service that does not
+# exist yet (intake in wave 4, app-dashboard not built), and Argo CD waits for each wave to be
+# healthy before the next: in wave 0 it held back every later wave.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: gateway
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-wave: '5'
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
