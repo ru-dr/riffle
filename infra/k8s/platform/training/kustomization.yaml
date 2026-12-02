@@ -8,4 +8,4 @@ images:
   # Artifact Registry: CI sets newTag to the image it built. Until then the CronJob is suspended.
   - name: outcome-training
     newName: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-training
-    newTag: not-built-yet
+    newTag: sha-052266967f5d

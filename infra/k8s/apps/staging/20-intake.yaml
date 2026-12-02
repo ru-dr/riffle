@@ -24,7 +24,7 @@ spec:
         name: intake
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/intake
-          tag: not-built-yet
+          tag: sha-052266967f5d
         priorityClassName: riffle-serving
         secrets: true
         port: 8080

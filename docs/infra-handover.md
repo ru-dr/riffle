@@ -66,7 +66,7 @@ Steps in `infra/terraform/README.md`, Applying:
 2. Add the hand-filled secrets (`terraform output secrets_to_fill_by_hand`): the GitHub App private key and client secret.
 3. Set the three repository variables for `images.yml` (`GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_CI_IMAGES_SERVICE_ACCOUNT`, `GCP_IMAGE_REGISTRY`).
 4. Merge to `main`: Argo CD deploys only from `main`.
-5. Put each pushed image's tag in `infra/k8s/apps/staging/20-intake.yaml`, `21-scorer.yaml` and `22-scorelog-writer.yaml` (`image.tag`, now `not-built-yet`), and in `infra/k8s/platform/training/kustomization.yaml` (`newTag`).
+5. Put each pushed image's tag in `infra/k8s/apps/staging/20-intake.yaml`, `21-scorer.yaml` and `22-scorelog-writer.yaml` (`image.tag`; first set to `sha-052266967f5d`, the run that followed PR #168), and in `infra/k8s/platform/training/kustomization.yaml` (`newTag`).
 6. `infra/fetch-credentials.sh` writes every password to `infra/credentials.local.md` (gitignored). Never commit it.
 7. Change the Argo CD admin password, then delete `argocd-initial-admin-secret`. This is left until testing is done.
 
