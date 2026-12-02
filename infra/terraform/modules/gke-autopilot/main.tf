@@ -45,6 +45,12 @@ resource "google_container_cluster" "this" {
     enable_private_endpoint = true
   }
 
+  # GKE requires authorized networks when the IP endpoint is private. No CIDR blocks and no
+  # Google public ranges: only the cluster's own subnet reaches the private IP endpoint.
+  master_authorized_networks_config {
+    gcp_public_cidrs_access_enabled = false
+  }
+
   control_plane_endpoints_config {
     dns_endpoint_config {
       allow_external_traffic = true
@@ -77,6 +83,7 @@ resource "google_container_cluster" "this" {
 
   # Google Managed Prometheus collects riffle_* metrics (diagram: Prometheus).
   monitoring_config {
+    enable_components = ["SYSTEM_COMPONENTS"] # Autopilot refuses a cluster without them
     managed_prometheus {
       enabled = true
     }
