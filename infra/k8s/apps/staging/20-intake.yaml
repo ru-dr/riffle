@@ -25,6 +25,8 @@ spec:
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/intake
           tag: sha-052266967f5d
+        # The distroless image names its user (nonroot), so runAsNonRoot needs the number to check it.
+        runAsUser: 65532
         priorityClassName: riffle-serving
         secrets: true
         port: 8080
