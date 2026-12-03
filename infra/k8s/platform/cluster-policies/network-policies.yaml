@@ -119,6 +119,7 @@ spec:
         - { port: 8081 }
 ---
 # ---- every Riffle namespace: metrics scraping by Managed Prometheus ----
+# GKE's managed collectors run in gke-gmp-system (gmp-system is only for self-deployed GMP).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -130,7 +131,7 @@ spec:
   ingress:
     - from:
         - namespaceSelector:
-            matchLabels: { kubernetes.io/metadata.name: gmp-system }
+            matchLabels: { kubernetes.io/metadata.name: gke-gmp-system }
       ports:
         - { port: metrics }
 ---
@@ -145,7 +146,7 @@ spec:
   ingress:
     - from:
         - namespaceSelector:
-            matchLabels: { kubernetes.io/metadata.name: gmp-system }
+            matchLabels: { kubernetes.io/metadata.name: gke-gmp-system }
       ports:
         - { port: metrics }
 ---
@@ -160,6 +161,6 @@ spec:
   ingress:
     - from:
         - namespaceSelector:
-            matchLabels: { kubernetes.io/metadata.name: gmp-system }
+            matchLabels: { kubernetes.io/metadata.name: gke-gmp-system }
       ports:
         - { port: metrics }
