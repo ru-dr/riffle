@@ -53,6 +53,9 @@ spec:
             iam.gke.io/gcp-service-account: riffle-staging-loki@riffle-infra-platform.iam.gserviceaccount.com
         singleBinary:
           replicas: 1
+          # The chart's default pod anti-affinity means nothing with one replica, and Autopilot
+          # refuses anti-affinity on a pod that requests less than 500m CPU.
+          affinity: null
           resources:
             requests:
               cpu: 250m
