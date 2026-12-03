@@ -57,6 +57,13 @@ spec:
             requests:
               cpu: 250m
               memory: 512Mi
+        # The rules sidecar sets no requests, so Autopilot gave it its default (500m, 2 GiB) and
+        # Loki no longer fit on the cluster's nodes.
+        sidecar:
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
         read:
           replicas: 0
         write:
