@@ -152,3 +152,12 @@ module "identity" {
     }
   }
 }
+
+# Tempo's GCS backend reads the bucket's metadata when it starts (storage.buckets.get), which the
+# object roles above do not include, and it crash-loops without it. legacyBucketReader on its own
+# bucket adds buckets.get and objects.list, nothing more. Loki does not need it.
+resource "google_storage_bucket_iam_member" "tempo_bucket_get" {
+  bucket = module.storage.names["tempo"]
+  role   = "roles/storage.legacyBucketReader"
+  member = "serviceAccount:${module.identity.emails["tempo"]}"
+}
