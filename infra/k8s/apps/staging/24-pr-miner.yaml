@@ -28,7 +28,7 @@ spec:
         name: pr-miner
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/pr-miner
-          tag: not-built-yet
+          tag: sha-7d9f7b5a3785
         priorityClassName: riffle-workers
         secrets: true
         port: 8080
