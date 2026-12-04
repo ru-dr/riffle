@@ -185,6 +185,7 @@ class Prediction:
     reasons: dict          # abandoned, duplicate, unwanted, ci_technical, unknown
     labels: dict           # bad, revert, hotfix, szz_bug
     features: dict         # the model's input row, name -> value, for the score log
+    matrix: object = None  # the encoded one-row frame the model read, for the explanation (scorer/explain.py)
 
 
 class Variant:
@@ -220,7 +221,7 @@ def predict(variant: Variant, history: pd.DataFrame, row: dict) -> Prediction:
         p_goes_nowhere=float(cols["p_nowhere"]),
         reasons={r: float(cols[f"p_reason_{r}"]) for r in REASONS},
         labels={t: float(cols[f"p_label_{t}"]) for t in ("bad", "revert", "hotfix", "szz_bug")},
-        features=features)
+        features=features, matrix=X)
 
 
 def _plain(v):

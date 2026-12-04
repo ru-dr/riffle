@@ -57,6 +57,31 @@ def test_unranked_rows_meet_the_tables_rule(db, message):
     assert db.get("48213", "unranked-1")["unranked_reason"] == "model_unavailable"
 
 
+def test_a_ranked_score_gets_its_explanation_under_row_level_security(db, message, tiny_model_dir):
+    import psycopg
+    from scorer import explain
+    loaded = models.Loaded("riffle-outcome-setup-g/7/new_repos", "7", predict.Variant(tiny_model_dir), "7.2.2")
+    one = type("M", (), {"current": loaded, "for_repo": lambda self, r: loaded})()
+    msg = {**message, "delivery_id": "explained-1"}
+    s = scoring.Scorer(models=one, history=FakeHistory(), store=db, publisher=FakePublisher(),
+                       contracts=scoring.Contracts(), explainer=explain.Explainer(db))
+    assert s.handle(json.dumps(msg).encode()) == "ranked"
+    sql = "SELECT model_version, reasons, llm_summary, ai_review FROM explanations JOIN tenants USING (tenant_id) " \
+          "WHERE delivery_id = %s"
+    version, reasons, summary, ai_review = db._run("48213", lambda c: c.execute(sql, ("explained-1",)).fetchone())
+    assert version == loaded.model_version and 1 <= len(reasons) <= explain.TOP_K and summary is None
+    assert ai_review is False                                           # the AI summary is opt-in, off by default
+    assert db._run("99", lambda c: c.execute(sql, ("explained-1",)).fetchone()) is None
+    # A service login may fill in only the llm_* columns, never rewrite the reasons.
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        db._run("48213", lambda c: c.execute("UPDATE explanations SET reasons = '[]' WHERE delivery_id = %s",
+                                             ("explained-1",)))
+    n = db._run("48213", lambda c: c.execute(
+        "UPDATE explanations SET llm_summary = 's', llm_model = 'm', llm_at = now() WHERE delivery_id = %s",
+        ("explained-1",)).rowcount)
+    assert n == 1
+
+
 def test_another_tenant_sees_nothing(db, message):
     assert db.get("99", message["delivery_id"]) is None
     assert db.recent_rank_scores("99", message["repo"], 1, "merge_first", 90, 100) == []

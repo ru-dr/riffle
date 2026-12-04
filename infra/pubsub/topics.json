@@ -50,6 +50,16 @@
             10,
             600
           ]
+        },
+        {
+          "name": "explainer-score-results",
+          "consumer": "explainer",
+          "ack_deadline_seconds": 120,
+          "message_ordering": false,
+          "retry_backoff_seconds": [
+            10,
+            600
+          ]
         }
       ]
     },

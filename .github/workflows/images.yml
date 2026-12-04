@@ -28,6 +28,7 @@ on:
       - services/trainer/**
       - infra/docker/outcome-trainer/**
       - services/scorelog-writer/**
+      - services/explainer/**
       - services/app-github/**
       - services/outcome-labeler/**
       - pipelines/ingestion/repo_miner/**
@@ -54,6 +55,7 @@ on:
       - services/trainer/**
       - infra/docker/outcome-trainer/**
       - services/scorelog-writer/**
+      - services/explainer/**
       - services/app-github/**
       - services/outcome-labeler/**
       - pipelines/ingestion/repo_miner/**
@@ -105,6 +107,10 @@ jobs:
           - image: scorer
             context: .
             dockerfile: services/scorer/Dockerfile
+          # The explainer (infra/k8s/apps/staging/29-explainer.yaml); self-contained.
+          - image: explainer
+            context: services/explainer
+            dockerfile: services/explainer/Dockerfile
           # The score-log writer (infra/k8s/apps/staging/22-scorelog-writer.yaml); from the repo
           # root, for the contract and contracts/flatten.py.
           - image: scorelog-writer

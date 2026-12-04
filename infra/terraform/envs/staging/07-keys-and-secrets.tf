@@ -63,6 +63,10 @@ module "secrets" {
       purpose = "Grafana admin password (user admin)"
       set_by  = "terraform"
     }
+    "anthropic-api-key" = {
+      purpose = "Anthropic API key for the explainer's optional AI summary (ADR 0034); off until set"
+      set_by  = "hand"
+    }
   }
 
   values = {

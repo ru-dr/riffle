@@ -89,8 +89,10 @@ Metadata. A missing permission shows in its panel ("cannot read checks here yet"
 | Activity | Loki `query_range`, `{namespace=~"riffle-.*"} \|= "<delivery id>"` for the PR's newest 10 deliveries over 7 days; the services' JSON lines become steps (`lib/activity.ts`). `LOKI_URL` unset or Loki down: "activity unavailable" |
 | How the score was computed | The scorer's rule restated in `lib/explain.ts` (change it with `services/scorer/scorer/ranking.py`), and the repo's other scores read like the scorer's `RECENT` query |
 
-The per-feature reasons slot is `components/explanation-slot.tsx`, which renders nothing until the
-explainer fills it.
+The per-feature reasons slot is `components/explanation-slot.tsx` (ADR 0034): it reads the score's
+row of `explanations` (`lib/explanations.ts`) and shows its top reasons and, when the installation
+opted in, the AI summary, inside the "Top reasons" section of the PR page; a score without one shows
+a placeholder.
 
 ## Install and uninstall
 

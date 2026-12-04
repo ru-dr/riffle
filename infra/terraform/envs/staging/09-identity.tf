@@ -37,7 +37,12 @@ module "identity" {
     }
     explainer = {
       namespace   = "riffle-serving"
-      description = "Turns a score into an explanation; needs nothing outside the cluster yet"
+      description = "Optional AI summary of a score's reasons, for installations that opted in (ADR 0034)"
+      subscribes  = ["explainer-score-results"]
+      # The Anthropic key, and the App key for the PR's title and diff. The reasons themselves are
+      # written by the scorer; the explainer fills in only explanations.llm_* (ADR 0034).
+      secrets  = ["anthropic-api-key", "github-app-private-key"]
+      database = true
     }
     app-github = {
       namespace   = "riffle-serving"

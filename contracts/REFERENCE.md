@@ -705,6 +705,33 @@ Body of POST /v1/outcomes. Lets an org report outcomes Riffle cannot see (intern
 | `occurred_at` | string (date-time) |  |  | When the outcome happened |
 | `source` | string |  |  | Free label for audit, e.g. internal-ci |
 
+## Explanation (`explanation.schema.json`)
+
+**Version:** 1.0
+
+Why one ranked score is where it is: a row of the explanations table (infra/db/migrations), shown only on the dashboard (ADR 0020). The scorer writes the reasons after the score is stored and published, from SHAP values of the model's LightGBM outcome member on exactly the inputs the score used (ADR 0034); a failure leaves no row and never changes the score. The explainer may later add an LLM summary and review checklist, only when the installation opted in and the LLM is configured; otherwise the llm_* fields stay null. Null means not written, never empty.
+
+| Key | Allowed | Default | Flags | Meaning |
+|---|---|---|---|---|
+| `delivery_id` | string matching `^[A-Za-z0-9-]{1,64}(:[1-9][0-9]{0,9})?$` |  |  | The score's delivery_id (score_results); one explanation per score |
+| `tenant_id` | string matching `^[1-9][0-9]{0,19}$` |  |  | GitHub App installation id |
+| `repo` | string matching `^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$` |  |  | Repository as owner/name |
+| `pr_number` | integer 1– |  |  |  |
+| `model_version` | string |  |  | The model that made the score and whose inputs are explained, as in score_results |
+| `explains` | `rank_score` |  |  | What the reasons push up or down. rank_score under merge_first: the chance the PR lands, clean counting more than after rework (ADR 0019) |
+| `method` | `lgb_tree_shap` |  |  | lgb_tree_shap: LightGBM's exact TreeSHAP (pred_contrib) on the outcome member, averaged over seeds. The XGBoost and logistic-regression members and the calibration are not included, so the reasons approximate the blend (ADR 0034) |
+| `reasons` | list of objects |  |  | The inputs that moved the rank most, largest \|weight\| first |
+| `reasons[].feature` | string |  |  | The model input's name (pipelines/training/outcome_features.py FEATURES) |
+| `reasons[].value` | number or string or boolean or null |  |  | The input's value as the model saw it; null when it was unknown (null is not 0) |
+| `reasons[].direction` | `raises`, `lowers` |  |  | Whether this input raised or lowered the rank (see explains) |
+| `reasons[].weight` | number |  |  | Its contribution to the rank's raw score: (clean - nowhere) + 0.6 x (rework - nowhere) of the SHAP values per outcome class. Comparable within one explanation only |
+| `reasons[].text` | string |  |  | Plain-language reason from the template table, or the generic '<feature> = <value>' line |
+| `llm_summary` | string or null |  |  | Optional AI summary (2-3 sentences) of why the PR ranks where it does, rephrasing only the reasons and PR facts it was given. Null unless the explainer wrote one |
+| `llm_checklist` | array or null |  |  | Optional short review checklist for the maintainer from the same call. Null unless written |
+| `llm_model` | string or null |  |  | The model id that wrote llm_summary, e.g. claude-sonnet-5-5 |
+| `llm_at` | string or null (date-time) |  |  | When llm_summary was written |
+| `created_at` | string (date-time) |  |  | When the scorer wrote the reasons |
+
 ## Installation event (`installation_event.schema.json`)
 
 **Version:** 1.0

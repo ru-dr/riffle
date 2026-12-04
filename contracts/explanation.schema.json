@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://riffle.dev/contracts/explanation.schema.json",
+  "title": "Explanation",
+  "x-riffle-version": "1.0",
+  "description": "Why one ranked score is where it is: a row of the explanations table (infra/db/migrations), shown only on the dashboard (ADR 0020). The scorer writes the reasons after the score is stored and published, from SHAP values of the model's LightGBM outcome member on exactly the inputs the score used (ADR 0034); a failure leaves no row and never changes the score. The explainer may later add an LLM summary and review checklist, only when the installation opted in and the LLM is configured; otherwise the llm_* fields stay null. Null means not written, never empty.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "delivery_id",
+    "tenant_id",
+    "repo",
+    "pr_number",
+    "model_version",
+    "explains",
+    "method",
+    "reasons",
+    "llm_summary",
+    "llm_checklist",
+    "llm_model",
+    "llm_at",
+    "created_at"
+  ],
+  "x-riffle-code-checks": [
+    "delivery_id is a ranked row of score_results: unranked scores have no explanation",
+    "llm_summary, llm_model and llm_at are all set or all null",
+    "every number in llm_summary and llm_checklist appears in the reasons or the PR facts it was given (ADR 0020), or nothing is stored"
+  ],
+  "properties": {
+    "delivery_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,64}(:[1-9][0-9]{0,9})?$",
+      "description": "The score's delivery_id (score_results); one explanation per score"
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,19}$",
+      "description": "GitHub App installation id"
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
+      "description": "Repository as owner/name"
+    },
+    "pr_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "model_version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The model that made the score and whose inputs are explained, as in score_results"
+    },
+    "explains": {
+      "type": "string",
+      "enum": ["rank_score"],
+      "description": "What the reasons push up or down. rank_score under merge_first: the chance the PR lands, clean counting more than after rework (ADR 0019)"
+    },
+    "method": {
+      "type": "string",
+      "enum": ["lgb_tree_shap"],
+      "description": "lgb_tree_shap: LightGBM's exact TreeSHAP (pred_contrib) on the outcome member, averaged over seeds. The XGBoost and logistic-regression members and the calibration are not included, so the reasons approximate the blend (ADR 0034)"
+    },
+    "reasons": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 7,
+      "description": "The inputs that moved the rank most, largest |weight| first",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["feature", "value", "direction", "weight", "text"],
+        "properties": {
+          "feature": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The model input's name (pipelines/training/outcome_features.py FEATURES)"
+          },
+          "value": {
+            "type": ["number", "string", "boolean", "null"],
+            "description": "The input's value as the model saw it; null when it was unknown (null is not 0)"
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["raises", "lowers"],
+            "description": "Whether this input raised or lowered the rank (see explains)"
+          },
+          "weight": {
+            "type": "number",
+            "description": "Its contribution to the rank's raw score: (clean - nowhere) + 0.6 x (rework - nowhere) of the SHAP values per outcome class. Comparable within one explanation only"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Plain-language reason from the template table, or the generic '<feature> = <value>' line"
+          }
+        }
+      }
+    },
+    "llm_summary": {
+      "type": ["string", "null"],
+      "maxLength": 2000,
+      "description": "Optional AI summary (2-3 sentences) of why the PR ranks where it does, rephrasing only the reasons and PR facts it was given. Null unless the explainer wrote one"
+    },
+    "llm_checklist": {
+      "type": ["array", "null"],
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      },
+      "description": "Optional short review checklist for the maintainer from the same call. Null unless written"
+    },
+    "llm_model": {
+      "type": ["string", "null"],
+      "description": "The model id that wrote llm_summary, e.g. claude-sonnet-5-5"
+    },
+    "llm_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "When llm_summary was written"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the scorer wrote the reasons"
+    }
+  }
+}

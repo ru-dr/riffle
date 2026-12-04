@@ -72,7 +72,15 @@ probabilities (checked on 60 PRs, difference 0).
 - **Point in time.** Only PRs that closed before this PR opened count in its history
   (`build_features`).
 - **Fail open.** A PR is always stored and published: ranked, or unranked with a reason.
-- **The LLM is never on this path.** `explanation` stays null until the explainer is built.
+- **The LLM is never on this path.** `ScoreResult.explanation` stays null.
+- **Reasons after the score, never before it** (ADR 0034). Once a ranked score is stored and
+  published, `scorer/explain.py` writes its top 5 SHAP reasons to `explanations`: LightGBM's exact
+  TreeSHAP on the outcome member, averaged over seeds, on exactly the encoded row the score used,
+  each turned into a sentence from a table of templates (a generic `<input> = <value>` line for the
+  rest; an unknown value says "unknown"). It runs in a small pool and the scorer waits at most
+  `EXPLAIN_TIMEOUT_SECONDS` (2); a failure is logged and counted
+  (`riffle_scorer_explanations_total{result}`) and never changes the score or the acknowledgement.
+  `EXPLAIN=false` turns it off. The optional AI summary is the explainer's (`services/explainer`).
 - **Fair shares.** At most `TENANT_MAX_IN_FLIGHT` messages of one tenant are scored at once. A tenant
   over its share has its message redelivered after the subscription's backoff.
 

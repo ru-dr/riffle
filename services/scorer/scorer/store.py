@@ -30,6 +30,13 @@ SELECT rank_score FROM (
 ) latest ORDER BY scored_at DESC LIMIT %s
 """
 
+# One explanation per ranked score (contracts/explanation.schema.json, ADR 0034); the llm_* columns are the
+# explainer's and start null.
+EXPLANATION_COLUMNS = ("delivery_id", "tenant_id", "repo", "pr_number", "model_version", "explains", "method",
+                       "reasons", "created_at")
+INSERT_EXPLANATION = (f"INSERT INTO explanations ({', '.join(EXPLANATION_COLUMNS)}) "
+                      f"VALUES ({', '.join(['%s'] * len(EXPLANATION_COLUMNS))}) ON CONFLICT (delivery_id) DO NOTHING")
+
 
 class Store:
     def __init__(self, conninfo: str):
@@ -69,6 +76,11 @@ class Store:
         """True if this call wrote the row; False if the delivery was already stored."""
         values = tuple(_jsonb(record[c]) if c in JSON_COLUMNS else record[c] for c in COLUMNS)
         return self._run(record["tenant_id"], lambda c: c.execute(INSERT, values).rowcount == 1)
+
+    def insert_explanation(self, row: dict) -> bool:
+        """True if this call wrote the explanation; False if the score already had one."""
+        values = tuple(_jsonb(row[c]) if c == "reasons" else row[c] for c in EXPLANATION_COLUMNS)
+        return self._run(row["tenant_id"], lambda c: c.execute(INSERT_EXPLANATION, values).rowcount == 1)
 
     def recent_rank_scores(self, tenant_id: str, repo: str, pr_number: int, rank_mode: str,
                            days: int, limit: int) -> list[float]:

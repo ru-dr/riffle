@@ -85,6 +85,12 @@ Earlier drafts (1–4) were never merged and need no migration.
 | 1.1 | 2026-12-04 |  gains , as in  1.1 |
 | 1.0 | 2026-11-27 | One row per score with the model's inputs, published on `score-log` after the score is stored (ADR 0024) |
 
+## `explanation.schema.json`
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1.0 | 2026-12-03 | First schema file: a row of `explanations` (migration `20261205000001`), the top SHAP reasons the scorer writes for a ranked score and the optional LLM summary and checklist the explainer adds (ADR 0034). Replaces the planned `explain.schema.json` (`POST /v1/explain`) |
+
 ## `installation_event.schema.json`
 
 | Version | Date | Changes |

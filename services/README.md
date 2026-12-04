@@ -10,7 +10,7 @@ failure mode changes — that is why they are separate processes and not modules
 | [`scorer`](scorer) | Python | History, model, ranking, write the result | No — an unranked PR is a broken promise |
 | [`scorelog-writer`](scorelog-writer) | Python | The score log: `score-log` to Parquet per tenant and day, encrypted with the tenant's key (ADR 0024, 0028) | Yes — rows wait in the queue; scores are not affected |
 | [`outcome-labeler`](outcome-labeler) | Python | Outcome events to the label columns of `mined_prs`, with the repo miner's label code (ADR 0033) | Yes — events wait in the queue; labels arrive later |
-| [`explainer`](explainer) | Python | LLM inference behind an API | Yes — degrades quality only |
+| [`explainer`](explainer) | Python | Optional AI summary of a score's reasons (ADR 0034) | Yes — degrades quality only |
 | [`app-github`](app-github) | Python | The PR's band as a neutral check run named Riffle (ADR 0020) | Yes — the queue and the dashboard still have the rank; checks catch up on redelivery |
 | [`app`](app) | TypeScript | Dashboard, installation callbacks and the optional PR comment; not built yet | No |
 

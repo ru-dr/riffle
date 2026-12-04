@@ -120,11 +120,11 @@ Steps in `infra/terraform/README.md`, Applying:
 
 | Item | Notes |
 | --- | --- |
-| Decide called directly or through a queue | Recommended: read `score-log` (it carries the inputs), so a score never waits. Needs an ADR |
-| Per-PR SHAP reasons, plain-language text per input | LightGBM gives per-row contributions; 161 inputs need wording |
-| Contract and storage | `explain.schema.json` has no file; `score_results` is append-only, so an explanation needs its own table or message |
-| Optional LLM | Off by default (`org_config` `llm.provider: none`); redaction, `excluded_paths`, per-tenant limit, cache, timeout to the template. Hosted needs an API key secret; self-hosted needs GPUs |
-| The service | Code, Dockerfile, CI job, image, Argo CD app, metrics, alerts |
+| Where reasons are made | Decided (ADR 0034): in the scorer, after the score is stored and published, from the model already in memory and the exact row it scored; time-boxed, never changes a score |
+| Per-PR SHAP reasons, plain-language text per input | Built: `services/scorer/scorer/explain.py` (LightGBM TreeSHAP, top 5, templates for about 70 common inputs, a generic line for the rest) |
+| Contract and storage | Built: `contracts/explanation.schema.json`, table `explanations` (migration `20261205000001`), `tenants.ai_review` |
+| Optional LLM | Built (`services/explainer`, CI job, image, `29-explainer.yaml` at replicas 0). To turn on: add `riffle-staging-anthropic-api-key` by hand, apply Terraform (secret, subscription, identity), set the image tag, `LLM_ENABLED: 'true'`, replicas 1; each installation opts in with `UPDATE tenants SET ai_review = true`. Open: no response cache, the hourly limit is per pod, no org_config reading yet |
+| Dashboard | Built: `services/app/components/explanation-slot.tsx` on the PR page |
 
 ### Testing
 

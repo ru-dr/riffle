@@ -1,6 +1,7 @@
 // "How this score was computed": the scorer's rule (lib/explain.ts) with this score's own numbers,
 // the band's cut-offs against the repo's other PRs, and which model made it. The per-feature
-// reasons come from the explainer through ExplanationSlot; until it exists, a placeholder says so.
+// reasons (and the optional AI summary) come through ExplanationSlot (ADR 0034); when a score has
+// none, the slot renders the placeholder below instead.
 import { ExplanationSlot } from "@/components/explanation-slot";
 import { Band, BAND_HINT, Card, Legend } from "@/components/ui";
 import {
@@ -149,21 +150,27 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
 
       <div className="border-t px-4 py-4">
         <h3 className="mb-2 text-[12px] font-medium uppercase tracking-wider text-grey">Top reasons for this PR</h3>
-        <ExplanationSlot scoreDeliveryId={s.delivery_id} />
-        {s.explanation ? (
-          <p className="text-[13px] leading-6 text-nickel">{s.explanation}</p>
-        ) : (
-          <div className="flex items-start gap-3 rounded-md border border-dashed px-3 py-3 text-[13px] text-grey">
-            <span className="mt-0.5 flex gap-1" aria-hidden>
-              <span className="skeleton h-2 w-8" style={{ animation: "none" }} />
-              <span className="skeleton h-2 w-5" style={{ animation: "none" }} />
-            </span>
-            <span>
-              Per-feature reasons are not written for this score yet. When the explainer is on, the features that moved
-              this PR&apos;s rank most will be listed here. The rank does not depend on them.
-            </span>
-          </div>
-        )}
+        <ExplanationSlot
+          scoreDeliveryId={s.delivery_id}
+          tenantId={tenantId}
+          fallback={
+            s.explanation ? (
+              <p className="text-[13px] leading-6 text-nickel">{s.explanation}</p>
+            ) : (
+              <div className="flex items-start gap-3 rounded-md border border-dashed px-3 py-3 text-[13px] text-grey">
+                <span className="mt-0.5 flex gap-1" aria-hidden>
+                  <span className="skeleton h-2 w-8" style={{ animation: "none" }} />
+                  <span className="skeleton h-2 w-5" style={{ animation: "none" }} />
+                </span>
+                <span>
+                  No reasons are written for this score. The scorer writes the features that moved a PR&apos;s rank
+                  most for each ranked score; unranked scores, and scores from before reasons existed, have none. The
+                  rank does not depend on them.
+                </span>
+              </div>
+            )
+          }
+        />
       </div>
     </Card>
   );

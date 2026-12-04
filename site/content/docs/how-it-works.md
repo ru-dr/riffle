@@ -9,8 +9,9 @@ graph LR
   intake -->|PrEvent| scorer
   scorer --> app
   app --> queue[Review queue]
-  scorer -.->|explain| explainer
-  explainer -.->|sentence, or null| scorer
+  scorer -.->|SHAP reasons| explanations[(explanations)]
+  explainer -.->|optional AI summary| explanations
+  explanations -.-> app
 ```
 
 ## One pull request, end to end
@@ -19,7 +20,7 @@ graph LR
 | --- | --- | --- | --- |
 | 1 | `intake` | Verifies the webhook signature, deduplicates by delivery ID, publishes a `PrEvent` | 10 s, GitHub's limit |
 | 2 | `scorer` | Extracts features, runs the global model plus the repository layer, writes a `ScoreResult` | Never lost |
-| 3 | `explainer` | Turns the feature vector and band into one sentence | May time out |
+| 3 | `scorer`, then `explainer` | After the score is out: the top SHAP reasons in plain words; an AI summary only if the installation opted in | May fail; the rank stands |
 | 4 | `app` | Places the PR in its band and posts the explanation | The only human surface |
 
 ## Why the boundaries fall where they do
@@ -31,9 +32,11 @@ publish, return `200`.
 **Scoring must never be lost.** An unranked pull request is a broken promise,
 so scoring is idempotent: the same delivery ID can never produce two scores.
 
-**Explanation is allowed to fail.** The explainer runs an LLM behind a hard
-timeout with a deterministic template fallback. When it is slow or down, the
-`explanation` field is `null` and the rank is still valid.
+**Explanation is allowed to fail.** After a score is stored and published,
+the scorer writes its top SHAP reasons as template sentences, time-boxed; the
+optional AI summary is added later by the explainer, only for installations
+that opted in. Either can be missing and the rank is still valid. Reasons are
+shown only on the dashboard, never on GitHub (ADR 0020).
 
 ## What each pull request produces
 

@@ -57,8 +57,8 @@ class FakePublisher:
 
 
 class FakeStore:
-    def __init__(self, recent=()):
-        self.rows, self.recent = {}, list(recent)
+    def __init__(self, recent=(), explain_fail=False):
+        self.rows, self.recent, self.explanations, self.explain_fail = {}, list(recent), {}, explain_fail
 
     def get(self, tenant_id, delivery_id):
         r = self.rows.get(delivery_id)
@@ -72,6 +72,15 @@ class FakeStore:
 
     def recent_rank_scores(self, *a):
         return self.recent
+
+    def insert_explanation(self, row):
+        if self.explain_fail:
+            raise RuntimeError("postgres down")
+        assert row["delivery_id"] in self.rows, "an explanation is written only after its score"
+        if row["delivery_id"] in self.explanations:
+            return False
+        self.explanations[row["delivery_id"]] = json.loads(json.dumps(row))
+        return True
 
 
 class FakeHistory:

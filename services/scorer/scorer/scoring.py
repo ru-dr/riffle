@@ -13,8 +13,12 @@ Fail open: a PR is always stored and published, ranked or unranked with a reason
 The message is stored before it is published, so a crash in between republishes the stored row on redelivery, never
 a second score. The model's inputs are not stored in Postgres (ADR 0024: feature vectors would grow the transactional
 store without bound); they go only to the score log. So a republished score sends its ScoreResult again but not its
-score log row, which is counted in riffle_score_log_dropped_total like any other lost log row. The LLM is never
-called here; explanation stays null until the explainer is built.
+score log row, which is counted in riffle_score_log_dropped_total like any other lost log row.
+
+After a ranked score is stored and published, its top SHAP reasons are written to the explanations table
+(scorer/explain.py, ADR 0034), time-boxed; a failure there is logged and never changes the score or the message's
+acknowledgement. The LLM is never called here, and ScoreResult.explanation stays null: the reasons live in their own
+table, shown only on the dashboard (ADR 0020).
 """
 from __future__ import annotations
 
@@ -80,10 +84,11 @@ def same_major(a: str | None, b: str | None) -> bool:
 
 class Scorer:
     def __init__(self, models, history, store, publisher, contracts: Contracts, now=utcnow,
-                 max_attempts: int = MAX_ATTEMPTS, plans=None):
+                 max_attempts: int = MAX_ATTEMPTS, plans=None, explainer=None):
         self.models, self.history, self.store, self.publisher = models, history, store, publisher
         self.plans = plans          # plans.PlanStore; None (tests) gives every tenant every entitlement
         self.contracts, self.now, self.max_attempts = contracts, now, max_attempts
+        self.explainer = explainer      # scorer/explain.Explainer, or None: no reasons are written
 
     def handle(self, data: bytes, delivery_attempt: int | None = None) -> str:
         """Returns what happened (ranked, an unranked reason, duplicate, dropped). Raises Retry to be redelivered;
@@ -107,8 +112,11 @@ class Scorer:
 
         record = self.score(msg, delivery_attempt, ctx)
         features = record.pop("features")       # to the score log only, never to Postgres
+        explain_with = record.pop("explain_with", None)     # (variant, encoded row): never stored or published
         if self.store.insert(record):
             self.publish(record, features=features or {})
+            if self.explainer is not None and explain_with is not None and record["unranked_reason"] is None:
+                self.explainer.run(record, explain_with[0], explain_with[1], features or {})    # never raises
         else:                                   # stored meanwhile by another delivery, which logs it
             record = self.store.get(msg["tenant_id"], msg["delivery_id"]) or record
             self.publish(record, features=None)
@@ -158,7 +166,7 @@ class Scorer:
             "p_goes_nowhere": p.p_goes_nowhere, "rank_score": score, "rank_band": ranking.band(score, recent),
             "predictions": {**{f"p_reason_{k}": v for k, v in p.reasons.items()},
                             **{f"p_label_{k}": v for k, v in p.labels.items()}},
-            "features": p.features})
+            "features": p.features, "explain_with": (model.variant, p.matrix)})
         return record
 
     def publish(self, record: dict, features: dict | None):

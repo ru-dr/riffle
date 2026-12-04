@@ -1,0 +1,135 @@
+// Why a score ranks where it does: one row of explanations (contracts/explanation.schema.json, ADR 0034).
+// The scorer writes the reasons; the explainer may add the optional AI summary. Shown only on the
+// dashboard, never on GitHub (ADR 0020). Read through withTenant, so row-level security limits it to
+// the one installation. A missing or unreadable explanation is not an error for the page: the rank
+// stands without it (fail open).
+import { isTenantId, withTenant, type Connector } from "./db";
+
+export type Direction = "raises" | "lowers";
+
+export interface Reason {
+  feature: string;
+  /** The input's value as the model saw it; null when it was unknown (null is not 0). */
+  value: number | string | boolean | null;
+  direction: Direction;
+  weight: number;
+  text: string;
+}
+
+export interface AiSummary {
+  summary: string;
+  checklist: string[];
+  model: string;
+  at: Date;
+}
+
+export interface Explanation {
+  delivery_id: string;
+  model_version: string;
+  reasons: Reason[];
+  /** null unless the installation opted in and the explainer wrote one. */
+  ai: AiSummary | null;
+  created_at: Date;
+}
+
+export interface ExplanationRow {
+  delivery_id: string;
+  model_version: string;
+  reasons: unknown;
+  llm_summary: string | null;
+  llm_checklist: unknown;
+  llm_model: string | null;
+  llm_at: Date | string | null;
+  created_at: Date | string;
+}
+
+const COLUMNS = "delivery_id, model_version, reasons, llm_summary, llm_checklist, llm_model, llm_at, created_at";
+
+function json(v: unknown): unknown {
+  if (typeof v !== "string") return v;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null;
+  }
+}
+
+function reason(v: unknown): Reason | null {
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  const value = r.value;
+  if (
+    typeof r.feature !== "string" ||
+    (r.direction !== "raises" && r.direction !== "lowers") ||
+    typeof r.weight !== "number" ||
+    !Number.isFinite(r.weight) ||
+    typeof r.text !== "string" ||
+    !(value === null || ["number", "string", "boolean"].includes(typeof value))
+  ) {
+    return null;
+  }
+  return { feature: r.feature, value: value as Reason["value"], direction: r.direction, weight: r.weight, text: r.text };
+}
+
+/** A database row to what the page shows; anything malformed is left out rather than shown wrong. */
+export function toExplanation(row: ExplanationRow): Explanation | null {
+  const raw = json(row.reasons);
+  const reasons = (Array.isArray(raw) ? raw : [])
+    .map(reason)
+    .filter((r): r is Reason => r !== null)
+    .sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight));
+  if (reasons.length === 0) return null;
+  const list = json(row.llm_checklist);
+  const ai =
+    row.llm_summary && row.llm_model && row.llm_at
+      ? {
+          summary: row.llm_summary,
+          checklist: Array.isArray(list) ? list.filter((c): c is string => typeof c === "string" && c.length > 0) : [],
+          model: row.llm_model,
+          at: new Date(row.llm_at),
+        }
+      : null;
+  return {
+    delivery_id: row.delivery_id,
+    model_version: row.model_version,
+    reasons,
+    ai,
+    created_at: new Date(row.created_at),
+  };
+}
+
+/** The explanation of one score, as one installation; null when there is none. */
+export function explanationFor(
+  tenantId: string,
+  deliveryId: string,
+  connector?: Connector,
+): Promise<Explanation | null> {
+  return withTenant(
+    tenantId,
+    async (q) => {
+      const [row] = await q<ExplanationRow & Record<string, unknown>>(
+        `SELECT ${COLUMNS} FROM explanations WHERE tenant_id = $1 AND delivery_id = $2`,
+        [tenantId, deliveryId],
+      );
+      return row ? toExplanation(row) : null;
+    },
+    { readOnly: true, connector },
+  );
+}
+
+/**
+ * The explanation of one score, looked up as each installation the user may see until one has it.
+ * delivery_id is unique across tenants, so at most one answers; row-level security keeps the others
+ * from seeing it at all.
+ */
+export async function findExplanation(
+  tenantIds: string[],
+  deliveryId: string,
+  connector?: Connector,
+): Promise<Explanation | null> {
+  for (const id of tenantIds.filter(isTenantId).slice(0, 20)) {
+    const found = await explanationFor(id, deliveryId, connector);
+    if (found) return found;
+  }
+  return null;
+}

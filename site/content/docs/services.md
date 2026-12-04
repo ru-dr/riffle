@@ -6,7 +6,7 @@ why no service reaches into another's storage.
 | --- | --- | --- | --- |
 | `intake` | Go | Webhook verification, deduplication, publishing | No — GitHub allows 10 seconds |
 | `scorer` | Python | Features, ranking, writing the result | No — an unranked PR is a broken promise |
-| `explainer` | Python | LLM inference behind an API | Yes — degrades quality only |
+| `explainer` | Python | Optional AI summary of a score's reasons | Yes — degrades quality only |
 | `app` | TypeScript | GitHub App and dashboard | No |
 
 Everything that crosses a boundary is defined in [contracts](/docs/architecture/contracts).
@@ -21,17 +21,19 @@ outbound calls to GitHub.
 ## scorer
 
 Consumes `PrEvent`, extracts features, ranks with the global model plus the
-repository layer, asks the explainer for a sentence, and writes a
-`ScoreResult`. The feature extractor and model version are resolved together
+repository layer, and writes a `ScoreResult`. After the score is out it
+writes the score's top SHAP reasons, in plain words, to `explanations`. The feature extractor and model version are resolved together
 and pinned per request. If scoring fails, the pull request still reaches the
 queue, unranked and flagged.
 
 ## explainer
 
-Turns a feature vector and a band into one sentence a reviewer can act on.
-Warm GPU, a response cache in Redis, a per-tenant rate limit, and a hard
-timeout that falls back to a deterministic template built from the features
-alone.
+Optional and off by default. For installations that opted in, it reads the
+reasons the scorer wrote, the PR's title and a size-capped, redacted diff, and
+asks Claude for a short summary and review checklist. Every number in the
+answer must appear in its input, or nothing is stored. A per-tenant hourly
+limit and a hard timeout apply; without it the dashboard shows the template
+reasons (ADR 0034).
 
 ## app
 

@@ -37,6 +37,7 @@ jobs:
       scorelog_writer: ${{ steps.f.outputs.scorelog_writer }}
       app_github: ${{ steps.f.outputs.app_github }}
       outcome_labeler: ${{ steps.f.outputs.outcome_labeler }}
+      explainer: ${{ steps.f.outputs.explainer }}
       app: ${{ steps.f.outputs.app }}
       pr_miner: ${{ steps.f.outputs.pr_miner }}
       terraform: ${{ steps.f.outputs.terraform }}
@@ -71,6 +72,7 @@ jobs:
           match scorelog_writer '^(services/scorelog-writer/|contracts/|infra/db/migrations/)'
           match app_github '^(services/app-github/|contracts/score_result\.schema\.json)'
           match outcome_labeler '^(services/outcome-labeler/|pipelines/ingestion/repo_miner/|contracts/|infra/db/migrations/)'
+          match explainer '^(services/explainer/|contracts/explanation\.schema\.json|infra/db/migrations/)'
           match pr_miner '^(services/pr-miner/|pipelines/ingestion/repo_miner/|contracts/)'
           match terraform '^(infra/terraform/|infra/pubsub/)'
           match app '^(services/app/|contracts/score_result\.schema\.json|contracts/installation_event\.schema\.json|infra/db/migrations/)'
@@ -435,6 +437,40 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
 
       - run: python -m pytest tests -q
+
+  # explainer (Python): the optional AI summary (ADR 0034). Every gate that keeps the LLM off, the Claude call with a
+  # fake client (refusals, timeouts, numbers not in the input), what of a diff may leave (excluded paths, secrets,
+  # size cap), and explanations / tenants.ai_review on a real Postgres with the real migrations. No API key, no network.
+  explainer:
+    needs: changes
+    if: needs.changes.outputs.explainer == 'true'
+    name: explainer
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_PASSWORD: pw
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: services/explainer
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/explainer/requirements*.txt
+
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - run: python -m pytest tests -q
+        env:
+          EXPLAINER_TEST_DATABASE_URL: postgresql://postgres:pw@localhost:5432/postgres
 
   # app (TypeScript, Bun): the dashboard and the installation worker. Unit tests for the tenant-scoped query
   # helper, the queue's order, the session cookie and the installation events; the same on a real Postgres with

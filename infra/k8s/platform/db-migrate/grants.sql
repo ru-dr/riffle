@@ -14,6 +14,7 @@ GRANT riffle_app TO "riffle-staging-tenant-workflow@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-scorelog-writer@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-retrain@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-trainer@riffle-infra-platform.iam";
+GRANT riffle_app TO "riffle-staging-explainer@riffle-infra-platform.iam";
 
 -- MLflow keeps the model registry in its own database and creates its own tables there.
 \connect mlflow

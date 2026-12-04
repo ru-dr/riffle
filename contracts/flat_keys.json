@@ -1,4 +1,98 @@
 {
+  "explanation.schema.json": {
+    "/delivery_id": {
+      "type": [
+        "string"
+      ]
+    },
+    "/tenant_id": {
+      "type": [
+        "string"
+      ]
+    },
+    "/repo": {
+      "type": [
+        "string"
+      ]
+    },
+    "/pr_number": {
+      "type": [
+        "integer"
+      ]
+    },
+    "/model_version": {
+      "type": [
+        "string"
+      ]
+    },
+    "/explains": {
+      "type": [
+        "string"
+      ]
+    },
+    "/method": {
+      "type": [
+        "string"
+      ]
+    },
+    "/reasons/*/feature": {
+      "type": [
+        "string"
+      ]
+    },
+    "/reasons/*/value": {
+      "type": [
+        "boolean",
+        "null",
+        "number",
+        "string"
+      ]
+    },
+    "/reasons/*/direction": {
+      "type": [
+        "string"
+      ]
+    },
+    "/reasons/*/weight": {
+      "type": [
+        "number"
+      ]
+    },
+    "/reasons/*/text": {
+      "type": [
+        "string"
+      ]
+    },
+    "/llm_summary": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "/llm_checklist": {
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "/llm_model": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "/llm_at": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "/created_at": {
+      "type": [
+        "string"
+      ]
+    }
+  },
   "installation_event.schema.json": {
     "/delivery_id": {
       "type": [

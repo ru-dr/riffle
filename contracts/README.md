@@ -18,7 +18,7 @@ Every rule kind, value, setting and default is listed in
 | `pr_features.schema.json` | `pr-miner` (the repo miner's code, ADR 0027) | `scorer` | #9 Inference |
 | `score_result.schema.json` | `scorer` | `app` | #9 Inference |
 | `score_log.schema.json` | `scorer`, after the score is stored (ADR 0024) | score-log writer, `pipelines/training` (monitoring, retraining) | #9 Inference |
-| `explain.schema.json` | `scorer` → `explainer` (`POST /v1/explain`) | `scorer` | #9 Inference |
+| `explanation.schema.json` | `scorer` (reasons, ADR 0034), `explainer` (optional LLM summary) | `app` (dashboard only, ADR 0020) | #9 Inference |
 | `mined_features.schema.json` | `scorer` (extractor), `pipelines/ingestion` (repo miner) | `scorer` (model), narrator, `pipelines/training` | #1 Features |
 | `outcome_import.schema.json` | Organisation systems (`POST /v1/outcomes`) | `pipelines` (label mining) | #5 Ingestion |
 | `mined_history.schema.json` | none (deprecated: the Go miner of ADR 0004 was never built) | none | #5 Ingestion |
@@ -27,7 +27,8 @@ Every rule kind, value, setting and default is listed in
 | `mined_commit_features.schema.json` | `pipelines/ingestion` (repo miner), code features per head commit | `pipelines/training` | #5 Ingestion |
 
 Shapes are specified in the root `README.md` under **Contracts**; write the
-schema files to match. `explain` has no schema file yet; its row describes the target.
+schema files to match. `explanation` is a Postgres row (`explanations`), not a message: the
+explainer finds it from the `score-results` message's `delivery_id`.
 
 Planned: `feature_vector.schema.json`, the full fixed model input (repo
 history, blame, diff, checks, mined, declared columns).

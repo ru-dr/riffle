@@ -12,7 +12,7 @@ format. **Any change to a schema is a breaking change.**
 | `pr_features` | `pr-miner` | `scorer` |
 | `score_result` | `scorer` | `app` |
 | `score_log` | `scorer` | the score-log writer, training |
-| `explain` | `scorer` → `explainer` (`POST /v1/explain`) | `scorer` |
+| `explanation` | `scorer` (top SHAP reasons), `explainer` (optional AI summary) | the dashboard only |
 | `mined_features` | `scorer` (extractor) | the model, the narrator, training |
 | `outcome_import` | your systems (`POST /v1/outcomes`) | label mining |
 | `mined_history` | `miner` | pipelines, `scorer` |
