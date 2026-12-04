@@ -21,8 +21,12 @@ spec:
     matchLabels:
       kubernetes.io/metadata.name: riffle-ml
   queueingStrategy: BestEffortFIFO # a small Job may start while a big one waits for room
+  # ephemeral-storage is covered too: Autopilot adds an ephemeral-storage request to every
+  # container, and Kueue refuses a Job that asks for a resource the queue does not cover
+  # ("NoMatchingFlavor ... ephemeral-storage unavailable in ClusterQueue"), so without it no
+  # training Job is ever admitted.
   resourceGroups:
-    - coveredResources: [cpu, memory]
+    - coveredResources: [cpu, memory, ephemeral-storage]
       flavors:
         - name: spot
           resources:
@@ -30,6 +34,8 @@ spec:
               nominalQuota: "16"
             - name: memory
               nominalQuota: 64Gi
+            - name: ephemeral-storage
+              nominalQuota: 100Gi
 ---
 apiVersion: kueue.x-k8s.io/v1beta2
 kind: LocalQueue

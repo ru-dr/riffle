@@ -7,12 +7,14 @@ resources:
   - retrain-models.yaml # daily automatic retrains of the repo models model-health marked due (ADR 0037)
 images:
   # The training image (infra/docker/outcome-training), pushed by CI. Tags are immutable in
-  # Artifact Registry: CI sets newTag to the image it built. Until then the CronJob is suspended.
+  # Artifact Registry: CI sets newTag to the image it built. sha-366f6d9b5d5f is the newest build on
+  # main (PR 216) and contains PR 212 (health.py, lifecycle.py, psycopg); nothing in the image
+  # changed between it and the next commits on main, which built no image.
   - name: outcome-training
     newName: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-training
-    newTag: sha-052266967f5d
+    newTag: sha-366f6d9b5d5f
   # The trainer image (infra/docker/outcome-trainer), the tag the trainer Deployment runs
-  # (apps/staging/23-trainer.yaml); retrain-models needs one built from this change or later.
+  # (apps/staging/23-trainer.yaml); retrain-models needs riffle_trainer.retrain, in PR 212 and later.
   - name: outcome-trainer
     newName: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-trainer
-    newTag: sha-09851ca6709c
+    newTag: sha-366f6d9b5d5f

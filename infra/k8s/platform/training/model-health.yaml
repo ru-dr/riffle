@@ -10,8 +10,6 @@
 # through the network rules, Postgres through the Cloud SQL Proxy sidecar as riffle-staging-retrain (riffle_app and
 # riffle_lifecycle, db-migrate grants.sql). Run it now:
 #   kubectl -n riffle-ml create job --from=cronjob/model-health model-health-now
-# SUSPENDED until the training image with health.py and psycopg is in Artifact Registry and its tag is in
-# kustomization.yaml, and migration 20261208000001 has run.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -23,7 +21,7 @@ metadata:
 spec:
   schedule: "0 5 * * *" # daily 05:00 UTC, an hour before promote-models
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

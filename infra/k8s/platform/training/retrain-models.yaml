@@ -8,8 +8,6 @@
 # Cloud SQL Proxy sidecar as riffle-staging-trainer (riffle_app and riffle_lifecycle), MLflow and the models bucket.
 # Admitted by Kueue (queue "training") on Spot capacity, like global-training. Run it now:
 #   kubectl -n riffle-ml create job --from=cronjob/retrain-models retrain-now
-# SUSPENDED until the trainer image with riffle_trainer.retrain is in Artifact Registry and its tag is in
-# kustomization.yaml, and model-health runs.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -21,7 +19,7 @@ metadata:
 spec:
   schedule: "0 7 * * *" # daily 07:00 UTC, after model-health (05:00) and promote-models (06:00)
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

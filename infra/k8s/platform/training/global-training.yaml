@@ -11,8 +11,10 @@
 #   4. publish     copies the results (models, eval, notebook) to the models bucket, under
 #                  runs/<job name>/; only reached when every gate passed
 #
-# SUSPENDED until the training image is in Artifact Registry and a data release is in the
-# snapshots bucket (README, "Training").
+# SUSPENDED until a data release is in the snapshots bucket (README, "Training"). The image is
+# there (kustomization.yaml). Checked 2026-12-03: gs://riffle-infra-platform-staging-snapshots is
+# empty, so fetch-data would fail. Copy the merged miner dataset (merge_shards.py output) to
+# gs://$BUCKET_SNAPSHOTS/releases/dataset_merged.parquet, then set suspend: false.
 apiVersion: batch/v1
 kind: CronJob
 metadata:

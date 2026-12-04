@@ -134,8 +134,10 @@ more than the tenant's `auto_rollback` rule allows (ADR 0037).
 `pipelines/training/outcome/health.py`: drift, live calibration and skill per tenant and repo into
 `model_health`, and the live numbers on the serving MLflow version for `promote-models`.
 `retrain-models` (`platform/training/retrain-models.yaml`, daily 07:00 UTC, `trainer` account,
-Kueue queue `training`) retrains the repo models it marked due. Both are suspended until images
-with their code are in Artifact Registry and their tags are in `platform/training/kustomization.yaml`.
+Kueue queue `training`, Spot) retrains the repo models it marked due; a day with nothing due ends
+in seconds. Both run, on the images tagged in `platform/training/kustomization.yaml`. The queue
+covers `ephemeral-storage` as well as CPU and memory: Autopilot adds that request to every
+container, and Kueue admits nothing that asks for a resource its queue does not cover.
 
 The trainer service (`apps/staging/23-trainer.yaml`, `services/trainer` on branch
 `scorer/inference-and-trainer`) trains from `mined_prs` on request and registers versions without an
@@ -143,7 +145,8 @@ alias, for the promoter to decide. It runs with 0 replicas: scale it to 1 to tra
 (the commands are at the top of the Application). Its image is added to `images.yml` once that
 branch merges.
 
-It ships suspended. To turn it on:
+`global-training` ships suspended, and stays so until step 2 is done (the snapshots bucket was
+empty on 2026-12-03). To turn it on:
 
 1. The `images` workflow (`.github/workflows/images.yml`) builds the training image
    (`outcome-training`) and, on `main`, pushes it to Artifact Registry as `sha-<commit>`. Put

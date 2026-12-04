@@ -17,7 +17,7 @@ region `us-east4`) and what is left, by who picks it up. Terraform is written an
 | intake | `services/intake` (Go) | GitHub webhooks: verify, dedupe, publish `pr-events` and `installation-events` |
 | scorer | `services/scorer` (Python) | `pr-features` → history from `mined_prs` → the repo's own model (`riffle-outcome-<owner>-<repo>@champion`) or the global one (`riffle-outcome-setup-g@champion`) from MLflow → `score_results` → `score-results` and `score-log` (ADR 0027, 0029). Identical probabilities to the trainer branch's `riffle_scorer` on trainer-made models |
 | Model promotion | `pipelines/training/outcome/promote.py`, CronJob `promote-models` | Daily: a new version becomes `@champion` only if not worse than the one it replaces; `@previous` kept for rollback; versions older than 90 days beyond the newest 5 deleted (ADR 0030). The weekly training CronJob registers its run with `register_model.py`. Rolls a champion back on its live numbers (ADR 0037) |
-| Model health and retraining | `pipelines/training/outcome/health.py`, CronJob `model-health`; `riffle_trainer.retrain`, CronJob `retrain-models` | Daily 05:00: drift, live calibration and skill per tenant and repo into `model_health`, live numbers on the serving MLflow version; daily 07:00: the repo models marked due are retrained. Settings per tenant in `tenant_settings` (`rules`: `org_rules` `model.lifecycle`; `config`: `org_config` `monitoring.drift`). Both CronJobs suspended until their images are built and tagged (ADR 0037) |
+| Model health and retraining | `pipelines/training/outcome/health.py`, CronJob `model-health`; `riffle_trainer.retrain`, CronJob `retrain-models` | Daily 05:00: drift, live calibration and skill per tenant and repo into `model_health`, live numbers on the serving MLflow version; daily 07:00: the repo models marked due are retrained. Settings per tenant in `tenant_settings` (`rules`: `org_rules` `model.lifecycle`; `config`: `org_config` `monitoring.drift`). Both CronJobs run on the image `sha-366f6d9b5d5f` (ADR 0037) |
 | trainer (deploy only) | `infra/k8s/apps/staging/23-trainer.yaml` | The trainer service from branch `scorer/inference-and-trainer`, 0 replicas until a run is needed |
 | scorelog-writer | `services/scorelog-writer` (Python) | `score-log` → Parquet per tenant and day, encrypted with each tenant's key (ADR 0024, ADR 0028) |
 | Database | `infra/db/migrations` | `tenants`, `repos`, `score_results`, `tenant_keys`, `mined_prs` (the miner's 210 columns, checked against the contract); row-level security on every table; `riffle_readonly` for people |
@@ -142,7 +142,7 @@ Steps in `infra/terraform/README.md`, Applying:
 
 | Item | Notes |
 | --- | --- |
-| Weekly CronJob | Registers its run now (`mlflow-skinny` is in the training image); still suspended until the image and a data release exist |
+| Weekly CronJob | Registers its run now (`mlflow-skinny` is in the training image); the image is tagged, but it stays suspended until a data release is at `gs://riffle-infra-platform-staging-snapshots/releases/dataset_merged.parquet` (the bucket was empty on 2026-12-03) |
 | `mlflow gc` | Weekly CronJob `mlflow-gc` (`infra/k8s/platform/mlflow/gc.yaml`): runs deleted more than 30 days ago are purged with their files. Not yet run against the live server; check the first Job's log |
 | Live-accuracy rollback | Promotion uses validation skill; rolling back on live accuracy needs the outcome labeller |
 | Score log reader | ADR 0024's loader beside `pipelines/training/frames.py` |
