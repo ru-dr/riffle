@@ -31,7 +31,7 @@ export interface Overview {
  */
 export interface Plan {
   plan: "free" | "pro";
-  /** Repositories ranked (the earliest added first); null: no limit. */
+  /** Repositories ranked (the first ones with a ranked PR, then the earliest added); null: no limit. */
   max_repos: number | null;
   /** How far back a PR's score history is shown. */
   history_days: number;

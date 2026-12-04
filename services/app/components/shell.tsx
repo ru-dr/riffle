@@ -4,6 +4,7 @@ import { NavTabs } from "./nav-tabs";
 import { Avatar } from "./ui";
 import { BASE_PATH } from "@/lib/auth";
 import { PLAN_LABEL, type Plan } from "@/lib/queries";
+import { setPlan } from "@/app/i/[installation]/plan-action";
 import type { Installation, Session } from "@/lib/session";
 
 /**
@@ -30,17 +31,17 @@ export function Shell({
         // its content sticks to the top of the viewport while the page scrolls.
         <aside className="hidden w-60 shrink-0 border-r bg-surface lg:block" aria-label="Riffle">
           <div className="sticky top-0 flex h-screen flex-col">
-          <div className="flex h-16 items-center px-5">
-            <Brand where="side" />
-          </div>
-          <div className="px-3 pb-3">
-            {hasAccounts && <OrgSwitcher installations={session!.installations} current={current} plan={plan} wide />}
-          </div>
-          <div className="px-3 py-2">
-            <p className="px-2.5 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-grey">Workspace</p>
-            <NavTabs id={current.id} variant="side" />
-          </div>
-          <div className="mt-auto border-t px-3 py-3">{session && <UserBox session={session} />}</div>
+            <div className="flex h-16 shrink-0 items-center px-5">
+              <Brand where="side" />
+            </div>
+            <div className="px-3 pt-1">
+              <NavTabs id={current.id} variant="side" />
+            </div>
+            <div className="mt-auto p-3">
+              {session && (
+                <AccountMenu session={session} current={current} plan={plan} />
+              )}
+            </div>
           </div>
         </aside>
       )}
@@ -198,5 +199,92 @@ function Account({ installation }: { installation: Installation }) {
       )}
       <span className="truncate">{installation.account_login}</span>
     </span>
+  );
+}
+
+
+/**
+ * The foot of the sidebar: the account this page belongs to (its plan, and the signed-in user under
+ * it), opening upwards into the other accounts and sign-out. One block, so the account is not shown
+ * twice. A plain <details>: no client script, and each account is an ordinary link.
+ */
+function AccountMenu({ session, current, plan }: { session: Session; current: Installation; plan?: Plan["plan"] }) {
+  const same = current.account_login === session.user.login;
+  return (
+    <details className="group relative">
+      <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-lg border border-transparent px-2 py-2 hover:border-stroke hover:bg-wash group-open:border-stroke group-open:bg-wash">
+        <Avatar src={current.avatar_url ?? session.user.avatar_url} size={30} />
+        <span className="min-w-0 flex-1 text-left">
+          <span className="flex items-center gap-1.5">
+            <span className="truncate text-sm font-semibold text-ink">{current.account_login}</span>
+            {plan && <PlanBadge plan={plan} />}
+          </span>
+          <span className="block truncate text-[12px] text-grey">
+            {same ? "Personal account" : `Signed in as ${session.user.login}`}
+          </span>
+        </span>
+        <svg viewBox="0 0 10 6" className="h-1.5 w-2.5 shrink-0 rotate-180 text-grey group-open:rotate-0" aria-hidden>
+          <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </summary>
+      <div className="shadow-pop absolute bottom-full left-0 z-40 mb-2 w-full rounded-lg border bg-raised py-1.5">
+        <p className="px-3 pb-1 pt-1 text-[11px] font-medium uppercase tracking-wider text-grey">Accounts</p>
+        <ul>
+          {session.installations.map((i) => (
+            <li key={i.id}>
+              <Link
+                href={`/i/${i.id}`}
+                aria-current={current.id === i.id ? "page" : undefined}
+                className="flex items-center gap-2 px-3 py-1.5 text-sm text-nickel hover:bg-wash hover:text-ink aria-[current=page]:text-ink"
+              >
+                <Avatar src={i.avatar_url ?? null} size={18} />
+                <span className="min-w-0 flex-1 truncate">{i.account_login}</span>
+                {current.id === i.id ? (
+                  <svg viewBox="0 0 12 12" className="h-3 w-3 text-accent" aria-label="current">
+                    <path d="M2 6.5l2.5 2.5L10 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                  </svg>
+                ) : (
+                  <span className="text-[11px] text-grey">{i.account_type === "User" ? "user" : "org"}</span>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-1 border-t px-3 py-2">
+          <p className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-grey">
+            Plan <span className="normal-case tracking-normal text-grey/80">test switch, no billing</span>
+          </p>
+          <form action={setPlan} className="mt-1.5 grid grid-cols-2 gap-1 rounded-md border bg-bg p-0.5">
+            <input type="hidden" name="tenant" value={current.id} />
+            <input type="hidden" name="back" value={`/i/${current.id}`} />
+            {(["free", "pro"] as const).map((p) => (
+              <button
+                key={p}
+                type="submit"
+                name="plan"
+                value={p}
+                aria-pressed={plan === p}
+                className="rounded px-2 py-1 text-[12px] font-medium text-nickel hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--color-stroke)]"
+              >
+                {PLAN_LABEL[p]}
+              </button>
+            ))}
+          </form>
+          <p className="mt-1.5 text-[11.5px] leading-4 text-grey">
+            {plan === "pro" ? "Every repository ranked, with its own model when one is trained." : "5 repositories ranked, with the global model."}
+          </p>
+        </div>
+        <div className="mt-1 border-t px-1 pt-1">
+          <a href={`${BASE_PATH}/auth/refresh?next=/`} className="block rounded-md px-2 py-1.5 text-[13px] text-nickel hover:bg-wash hover:text-ink">
+            Refresh accounts
+          </a>
+          <form action={`${BASE_PATH}/auth/logout`} method="post">
+            <button type="submit" className="w-full rounded-md px-2 py-1.5 text-left text-[13px] text-nickel hover:bg-wash hover:text-ink">
+              Sign out{!same ? ` ${session.user.login}` : ""}
+            </button>
+          </form>
+        </div>
+      </div>
+    </details>
   );
 }

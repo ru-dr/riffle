@@ -2,7 +2,7 @@
 
 What each plan gets is defined once, in the view plan_entitlements (infra/db/migrations/20261204000001_tenant_plan.sql);
 the scorer reads it, it does not repeat it:
-  free  the global model only; the 5 earliest-added repos in `repos` are ranked, the others are unranked with reason
+  free  the global model only; the first 5 repos that had a PR ranked (then the earliest added) are ranked, the others are unranked with reason
         plan_limit (stored and shown, never hidden)
   pro   the repo's own model when one is registered; every repo ranked
 
@@ -23,7 +23,12 @@ log = logging.getLogger("scorer.plans")
 QUERY = """
 SELECT e.plan, e.repo_model, e.max_repos,
        CASE WHEN e.max_repos IS NULL THEN NULL ELSE ARRAY(
-         SELECT r.full_name FROM repos r WHERE r.tenant_id = %s ORDER BY r.added_at, r.repo_id LIMIT e.max_repos)
+         SELECT r.full_name FROM repos r WHERE r.tenant_id = %s
+          ORDER BY (SELECT min(s.scored_at) FROM score_results s
+                     WHERE s.tenant_id = r.tenant_id AND s.repo = r.full_name
+                       AND s.unranked_reason IS DISTINCT FROM 'plan_limit') NULLS LAST,
+                   r.added_at, r.repo_id
+          LIMIT e.max_repos)
        END AS ranked_repos
   FROM plan_entitlements e
  WHERE e.plan = COALESCE((SELECT t.plan FROM tenants t WHERE t.tenant_id = %s), 'free')
