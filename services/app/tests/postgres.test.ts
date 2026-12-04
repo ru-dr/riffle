@@ -180,6 +180,14 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect([again.stored.updated_by, again.aiReview, again.repos[0].enabled]).toEqual(["hubot", false, false]);
     const rows = await admin.query("SELECT tenant_id, config FROM tenant_settings");
     expect(rows.rows).toEqual([{ tenant_id: "48213", config: toOrgConfig(input().settings) }]);
+    // Keys the page does not edit (monitoring, anything added later) survive a save.
+    const monitoring = { drift: { enabled: true, threshold: 0.2 } };
+    await admin.query("UPDATE tenant_settings SET config = config || $1::jsonb WHERE tenant_id = '48213'", [JSON.stringify({ monitoring })]);
+    expect(await writeSettings("48213", input({ settings: { mode: "merge_first", seniorTop: 0.05, reviewTop: 0.2, minScored: 20 } }), "octocat", db)).toBe(
+      "saved",
+    );
+    const merged = (await admin.query("SELECT config FROM tenant_settings WHERE tenant_id = '48213'")).rows[0].config;
+    expect(merged).toEqual({ ...toOrgConfig({ mode: "merge_first", seniorTop: 0.05, reviewTop: 0.2, minScored: 20 }), monitoring });
   });
 
   test("row-level security: another tenant neither sees nor changes the row", async () => {

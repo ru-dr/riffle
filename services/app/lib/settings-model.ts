@@ -67,6 +67,22 @@ export function toOrgConfig(s: RankingSettings): OrgConfigDoc {
   };
 }
 
+/**
+ * The stored org_config document with this page's keys set: every key the page edits is overwritten
+ * (objects merged key by key), every other key is kept as stored (monitoring, keys added later).
+ */
+export function mergeOrgConfig(stored: unknown, s: RankingSettings): Record<string, unknown> {
+  return mergeInto(isPlainObject(stored) ? stored : {}, toOrgConfig(s) as unknown as Record<string, unknown>);
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+function mergeInto(base: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(patch)) out[k] = isPlainObject(v) && isPlainObject(base[k]) ? mergeInto(base[k], v) : v;
+  return out;
+}
+
 /** A stored document back to settings; anything missing or out of bounds is its default (like the scorer). */
 export function fromOrgConfig(doc: unknown): RankingSettings {
   const d = (doc && typeof doc === "object" ? doc : {}) as Partial<OrgConfigDoc>;

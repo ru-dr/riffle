@@ -8,8 +8,8 @@ import type { Installation, Session } from "./session";
 import {
   DEFAULTS,
   fromOrgConfig,
+  mergeOrgConfig,
   RECENT_DAYS,
-  toOrgConfig,
   type PreviewPr,
   type PreviewRepo,
   type RankingSettings,
@@ -123,7 +123,7 @@ export type SaveOutcome = "saved" | "not_registered";
 
 /**
  * Write the settings in one transaction, as the tenant (row-level security): the org_config
- * document, the AI summary switch, and the on/off state of the repositories the form listed (a
+ * document (merged into the stored one, keeping keys this page does not edit), the AI summary switch, and the on/off state of the repositories the form listed (a
  * repository added since the page loaded is left as it is).
  */
 export function writeSettings(
@@ -137,10 +137,13 @@ export function writeSettings(
     async (q) => {
       const [tenant] = await q("SELECT 1 FROM tenants WHERE tenant_id = $1 FOR UPDATE", [tenantId]);
       if (!tenant) return "not_registered";
+      // Merge into the stored document: only the keys this page edits change, so anything else
+      // (monitoring, keys added later) survives a save. The rules column is never written here.
+      const [stored] = await q<{ config: unknown }>("SELECT config FROM tenant_settings WHERE tenant_id = $1 FOR UPDATE", [tenantId]);
       await q(
         `INSERT INTO tenant_settings (tenant_id, config, updated_at, updated_by) VALUES ($1, $2::jsonb, now(), $3)
          ON CONFLICT (tenant_id) DO UPDATE SET config = EXCLUDED.config, updated_at = now(), updated_by = EXCLUDED.updated_by`,
-        [tenantId, JSON.stringify(toOrgConfig(input.settings)), login],
+        [tenantId, JSON.stringify(mergeOrgConfig(stored?.config, input.settings)), login],
       );
       await q("UPDATE tenants SET ai_review = $2, updated_at = now() WHERE tenant_id = $1 AND ai_review IS DISTINCT FROM $2", [
         tenantId,
