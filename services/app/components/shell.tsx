@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Mark } from "./mark";
+import { Lockup } from "./lockup";
 import { NavTabs } from "./nav-tabs";
 import { Avatar } from "./ui";
 import { BASE_PATH } from "@/lib/auth";
@@ -30,19 +30,14 @@ export function Shell({
         // its content sticks to the top of the viewport while the page scrolls.
         <aside className="hidden w-60 shrink-0 border-r bg-surface lg:block" aria-label="Riffle">
           <div className="sticky top-0 flex h-screen flex-col">
-          <div className="flex h-14 items-center px-4">
+          <div className="flex h-16 items-center px-5">
             <Brand where="side" />
           </div>
-          <div className="space-y-2 px-3 pb-4">
-            <p className="eyebrow px-1 text-grey">Account</p>
-            {hasAccounts && <OrgSwitcher installations={session!.installations} current={current} wide />}
-            {plan && (
-              <div className="px-1">
-                <PlanBadge plan={plan} />
-              </div>
-            )}
+          <div className="px-3 pb-3">
+            {hasAccounts && <OrgSwitcher installations={session!.installations} current={current} plan={plan} wide />}
           </div>
-          <div className="border-t px-3 py-4">
+          <div className="px-3 py-2">
+            <p className="px-2.5 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-grey">Workspace</p>
             <NavTabs id={current.id} variant="side" />
           </div>
           <div className="mt-auto border-t px-3 py-3">{session && <UserBox session={session} />}</div>
@@ -90,8 +85,7 @@ export function Shell({
 function Brand({ where }: { where: "side" | "top" }) {
   return (
     <Link href="/" className="flex items-center gap-2 rounded-sm text-ink" aria-label="Riffle home">
-      <Mark aria-hidden gradient gradientId={`rf-mark-${where}`} className="h-4 w-auto" />
-      <span className="text-[15px] font-semibold tracking-tight">Riffle</span>
+      <Lockup aria-hidden className={where === "side" ? "h-[18px] w-auto" : "h-4 w-auto"} />
     </Link>
   );
 }
@@ -123,18 +117,35 @@ function UserBox({ session, compact }: { session: Session; compact?: boolean }) 
 function OrgSwitcher({
   installations,
   current,
+  plan,
   wide,
 }: {
   installations: Installation[];
   current?: Installation;
+  plan?: Plan["plan"];
   wide?: boolean;
 }) {
   return (
     <details className={`group relative ${wide ? "w-full" : "min-w-0"}`}>
       <summary
-        className={`flex cursor-pointer list-none items-center gap-2 rounded-md border bg-surface px-2.5 py-1 text-sm font-medium hover:border-nickel ${wide ? "w-full justify-between py-1.5" : ""}`}
+        className={`flex cursor-pointer list-none items-center gap-2 rounded-md border bg-surface px-2.5 py-1 text-sm font-medium hover:border-nickel ${wide ? "w-full justify-between rounded-lg px-2.5 py-2 hover:bg-wash" : ""}`}
       >
-        {current ? <Account installation={current} /> : <span className="text-grey">Choose an account</span>}
+        {current && wide ? (
+          <span className="flex min-w-0 items-center gap-2.5">
+            <Avatar src={current.avatar_url ?? null} size={28} />
+            <span className="min-w-0 text-left">
+              <span className="block truncate text-sm font-semibold text-ink">{current.account_login}</span>
+              <span className="flex items-center gap-1.5 text-[11.5px] font-normal text-grey">
+                {plan ? <PlanBadge plan={plan} /> : null}
+                {current.account_type === "User" ? "Personal" : "Organization"}
+              </span>
+            </span>
+          </span>
+        ) : current ? (
+          <Account installation={current} />
+        ) : (
+          <span className="text-grey">Choose an account</span>
+        )}
         <svg viewBox="0 0 10 6" className="h-1.5 w-2.5 text-grey group-open:rotate-180" aria-hidden>
           <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
         </svg>
@@ -169,7 +180,7 @@ function PlanBadge({ plan }: { plan: Plan["plan"] }) {
   return (
     <span
       title={`This account is on the ${PLAN_LABEL[plan]} plan`}
-      className={`eyebrow inline-flex rounded-[4px] border px-1.5 py-0.5 ${plan === "pro" ? "brand-ring text-ink" : "text-grey"}`}
+      className={`inline-flex rounded-[4px] border px-1 text-[10px] font-semibold uppercase leading-4 tracking-wider ${plan === "pro" ? "brand-ring text-ink" : "text-nickel"}`}
     >
       {PLAN_LABEL[plan]}
     </span>

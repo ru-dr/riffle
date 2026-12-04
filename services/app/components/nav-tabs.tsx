@@ -41,7 +41,7 @@ export function NavTabs({ id, variant = "tabs" }: { id: string; variant?: "tabs"
               <Link
                 href={t.href}
                 aria-current={t.current ? "page" : undefined}
-                className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-nickel hover:bg-wash hover:text-ink aria-[current=page]:bg-wash aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                className="relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-nickel transition-colors hover:bg-wash hover:text-ink aria-[current=page]:bg-wash aria-[current=page]:font-medium aria-[current=page]:text-ink aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-1.5 aria-[current=page]:before:-left-3 aria-[current=page]:before:w-[3px] aria-[current=page]:before:rounded-r aria-[current=page]:before:bg-accent [&[aria-current=page]_svg]:text-accent"
               >
                 <svg
                   viewBox="0 0 16 16"

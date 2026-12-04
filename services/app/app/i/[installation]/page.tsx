@@ -3,6 +3,7 @@
 // user's own token; if GitHub does not answer, the rows show Riffle's data alone. Read-only: Riffle
 // never merges, approves or hides a PR, so this page offers no such action.
 import Link from "next/link";
+import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { StateIcon } from "@/components/pr/ci-panel";
 import { Avatar, Band, ButtonLink, LineDelta, Notice, OutcomeBar, ScoreChip, Unranked, When } from "@/components/ui";
 import { BASE_PATH, requireInstallation } from "@/lib/auth";
@@ -73,22 +74,34 @@ export default async function QueuePage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">Review queue</h1>
           <p className="mt-1 text-sm text-nickel">
-            {installation.account_login}
-            {info.repos > 0 &&
-              (ranked < info.repos
-                ? ` · ${ranked} of ${info.repos} repositories ranked on ${PLAN_LABEL[info.plan.plan]}`
-                : ` · ${info.repos} ${info.repos === 1 ? "repository" : "repositories"}`)}
-            {s === "ready" && ` · ${total} open ${total === 1 ? "pull request" : "pull requests"}`}
+            Open pull requests on <span className="font-medium text-ink">{installation.account_login}</span>, most likely
+            to land first.
           </p>
         </div>
-        <a href={settings} className="text-sm text-accent hover:underline">
-          Manage repositories on GitHub
+        <a
+          href={settings}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-surface px-3 py-1.5 text-[13px] font-medium text-ink hover:border-nickel"
+        >
+          Manage repositories <span aria-hidden>↗</span>
         </a>
       </div>
+
+      {s === "ready" && (
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-stroke md:grid-cols-4">
+          <Stat label="Open pull requests" value={total} />
+          <Stat label="Ranked" value={total - queue.unranked.length} hint={queue.unranked.length ? `${queue.unranked.length} shown unranked` : "All ranked"} />
+          <Stat
+            label="Repositories ranked"
+            value={ranked < info.repos ? `${ranked} / ${info.repos}` : info.repos}
+            hint={ranked < info.repos ? `${PLAN_LABEL[info.plan.plan]} plan limit` : `${PLAN_LABEL[info.plan.plan]} plan`}
+          />
+          <Stat label="Senior review" value={counts.senior_recommended ?? 0} hint="Top 5% of a repository's PRs" accent />
+        </dl>
+      )}
 
       {s === "registering" && (
         <Notice title="Setting up" tone="progress">
@@ -125,28 +138,29 @@ export default async function QueuePage({
       )}
 
       {total > 0 && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by band">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-surface p-1.5">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by band">
             <FilterChip href={href({ band: null })} active={!band}>
-              All
+              All <span className="tabular text-grey">{all.filter((x) => !repo || x.repo === repo).length}</span>
             </FilterChip>
             {BANDS.map((b) => (
               <FilterChip key={b} href={href({ band: band === b ? null : b })} active={band === b}>
+                <span className={`h-1.5 w-1.5 rounded-full ${BAND_DOT[b]}`} aria-hidden />
                 {BAND_LABEL[b]} <span className="tabular text-grey">{counts[b]}</span>
               </FilterChip>
             ))}
           </div>
           {repos.length > 1 && (
-            <form action={`${BASE_PATH}/i/${id}`} method="get" className="flex items-center gap-2 text-sm">
+            <form action={`${BASE_PATH}/i/${id}`} method="get" className="ml-auto flex items-center gap-2 pr-1 text-[13px]">
               {band && <input type="hidden" name="band" value={band} />}
               <label htmlFor="repo" className="text-grey">
                 Repository
               </label>
-              <select
+              <AutoSubmitSelect
                 id="repo"
                 name="repo"
                 defaultValue={repo ?? ""}
-                className="rounded-md border bg-surface px-2 py-1 text-sm text-ink"
+                className="max-w-[16rem] truncate rounded-md border bg-bg px-2 py-1 text-[13px] text-ink hover:border-nickel focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <option value="">All repositories</option>
                 {repos.map((r) => (
@@ -154,10 +168,12 @@ export default async function QueuePage({
                     {r}
                   </option>
                 ))}
-              </select>
-              <button type="submit" className="rounded-md border bg-surface px-2.5 py-1 text-[13px] font-medium hover:border-nickel">
-                Apply
-              </button>
+              </AutoSubmitSelect>
+              <noscript>
+                <button type="submit" className="rounded-md border bg-surface px-2.5 py-1 font-medium hover:border-nickel">
+                  Apply
+                </button>
+              </noscript>
             </form>
           )}
           {(repo || band) && (
@@ -224,12 +240,24 @@ export default async function QueuePage({
   );
 }
 
+const BAND_DOT: Record<RankBand, string> = { senior_recommended: "bg-alert", review_first: "bg-warn", standard: "bg-grey" };
+
+function Stat({ label, value, hint, accent }: { label: string; value: React.ReactNode; hint?: string; accent?: boolean }) {
+  return (
+    <div className="bg-surface px-4 py-3">
+      <dt className="eyebrow text-grey">{label}</dt>
+      <dd className={`tabular mt-1 text-xl font-semibold ${accent ? "brand-text" : "text-ink"}`}>{value}</dd>
+      {hint && <dd className="mt-0.5 truncate text-[12px] text-grey">{hint}</dd>}
+    </div>
+  );
+}
+
 function FilterChip({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
   return (
     <Link
       href={href}
       aria-current={active ? "true" : undefined}
-      className="inline-flex items-center gap-1.5 rounded-full border bg-surface px-2.5 py-1 text-[13px] text-nickel hover:border-nickel aria-[current=true]:border-ink aria-[current=true]:bg-ink aria-[current=true]:text-bg aria-[current=true]:[&_span]:text-bg/70"
+      className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] font-medium text-nickel hover:bg-wash hover:text-ink aria-[current=true]:bg-wash aria-[current=true]:text-ink aria-[current=true]:shadow-[inset_0_0_0_1px_var(--color-stroke)]"
     >
       {children}
     </Link>
