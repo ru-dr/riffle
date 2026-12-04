@@ -1,0 +1,10 @@
+# The service.
+google-cloud-pubsub==2.44.0
+prometheus-client==0.26.0
+jsonschema==4.23.0
+# Logging in as the GitHub App (an RS256 JWT).
+pyjwt==2.15.1
+cryptography==51.0.0
+# The repo miner's complexity columns (lizard), as in pipelines/ingestion/repo_miner/requirements.txt. The miner's
+# core needs only git and the standard library; Semgrep and OSV are off for live rows and the LLM is never called.
+lizard==1.26.1

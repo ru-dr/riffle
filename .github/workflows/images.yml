@@ -31,6 +31,10 @@ on:
       - services/app-github/**
       - contracts/flatten.py
       - services/scorer/**
+      - services/pr-miner/**
+      - pipelines/ingestion/repo_miner/*.py
+      - pipelines/ingestion/repo_miner/features/*.py
+      - contracts/pr_event.schema.json
       - contracts/pr_features.schema.json
       - contracts/mined_dataset.schema.json
       - contracts/score_result.schema.json
@@ -50,6 +54,10 @@ on:
       - services/app-github/**
       - contracts/flatten.py
       - services/scorer/**
+      - services/pr-miner/**
+      - pipelines/ingestion/repo_miner/*.py
+      - pipelines/ingestion/repo_miner/features/*.py
+      - contracts/pr_event.schema.json
       - contracts/pr_features.schema.json
       - contracts/mined_dataset.schema.json
       - contracts/score_result.schema.json
@@ -101,6 +109,11 @@ jobs:
           - image: app-github
             context: .
             dockerfile: services/app-github/Dockerfile
+          # The pr-miner (infra/k8s/apps/staging/24-pr-miner.yaml); from the repo root, for the repo
+          # miner's code and the contracts.
+          - image: pr-miner
+            context: .
+            dockerfile: services/pr-miner/Dockerfile
           # The trainer for repo models (infra/k8s/apps/staging/23-trainer.yaml); from the repo root, for
           # riffle_scorer (the model library) and the shared feature module.
           - image: outcome-trainer

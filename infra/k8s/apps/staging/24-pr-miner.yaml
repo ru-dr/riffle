@@ -1,0 +1,76 @@
+# Wave 4, after the platform. The pr-miner (services/pr-miner), from the shared chart
+# infra/k8s/charts/riffle-service: reads pr-events, mines each opened / synchronize / reopened /
+# ready_for_review PR with the repo miner's own code (ADR 0027) and publishes pr-features for the
+# scorer. A queue worker: KEDA scales it on the subscription's backlog, never below one warm pod.
+# It logs in as the GitHub App: GITHUB_APP_PRIVATE_KEY comes from pr-miner-secrets
+# (infra/k8s/platform/secrets), GITHUB_APP_ID below. To deploy a new build, put the tag from the
+# images workflow's summary in image.tag. Until the first image is pushed, the tag is a
+# placeholder and the pod cannot start (the Application shows Degraded).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pr-miner
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '4'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ru-dr/riffle.git
+    targetRevision: main
+    path: infra/k8s/charts/riffle-service
+    helm:
+      releaseName: pr-miner
+      valuesObject:
+        name: pr-miner
+        image:
+          repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/pr-miner
+          tag: not-built-yet
+        priorityClassName: riffle-workers
+        secrets: true
+        port: 8080
+        metricsPort: 9090
+        probes:
+          readinessPath: /readyz
+          livenessPath: /healthz
+        env:
+          # The GitHub App's numeric App ID (the App's settings page). Not a secret. Set it before
+          # the first sync: the pod exits at start without it.
+          GITHUB_APP_ID: ''
+          # Repo copies and the miner's saved setup live under /tmp (an emptyDir): a new pod clones
+          # again. Syncing them to the snapshots bucket is a TODO (services/pr-miner/README.md).
+          CACHE_DIR: /tmp/pr-miner
+          WORKERS: '2'
+          TENANT_MAX_IN_FLIGHT: '1'
+          MINER_GIT_WORKERS: '2'
+          OPEN_PR_LIMIT: '200'
+        # Mostly git subprocesses; the cluster's CPU quota is tight, so it requests little and is
+        # limited only by what the node has free.
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+        autoscaling:
+          keda:
+            enabled: true
+            subscriptionEnv: SUBSCRIPTION_PR_MINER_PR_EVENTS
+            messagesPerReplica: 5
+            minReplicas: 1
+            maxReplicas: 3
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: riffle-workers
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true

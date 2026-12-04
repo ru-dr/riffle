@@ -1,0 +1,11 @@
+# Build context for services/pr-miner/Dockerfile (BuildKit reads <Dockerfile>.dockerignore): everything is excluded
+# except what the image copies, so the repo's data, the miner's clones and caches never reach the build.
+*
+!services/pr-miner/requirements.txt
+!services/pr-miner/pr_miner/
+!pipelines/ingestion/repo_miner/*.py
+!pipelines/ingestion/repo_miner/features/*.py
+!contracts/pr_event.schema.json
+!contracts/pr_features.schema.json
+!contracts/mined_dataset.schema.json
+**/__pycache__/

@@ -28,10 +28,11 @@ The live path, and what is missing from it:
 
 ```
 GitHub ─► intake ──pr-events──► pr-miner ──pr-features──► scorer ──score-results──► app
-         (built)               (NOT BUILT)               (built)  └──score-log──► scorelog-writer (built)
+         (built)                 (built)                 (built)  └──score-log──► scorelog-writer (built)
 ```
 
-Until the pr-miner exists, the scorer is tested by publishing `fixtures/pr_features/pull_request.opened.json`
+The pr-miner is built but not deployed yet (`infra/k8s/apps/staging/24-pr-miner.yaml` needs its first image
+tag and the App ID). Until then the scorer is tested by publishing `fixtures/pr_features/pull_request.opened.json`
 by hand (`services/scorer/README.md`).
 
 ## How to check everything
@@ -111,8 +112,8 @@ Steps in `infra/terraform/README.md`, Applying:
 
 | Item | Notes |
 | --- | --- |
-| Two miner changes | A saved clone and history index, callable as a library with the token passed in. GitHub App login is the service's own work; batch dataset runs keep personal tokens (`services/pr-miner/README.md`) |
-| The pr-miner service | `pr-events` → a `mined_dataset` row → `pr-features` (ADR 0027). Its identity, secret and topic exist |
+| Two miner changes | Done: `pipelines/ingestion/repo_miner/library.py` (miner 7.3.0) takes the clone, the token and a saved setup; batch runs unchanged |
+| The pr-miner service | Built (`services/pr-miner`, CI job `pr-miner`, image `pr-miner`): `pr-events` → a `mined_dataset` row → `pr-features` (ADR 0027), logging in as the GitHub App. To deploy: the first image tag and `GITHUB_APP_ID` in `infra/k8s/apps/staging/24-pr-miner.yaml`. Open: repo copies live in the pod's `/tmp` (syncing them to the `snapshots` bucket is a TODO), and the maintainer and repo-wide columns stay null until the install backfill writes their inputs (README) |
 | Writing `mined_prs` | The public corpus load (from the team store), the pr-miner when a PR closes, the install backfill, the outcome labeller (ADR 0029). Until then every repo scores as if it had no history and the trainer has nothing to read |
 
 ### Explainer and LLM
