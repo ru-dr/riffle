@@ -227,7 +227,7 @@ function AccountMenu({ session, current, plan }: { session: Session; current: In
           <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
         </svg>
       </summary>
-      <div className="shadow-pop absolute bottom-full left-0 z-40 mb-2 w-full rounded-lg border bg-raised py-1.5">
+      <div className="shadow-pop absolute bottom-full left-0 z-40 mb-2 w-full min-w-[15rem] rounded-lg border bg-raised py-1.5">
         <p className="px-3 pb-1 pt-1 text-[11px] font-medium uppercase tracking-wider text-grey">Accounts</p>
         <ul>
           {session.installations.map((i) => (
@@ -251,8 +251,9 @@ function AccountMenu({ session, current, plan }: { session: Session; current: In
           ))}
         </ul>
         <div className="mt-1 border-t px-3 py-2">
-          <p className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-grey">
-            Plan <span className="normal-case tracking-normal text-grey/80">test switch, no billing</span>
+          <p className="flex items-baseline gap-2 whitespace-nowrap text-[11px] font-medium uppercase tracking-wider text-grey">
+            Plan
+            <span className="truncate text-[10.5px] normal-case tracking-normal text-grey/80">· test only, no billing</span>
           </p>
           <form action={setPlan} className="mt-1.5 grid grid-cols-2 gap-1 rounded-md border bg-bg p-0.5">
             <input type="hidden" name="tenant" value={current.id} />
@@ -271,7 +272,7 @@ function AccountMenu({ session, current, plan }: { session: Session; current: In
             ))}
           </form>
           <p className="mt-1.5 text-[11.5px] leading-4 text-grey">
-            {plan === "pro" ? "Every repository ranked, with its own model when one is trained." : "5 repositories ranked, with the global model."}
+            {plan === "pro" ? "All repos ranked, per-repo models." : "5 repos ranked, global model."}
           </p>
         </div>
         <div className="mt-1 border-t px-1 pt-1">
