@@ -81,7 +81,8 @@ spec:
   podSelector: {}
   policyTypes: [Ingress]
 ---
-# The model registry: training writes to it, the scorer reads which version is champion.
+# The model registry: training writes to it, the scorer reads which version is champion, the weekly
+# mlflow-gc Job (platform/mlflow/gc.yaml) deletes the files of purged runs through it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -95,7 +96,7 @@ spec:
     - from:
         - podSelector:
             matchExpressions:
-              - { key: app.kubernetes.io/name, operator: In, values: [trainer, retrain] }
+              - { key: app.kubernetes.io/name, operator: In, values: [trainer, retrain, mlflow-gc] }
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: riffle-serving }
           podSelector:

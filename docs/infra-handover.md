@@ -141,7 +141,7 @@ Steps in `infra/terraform/README.md`, Applying:
 | Item | Notes |
 | --- | --- |
 | Weekly CronJob | Registers its run now (`mlflow-skinny` is in the training image); still suspended until the image and a data release exist |
-| `mlflow gc` | Deleted versions' files stay in the models bucket until it runs on the server (ADR 0030, Open) |
+| `mlflow gc` | Weekly CronJob `mlflow-gc` (`infra/k8s/platform/mlflow/gc.yaml`): runs deleted more than 30 days ago are purged with their files. Not yet run against the live server; check the first Job's log |
 | Live-accuracy rollback | Promotion uses validation skill; rolling back on live accuracy needs the outcome labeller |
 | Score log reader | ADR 0024's loader beside `pipelines/training/frames.py` |
 | Repo-specific model | For premium; the scorer serves `new_repos` only (`layer_weight` 0) |

@@ -145,8 +145,11 @@ It ships suspended. To turn it on:
 
 To start one run by hand: `kubectl -n riffle-ml create job --from=cronjob/global-training train-now`.
 
-Not here yet: the triggers on new labels or drift (their code does not exist yet), and `mlflow gc`
-to free the files of deleted versions.
+`mlflow-gc` (`platform/mlflow/gc.yaml`) runs `mlflow gc --older-than=30d` on Sundays at 05:00 UTC
+as the `mlflow` account: runs deleted more than 30 days ago (promote-models deletes old versions and
+marks their runs deleted) lose their metadata and their files in the models bucket.
+
+Not here yet: the triggers on new labels or drift (their code does not exist yet).
 
 ## Adding things
 
