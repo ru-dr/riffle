@@ -33,7 +33,7 @@ spec:
         name: trainer
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-trainer
-          tag: sha-052266967f5d
+          tag: sha-09851ca6709c
         replicas: 0
         runAsUser: 10002            # the image's user riffle
         priorityClassName: riffle-batch
