@@ -193,7 +193,7 @@ export function SettingsForm(p: Props) {
         </p>
       </header>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-10">
+      <div className="grid items-start gap-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-12">
         <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto lg:sticky lg:top-8 lg:mx-0 lg:overflow-visible">
           <ul className="flex gap-1 px-1 lg:flex-col lg:px-0">
             {SECTIONS.map((s) => (
@@ -212,7 +212,7 @@ export function SettingsForm(p: Props) {
 
         <form action={formAction} className="min-w-0 space-y-10" noValidate>
           {p.readOnlyNote}
-          <fieldset disabled={!p.canEdit || pending} className="min-w-0 space-y-10">
+          <fieldset disabled={!p.canEdit || pending} className="grid min-w-0 items-start gap-10 2xl:grid-cols-2 2xl:gap-x-10">
             <legend className="sr-only">Settings</legend>
 
             {/* General */}
@@ -228,14 +228,14 @@ export function SettingsForm(p: Props) {
                     return (
                       <label
                         key={m}
-                        className={`relative flex cursor-pointer items-start gap-3 rounded-md border px-3.5 py-3 transition-colors has-[:disabled]:cursor-default has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--rf-focus)] ${on ? "border-ink/70 bg-wash" : "hover:border-nickel/60"}`}
+                        className={`relative flex cursor-pointer items-start gap-3 rounded-md border px-3.5 py-3 transition-colors has-[:disabled]:cursor-default has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--rf-focus)] ${on ? "border-accent bg-accent-wash shadow-[0_0_0_1px_var(--rf-accent)]" : "hover:border-nickel/60 hover:bg-wash"}`}
                       >
                         <input type="radio" name="mode" value={m} checked={on} onChange={() => set("mode", m)} className="sr-only" />
                         <span
                           aria-hidden
-                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${on ? "border-ink" : "border-grey"}`}
+                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors ${on ? "border-accent" : "border-grey"}`}
                         >
-                          {on && <span className="h-2 w-2 rounded-full bg-ink" />}
+                          {on && <span className="h-2 w-2 rounded-full bg-accent" />}
                         </span>
                         <span className="min-w-0">
                           <span className="flex items-center gap-2">
@@ -295,29 +295,24 @@ export function SettingsForm(p: Props) {
                 help={`A repo's PRs stay Standard until it has this many. Default ${DEFAULTS.minScored}.`}
                 error={errors.min_scored}
               >
-                <div className="flex items-center gap-2">
-                  <input
-                    id="min_scored"
-                    name="min_scored"
-                    type="number"
-                    inputMode="numeric"
-                    min={BOUNDS.minScored.min}
-                    max={BOUNDS.minScored.max}
-                    step={1}
-                    value={v.minScored}
-                    onChange={(e) => set("minScored", e.target.value)}
-                    aria-invalid={!!errors.min_scored}
-                    aria-describedby={`min_scored-hint${errors.min_scored ? " min_scored-error" : ""}`}
-                    className={inputClass(!!errors.min_scored, "w-20 text-right")}
-                  />
-                  <span className="w-6 text-[12.5px] text-grey">PRs</span>
-                </div>
+                <NumberBox
+                  id="min_scored"
+                  value={v.minScored}
+                  onChange={(x) => set("minScored", x)}
+                  min={BOUNDS.minScored.min}
+                  max={BOUNDS.minScored.max}
+                  step={1}
+                  unit="PRs"
+                  error={errors.min_scored}
+                />
               </Row>
               <BandsPreview pv={pv} minScored={lastGood.current.minScored} changed={dirty} />
             </Section>
 
             {/* Repositories */}
-            <ReposSection repos={p.repos} on={v.on} setOn={(on) => set("on", on)} plan={p.plan} error={errors.repos} githubUrl={p.githubUrl} />
+            <div className="min-w-0 2xl:col-start-2 2xl:row-span-3 2xl:row-start-1">
+              <ReposSection repos={p.repos} on={v.on} setOn={(on) => set("on", on)} plan={p.plan} error={errors.repos} githubUrl={p.githubUrl} />
+            </div>
 
             {/* AI review */}
             <Section id="ai-review" title="AI review">
@@ -470,38 +465,82 @@ function FieldError({ id, children }: { id: string; children: React.ReactNode })
 /** A percentage: a slider for the glance (hidden from assistive tech) and the number input that is the value. */
 function PercentField({ id, value, onChange, error }: { id: string; value: string; onChange: (v: string) => void; error?: string }) {
   const n = Number(value);
+  const clamped = Number.isFinite(n) ? Math.min(50, Math.max(0, n)) : 0;
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-4">
       <input
         type="range"
         min={0}
         max={50}
         step={0.5}
-        value={Number.isFinite(n) ? Math.min(50, Math.max(0, n)) : 0}
+        value={clamped}
         onChange={(e) => onChange(e.target.value)}
         aria-hidden
         tabIndex={-1}
-        className="h-1.5 w-full min-w-0 cursor-pointer accent-[var(--color-ink)] disabled:cursor-default sm:w-36"
+        className="rf-range w-full min-w-0 sm:w-52"
+        style={{ "--p": `${(clamped / 50) * 100}%` } as React.CSSProperties}
       />
-      <div className="flex items-center gap-2">
-        <input
-          id={id}
-          name={id}
-          type="number"
-          inputMode="decimal"
-          min={0}
-          max={100}
-          step={0.5}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          aria-invalid={!!error}
-          aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
-          className={inputClass(!!error, "w-20 text-right")}
-        />
-        <span className="w-6 text-[12.5px] text-grey" aria-hidden>
-          %
-        </span>
-      </div>
+      <NumberBox id={id} value={value} onChange={onChange} min={0} max={100} step={0.5} unit="%" error={error} decimal />
+    </div>
+  );
+}
+
+/** A number in a field box: the input, its unit, and small steppers. The input is the value. */
+function NumberBox({
+  id,
+  value,
+  onChange,
+  min,
+  max,
+  step,
+  unit,
+  error,
+  decimal,
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  min: number;
+  max: number;
+  step: number;
+  unit: string;
+  error?: string;
+  decimal?: boolean;
+}) {
+  const bump = (d: number) => {
+    const n = Number(value);
+    const next = Math.min(max, Math.max(min, (Number.isFinite(n) ? n : min) + d));
+    onChange(String(Math.round(next * 100) / 100));
+  };
+  const btn =
+    "flex h-full w-7 items-center justify-center text-grey transition-colors hover:bg-wash hover:text-ink disabled:pointer-events-none disabled:opacity-40";
+  return (
+    <div
+      className={`flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border bg-bg transition-colors focus-within:border-transparent focus-within:shadow-[0_0_0_2px_var(--rf-focus)] hover:border-nickel ${error ? "border-alert" : ""}`}
+    >
+      <button type="button" tabIndex={-1} aria-hidden onClick={() => bump(-step)} className={`${btn} border-r`}>
+        <svg viewBox="0 0 10 10" className="h-2.5 w-2.5"><path d="M2 5h6" stroke="currentColor" strokeWidth="1.5" /></svg>
+      </button>
+      <input
+        id={id}
+        name={id}
+        type="number"
+        inputMode={decimal ? "decimal" : "numeric"}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={!!error}
+        aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
+        className="rf-num tabular w-12 bg-transparent px-1 text-right text-[13.5px] text-ink outline-none disabled:opacity-60"
+      />
+      <span className="flex items-center pl-1 pr-2 text-[12.5px] text-grey" aria-hidden>
+        {unit}
+      </span>
+      <button type="button" tabIndex={-1} aria-hidden onClick={() => bump(step)} className={`${btn} border-l`}>
+        <svg viewBox="0 0 10 10" className="h-2.5 w-2.5"><path d="M2 5h6M5 2v6" stroke="currentColor" strokeWidth="1.5" /></svg>
+      </button>
     </div>
   );
 }
@@ -596,11 +635,11 @@ function Switch({
       />
       <span
         aria-hidden
-        className="block h-5 w-9 rounded-full border border-stroke bg-wash transition-colors duration-150 peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--rf-focus)] peer-disabled:opacity-60"
+        className="block h-6 w-11 rounded-full bg-stroke shadow-[inset_0_1px_2px_rgba(0,0,0,0.15)] transition-colors duration-200 peer-hover:bg-nickel/40 peer-checked:bg-accent peer-checked:peer-hover:bg-accent/90 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--rf-focus)] peer-disabled:opacity-50"
       />
       <span
         aria-hidden
-        className="pointer-events-none absolute left-[3px] top-[3px] h-3.5 w-3.5 rounded-full bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.3)] transition-transform duration-150 peer-checked:translate-x-4 motion-reduce:transition-none"
+        className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-transform duration-200 ease-out peer-checked:translate-x-5 motion-reduce:transition-none"
       />
     </span>
   );
@@ -662,28 +701,28 @@ function ReposSection({
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={`Search ${repos.length} ${repos.length === 1 ? "repo" : "repos"}`}
                 aria-label="Search repositories"
-                className={inputClass(false, "w-full py-1 pl-8 text-[13px]")}
+                className={inputClass(false, "h-8 w-full py-0 pl-8 text-[13px]")}
               />
             </div>
             <span className="tabular text-[12.5px] text-grey" aria-live="polite">
               {onCount} of {repos.length} on
             </span>
-            <span className="flex">
-              <button type="button" onClick={() => all(true)} className="rounded-md px-2 py-1 text-[12.5px] font-medium text-nickel hover:bg-wash hover:text-ink">
+            <span className="inline-flex h-8 overflow-hidden rounded-md border bg-bg text-[12.5px] font-medium">
+              <button type="button" onClick={() => all(true)} className="px-3 text-nickel transition-colors hover:bg-wash hover:text-ink">
                 {needle ? "Shown on" : "All on"}
               </button>
-              <button type="button" onClick={() => all(false)} className="rounded-md px-2 py-1 text-[12.5px] font-medium text-nickel hover:bg-wash hover:text-ink">
+              <button type="button" onClick={() => all(false)} className="border-l px-3 text-nickel transition-colors hover:bg-wash hover:text-ink">
                 {needle ? "Shown off" : "All off"}
               </button>
             </span>
           </div>
-          <div className="max-h-[20rem] overflow-y-auto overscroll-contain">
+          <div className="max-h-[24rem] overflow-y-auto overscroll-contain 2xl:max-h-[44rem]">
             <ul className="divide-y">
               {repos.map((r) => {
                 const isOn = on.has(r.repo_id);
                 const inPlan = ranked.has(r.full_name.toLowerCase());
                 return (
-                  <li key={r.repo_id} hidden={!visible(r)} className="flex items-center gap-3 px-3 py-2 sm:px-4">
+                  <li key={r.repo_id} hidden={!visible(r)} className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-wash/60 sm:px-4">
                     <input type="hidden" name="repo_shown" value={r.repo_id} />
                     <label htmlFor={`repo-${r.repo_id}`} className={`min-w-0 flex-1 cursor-pointer truncate font-mono text-[12.5px] ${isOn ? "text-ink" : "text-grey"}`}>
                       {r.full_name}
