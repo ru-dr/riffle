@@ -7,7 +7,7 @@
 // tests/settings.test.ts fails if they drift apart. The scorer applies the same values
 // (services/scorer/scorer/settings.py, ranking.py).
 
-export const ORG_CONFIG_VERSION = "5.1";
+export const ORG_CONFIG_VERSION = "5.2";
 
 export type RankingMode = "merge_first" | "risk_first";
 export const RANKING_MODES: RankingMode[] = ["merge_first", "risk_first"];

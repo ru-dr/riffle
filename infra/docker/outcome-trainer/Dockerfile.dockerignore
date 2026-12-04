@@ -5,4 +5,5 @@
 !services/trainer/riffle_trainer/
 !services/scorer/riffle_scorer/
 !pipelines/training/outcome_features.py
+!pipelines/training/lifecycle.py
 **/__pycache__/

@@ -4604,6 +4604,48 @@
         "string"
       ],
       "default": "off"
+    },
+    "/monitoring/drift/enabled": {
+      "type": [
+        "boolean"
+      ],
+      "default": true
+    },
+    "/monitoring/drift/metric": {
+      "type": [
+        "string"
+      ],
+      "default": "psi"
+    },
+    "/monitoring/drift/threshold": {
+      "type": [
+        "number"
+      ],
+      "default": 0.2
+    },
+    "/monitoring/drift/window_days": {
+      "type": [
+        "integer"
+      ],
+      "default": 7
+    },
+    "/monitoring/drift/reference_days": {
+      "type": [
+        "integer"
+      ],
+      "default": 90
+    },
+    "/monitoring/drift/min_prs": {
+      "type": [
+        "integer"
+      ],
+      "default": 50
+    },
+    "/monitoring/drift/notify": {
+      "type": [
+        "string"
+      ],
+      "default": "dashboard"
     }
   },
   "org_rules.schema.json": {
@@ -5091,6 +5133,73 @@
         "integer"
       ],
       "default": 180
+    },
+    "/model/lifecycle/retrain/enabled": {
+      "type": [
+        "boolean"
+      ],
+      "default": true
+    },
+    "/model/lifecycle/retrain/schedule": {
+      "type": [
+        "string"
+      ],
+      "default": "weekly"
+    },
+    "/model/lifecycle/retrain/min_new_outcomes": {
+      "type": [
+        "integer"
+      ],
+      "default": 200
+    },
+    "/model/lifecycle/retrain/on_drift": {
+      "type": [
+        "boolean"
+      ],
+      "default": true
+    },
+    "/model/lifecycle/promotion/max_skill_drop": {
+      "type": [
+        "number"
+      ],
+      "default": 0.005
+    },
+    "/model/lifecycle/promotion/calibration_limit": {
+      "type": [
+        "null",
+        "number"
+      ],
+      "default": 0.03
+    },
+    "/model/lifecycle/auto_rollback/enabled": {
+      "type": [
+        "boolean"
+      ],
+      "default": true
+    },
+    "/model/lifecycle/auto_rollback/window_days": {
+      "type": [
+        "integer"
+      ],
+      "default": 14
+    },
+    "/model/lifecycle/auto_rollback/min_outcomes": {
+      "type": [
+        "integer"
+      ],
+      "default": 200
+    },
+    "/model/lifecycle/auto_rollback/max_skill_drop": {
+      "type": [
+        "number"
+      ],
+      "default": 0.05
+    },
+    "/model/lifecycle/calibration/method": {
+      "type": [
+        "string"
+      ],
+      "default": "none"
     }
   },
   "outcome_event.schema.json": {

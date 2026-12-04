@@ -37,8 +37,8 @@ history, blame, diff, checks, mined, declared columns).
 
 | Schema | Written by | File | Read by | Owner |
 | --- | --- | --- | --- | --- |
-| `org_config.schema.json` | Organisation | `.github/riffle.yml` in the org `.github` repo, then in each repo | `app`, `scorer`, dashboard | #8 GitHub App |
-| `org_rules.schema.json` | Organisation | `riffle/rules.yml` in the org `.github` repo, `.github/riffle/rules.yml` in each repo | `scorer` (rule compiler), `pipelines/training` (label miner) | #1 Features |
+| `org_config.schema.json` | Organisation | `.github/riffle.yml` in the org `.github` repo, then in each repo | `app`, `scorer`, dashboard, `pipelines/training/outcome/health.py` (`monitoring`, ADR 0037) | #8 GitHub App |
+| `org_rules.schema.json` | Organisation | `riffle/rules.yml` in the org `.github` repo, `.github/riffle/rules.yml` in each repo | `scorer` (rule compiler), `pipelines/training` (label miner; `model.lifecycle` in `health.py`, `promote.py`, ADR 0037), `trainer` (`model.lifecycle.calibration`) | #1 Features |
 
 Loading order: built-in defaults → org file → repo file (repo wins) →
 `organization.locked_keys` restored from the org file. Files are read from

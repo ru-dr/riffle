@@ -42,6 +42,7 @@ experiment.
 | `tenant_id` | The installation whose PRs a repo run trains on; required when scope is `repo`, refused for `global`. Each read sets `app.tenant_id`, so row-level security shows that tenant's rows next to the public corpus (ADR 0029); a PR in both is read from the tenant's row |
 | `seeds` | How many seeds to average; default 3 |
 | `model` | Override the registered model name |
+| `calibration` | `none` (default), `isotonic` or `platt`: an extra calibration fitted on the held-out rows and saved in the bundle as `post_calibration` (ADR 0037). The reported numbers are two-fold cross-fitted; `val_skill_before_calibration` is logged too |
 
 ### A global run, in order
 
@@ -100,6 +101,19 @@ are mixed case (`LA`, `EXP`, `Entropy`, `NF` …) and Postgres folds an unquoted
 called `LA` cannot be found in a column called `la`, so those features would read as blank. The trainer puts the
 names back when it meets such a table and says so in the job log, but the quotes are the place to get it right.
 
+## Automatic retrains (ADR 0037)
+
+```bash
+python -m riffle_trainer.retrain            # what is due today
+python -m riffle_trainer.retrain --apply    # train it (the daily retrain-models CronJob)
+```
+
+The daily health job (`pipelines/training/outcome/health.py`) marks a repo due in that day's `model_health` row: on
+its tenant's `model.lifecycle.retrain.schedule` with at least `min_new_outcomes` new outcomes, or at once when the
+repo drifted. This job lists the active tenants (the `riffle_lifecycle` role), reads each tenant's due repos as that
+tenant, and runs each as an ordinary repo run, in turn, with the tenant's `calibration.method`. It exits 1 when a
+run failed. Every version is registered without an alias; `promote.py` decides.
+
 ## Settings
 
 | Variable | Default | Meaning |
@@ -119,6 +133,7 @@ names back when it meets such a table and says so in the job log, but the quotes
 | `RIFFLE_GLOBAL_MODEL` | `riffle-outcome-setup-g` | The global model's name |
 | `RIFFLE_WORK_DIR` | `/var/lib/riffle/trainer` | Where bundles are written before upload |
 | `RIFFLE_THREADS` | every core | Threads for LightGBM and XGBoost |
+| `RIFFLE_RETRAIN_ROWS` | `20000` | The latest PRs an automatic retrain trains on |
 | `RIFFLE_ALLOW_GLOBAL` | — | `1` allows `"scope": "global"` (experiments only; the weekly CronJob trains the global model) |
 
 ## Container

@@ -1,0 +1,112 @@
+# Daily automatic retrains of repo models (ADR 0037): python -m riffle_trainer.retrain --apply.
+# model-health (05:00) marks a tenant's repo due in that day's model_health row: on the tenant's schedule with
+# enough new outcomes, or at once when the repo drifted (org_rules model.lifecycle.retrain). This Job trains each
+# due repo in turn as an ordinary repo run (services/trainer, with the tenant's calibration method) and registers a
+# version without an alias; promote-models decides whether it serves, the next morning. A day with nothing due ends
+# in seconds. The global model is still trained by global-training.
+# The trainer image and account, as the trainer Deployment (apps/staging/23-trainer.yaml): Postgres through the
+# Cloud SQL Proxy sidecar as riffle-staging-trainer (riffle_app and riffle_lifecycle), MLflow and the models bucket.
+# Admitted by Kueue (queue "training") on Spot capacity, like global-training. Run it now:
+#   kubectl -n riffle-ml create job --from=cronjob/retrain-models retrain-now
+# SUSPENDED until the trainer image with riffle_trainer.retrain is in Artifact Registry and its tag is in
+# kustomization.yaml, and model-health runs.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: retrain-models
+  namespace: riffle-ml
+  labels:
+    app.kubernetes.io/name: trainer
+    app.kubernetes.io/part-of: riffle
+spec:
+  schedule: "0 7 * * *" # daily 07:00 UTC, after model-health (05:00) and promote-models (06:00)
+  timeZone: Etc/UTC
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        kueue.x-k8s.io/queue-name: training # admitted by Kueue, bounded by its quota
+        app.kubernetes.io/name: trainer
+    spec:
+      backoffLimit: 2
+      podFailurePolicy:
+        rules:
+          - action: Ignore # a Spot preemption: the run starts again
+            onPodConditions:
+              - type: DisruptionTarget
+                status: "True"
+      activeDeadlineSeconds: 14400 # 4 h
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: trainer
+            app.kubernetes.io/part-of: riffle
+        spec:
+          serviceAccountName: trainer # Google account riffle-staging-trainer
+          automountServiceAccountToken: false
+          priorityClassName: riffle-batch
+          restartPolicy: Never
+          terminationGracePeriodSeconds: 25 # Autopilot's limit for Spot pods
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10002 # the image's user riffle
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: cloud-sql-proxy # native sidecar: stops when the retrain exits, so the Job completes
+              image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.1
+              restartPolicy: Always
+              args:
+                - --auto-iam-authn
+                - --private-ip
+                - --port=5432
+                - --structured-logs
+                - --health-check
+                - --http-address=0.0.0.0
+                - $(DB_CONNECTION_NAME)
+              envFrom:
+                - configMapRef: { name: riffle-platform-settings }
+              startupProbe:
+                httpGet: { path: /startup, port: 9090 }
+                periodSeconds: 2
+                failureThreshold: 30
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests: { cpu: 20m, memory: 32Mi }
+          containers:
+            - name: retrain
+              image: outcome-trainer # set to the Artifact Registry image in kustomization.yaml
+              command: [python, -m, riffle_trainer.retrain]
+              args: [--apply]
+              env:
+                - name: RIFFLE_DB_DSN
+                  value: host=127.0.0.1 port=5432 dbname=riffle user=riffle-staging-trainer@riffle-infra-platform.iam sslmode=disable
+                - { name: RIFFLE_DB_TABLE, value: mined_prs }
+                - { name: RIFFLE_HISTORY_DAYS, value: "365" }
+                - { name: RIFFLE_RETRAIN_ROWS, value: "20000" }
+                - { name: MLFLOW_TRACKING_URI, value: "http://mlflow.riffle-ml.svc:5000" }
+                - { name: RIFFLE_WORK_DIR, value: /tmp/trainer }
+                - { name: RIFFLE_THREADS, value: "8" }
+                - { name: HOME, value: /tmp }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+              resources:
+                requests:
+                  cpu: "8"
+                  memory: 32Gi
+          volumes:
+            - name: tmp
+              emptyDir: {}

@@ -13,3 +13,5 @@ nbclient==0.11.0
 ipykernel==7.3.0
 # register_model.py and promote.py (the daily promoter CronJob, infra/k8s/platform/training/promote.yaml).
 mlflow-skinny==3.18.0
+# health.py (the daily model-health CronJob, infra/k8s/platform/training/model-health.yaml) reads Postgres.
+psycopg[binary]==3.2.12

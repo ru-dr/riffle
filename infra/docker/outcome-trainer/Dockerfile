@@ -32,6 +32,7 @@ WORKDIR /app
 # module (the encoder, the calibration and the blend, so what is fitted here is what the scorer loads), and the
 # trainer itself.
 COPY pipelines/training/outcome_features.py /app/outcome_features.py
+COPY pipelines/training/lifecycle.py /app/lifecycle.py
 COPY services/scorer/riffle_scorer /app/riffle_scorer
 COPY services/trainer/riffle_trainer /app/riffle_trainer
 

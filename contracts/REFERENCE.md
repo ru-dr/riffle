@@ -9,7 +9,7 @@ Generated from the schemas by `gen_reference.py`. Do not edit by hand.
 
 ## Rules (`org_rules.schema.json`)
 
-**Version:** 5.4
+**Version:** 5.5
 
 How an organisation manages its code, as flat typed rules (kind + match + value). Orgs may write any number of rules, but the compiler always reduces them to the fixed column set in x-riffle-model-columns. Undeclared means null, never 0. Adding a column is a schema version bump, a retrain, and a decision record. Rules are read point-in-time from git history of the rules file, and the compiled hash is pinned into model_version. Read from the default branch only; an invalid file keeps the last valid compiled rules and posts a notice. Org file: riffle/rules.yml in the org's .github repo. Repo file: .github/riffle/rules.yml, appended after org rules and limited to that repo.
 
@@ -372,6 +372,17 @@ Stacked PR tooling, so a stack is understood as related changes.
 | `model.disabled_features` | list of string | `[]` | union | Feature names forced to null. Width of the vector never changes. Repos may only add. Example: agent_authored |
 | `model.backfill.lookback_days` | integer 90–3650 | `1095` |  | Days of history mined on install |
 | `model.backfill.recent_first_days` | integer 30–365 | `180` |  | Most recent days of history mined first; older history follows in the background |
+| `model.lifecycle.retrain.enabled` | boolean | `true` |  | false never retrains this tenant's repo models automatically; a person can still start a run |
+| `model.lifecycle.retrain.schedule` | `daily`, `weekly`, `monthly` | `"weekly"` |  | Shortest time between two automatic trainings of one repo's model |
+| `model.lifecycle.retrain.min_new_outcomes` | integer 0–100000 | `200` |  | Closed PRs with a known outcome since the last training needed before a scheduled retrain; 0 retrains on the schedule alone |
+| `model.lifecycle.retrain.on_drift` | boolean | `true` |  | A repo whose daily health status is drift (monitoring.drift in org_config) is retrained without waiting for the schedule or the new outcomes, still at most once a day |
+| `model.lifecycle.promotion.max_skill_drop` | number 0–0.2 | `0.005` |  | How far the new version's validation skill may fall below the version it replaces |
+| `model.lifecycle.promotion.calibration_limit` | number or null 0–0.5 | `0.03` |  | Highest validation calibration error (classwise, 15 equal-size groups) a new version may have; null does not check it. A version with no recorded calibration error is not checked |
+| `model.lifecycle.auto_rollback.enabled` | boolean | `true` |  | false only reports the live numbers; rollback stays manual |
+| `model.lifecycle.auto_rollback.window_days` | integer 7–90 | `14` |  | Days of first scores whose outcomes are compared |
+| `model.lifecycle.auto_rollback.min_outcomes` | integer 30–100000 | `200` |  | Scored PRs with a known outcome needed before live skill is trusted; fewer is not enough data, never a pass or a fail |
+| `model.lifecycle.auto_rollback.max_skill_drop` | number 0–1 | `0.05` |  | Rolled back when live skill is below the version's validation skill by more than this |
+| `model.lifecycle.calibration.method` | `none`, `isotonic`, `platt` | `"none"` |  | none keeps the model's own calibration; isotonic or platt add a map per outcome, renormalised to sum to 1 |
 
 ### Declared model columns
 
@@ -399,7 +410,7 @@ Every rule compiles to these fixed columns. `null` when undeclared.
 
 ## Settings (`org_config.schema.json`)
 
-**Version:** 5.1
+**Version:** 5.2
 
 How the app behaves. Settings never change what the model sees or learns; those live in contracts/org_rules.schema.json and are pinned into model_version. Files: .github/riffle.yml in the org's .github repo (org defaults) and in each repo. Loading: built-in defaults, then org file, then repo file (repo wins), then organization.locked_keys restored from the org file. Files are read from the default branch only, so a PR cannot change the settings it is judged by. An invalid file never stops Riffle: the last valid settings stay in force and one neutral notice is posted. Arrays replace unless marked x-riffle-merge: union. Keys marked x-riffle-org-only are ignored in repo files. Every key has a default, so a file with only schema_version is valid.
 
@@ -648,6 +659,18 @@ Each entry has `match` (`component` or `paths`) and may set `rank_bands`, `pr_ou
 |---|---|---|---|---|
 | `notifications.slack_webhook_secret_ref` | string or null | `null` | later | Secret reference for a Slack webhook, never the value; null for none |
 | `notifications.digest` | `off`, `daily`, `weekly` | `"off"` | later | How often a digest is sent |
+
+### `monitoring`
+
+| Key | Allowed | Default | Flags | Meaning |
+|---|---|---|---|---|
+| `monitoring.drift.enabled` | boolean | `true` | org only | false skips the drift numbers; live calibration and skill are still measured |
+| `monitoring.drift.metric` | `psi` | `"psi"` | org only | How two distributions are compared. Only psi for now |
+| `monitoring.drift.threshold` | number 0.01–2 | `0.2` | org only | PSI of the predicted outcomes at or above which a repo's status is drift; half of it is warn. An input feature at or above it is listed and gives warn |
+| `monitoring.drift.window_days` | integer 1–90 | `7` | org only | Days of recent PRs compared |
+| `monitoring.drift.reference_days` | integer 7–365 | `90` | org only | Days before the window that serve as the reference |
+| `monitoring.drift.min_prs` | integer 10–100000 | `50` | org only | PRs needed in both the window and the reference before PSI is computed; fewer leaves it null (not enough data) |
+| `monitoring.drift.notify` | `none`, `dashboard` | `"dashboard"` | org only | Where a warn or drift status is shown |
 
 ### Code checks
 

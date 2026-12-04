@@ -99,6 +99,23 @@ def apply_blend(Ps, th):
     return softmax(Z / np.exp(th[k - 1]) + np.r_[0.0, th[k:]], axis=1)
 
 
+def apply_post(P, post):
+    """The optional extra calibration a tenant can ask for (org_rules model.lifecycle.calibration, ADR 0037),
+    fitted by the trainer on held-out rows and saved in meta.json as post_calibration: a map per outcome on the
+    blended probabilities, then renormalised. Absent or method none: P unchanged. scorer/predict.py has the same
+    code; tests/test_one_model_code.py keeps them equal."""
+    if not post or post.get("method", "none") == "none":
+        return P
+    P = np.clip(np.asarray(P, dtype=float), 1e-9, 1 - 1e-9)
+    if post["method"] == "platt":
+        Q = np.column_stack([expit(a * np.log(P[:, k] / (1 - P[:, k])) + b)
+                             for k, (a, b) in enumerate(post["params"])])
+    else:                                    # isotonic: the fitted steps, interpolated
+        Q = np.column_stack([np.interp(P[:, k], x, y) for k, (x, y) in enumerate(post["params"])])
+    Q = np.clip(Q, 1e-9, 1)
+    return Q / Q.sum(1, keepdims=True)
+
+
 def member_scores(name, m, X):
     """Raw class scores of one outcome member."""
     if name == "lgb":
@@ -178,7 +195,7 @@ def predict(bundle: Bundle, X: pd.DataFrame):
             B[task] = B[task] + (np.full(len(X), b[1]) if b[0] == "const" else
                                  b[2] * expit(b[1][0] * b[0].predict(X, raw_score=True) + b[1][1]) + (1 - b[2]) * b[3])
     k = len(bundle.seeds)
-    return P / k, R / k, {t: v / k for t, v in B.items()}
+    return apply_post(P / k, bundle.meta.get("post_calibration")), R / k, {t: v / k for t, v in B.items()}
 
 
 def prediction_columns(P, R, B) -> pd.DataFrame:

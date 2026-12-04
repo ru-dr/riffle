@@ -127,6 +127,15 @@ undecided version becomes `@champion` only if its validation skill is not worse 
 replaces; the replaced one becomes `@previous`, and a worse one is tagged rejected. Versions older
 than 90 days beyond `@champion`, `@previous` and the newest 5 are deleted. Rollback:
 `python promote.py --rollback <model> --apply` through `kubectl -n riffle-ml port-forward svc/mlflow 5000:5000`.
+It also rolls a champion back on its own when its live skill falls below its validation skill by
+more than the tenant's `auto_rollback` rule allows (ADR 0037).
+
+`model-health` (`platform/training/model-health.yaml`, daily 05:00 UTC, `retrain` account) runs
+`pipelines/training/outcome/health.py`: drift, live calibration and skill per tenant and repo into
+`model_health`, and the live numbers on the serving MLflow version for `promote-models`.
+`retrain-models` (`platform/training/retrain-models.yaml`, daily 07:00 UTC, `trainer` account,
+Kueue queue `training`) retrains the repo models it marked due. Both are suspended until images
+with their code are in Artifact Registry and their tags are in `platform/training/kustomization.yaml`.
 
 The trainer service (`apps/staging/23-trainer.yaml`, `services/trainer` on branch
 `scorer/inference-and-trainer`) trains from `mined_prs` on request and registers versions without an

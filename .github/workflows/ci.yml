@@ -165,7 +165,9 @@ jobs:
           CORPUS_TEST_DATABASE_URL: postgresql://postgres:pw@localhost:5432/postgres
         run: python -m pytest pipelines/ingestion/corpus_load/tests -q
 
-      - name: Training loader
+      - name: Training loader, promotion and model health (model_health and tenants on Postgres)
+        env:
+          HEALTH_TEST_DATABASE_URL: postgresql://postgres:pw@localhost:5432/postgres
         run: python -m pytest pipelines/training/tests -q
 
       - name: Outcome model experiments (point-in-time tests; the sequence-model tests skip without torch)

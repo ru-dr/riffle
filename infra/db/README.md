@@ -9,10 +9,11 @@ Kubernetes Job before each deploy.
 | --- | --- | --- |
 | `tenants` | One row per GitHub App installation, with its status (active, suspended, deleting) and its `plan` (`free`, the default, or `pro`) | `tenant_id` (the installation id) |
 | `repos` | The repositories each installation gave access to, and `enabled`: ranking on or off, set on the dashboard's Settings page (off: the repo's PRs are scored and shown unranked, `repo_disabled`) | `tenant_id`, `repo_id` |
-| `tenant_settings` | An installation's settings as an `org_config` document (ranking mode, band cut-offs, minimum scored PRs), saved on the dashboard by an admin, with who saved them and when (ADR 0036). No row: the defaults. The dashboard may insert and update its own tenant's row, never delete it | `tenant_id` |
+| `tenant_settings` | An installation's settings as an `org_config` document (ranking mode, band cut-offs, minimum scored PRs), saved on the dashboard by an admin, with who saved them and when (ADR 0036). No row: the defaults. The dashboard may insert and update its own tenant's row, never delete it. Beside it, `rules`: the tenant's `org_rules` document, today the `model.lifecycle` block the lifecycle jobs read (migration `20261208000001`, ADR 0037); null is every default | `tenant_id` |
 | `mined_prs` | One row per mined PR (the miner's 210 columns, `contracts/mined_dataset.schema.json`): what the trainer trains on and the scorer builds history from (ADR 0029). `tenant_id` null is the public corpus, readable by every service; a tenant's rows only by that tenant | `mined_pr_id`; one row per tenant, repo and PR |
 | `tenant_keys` | Each tenant's data key, wrapped by KMS `tenant-kek`; encrypts its files (ADR 0028). Services may read and insert, never change; people cannot read it | `tenant_id` |
 | `score_results` | One row per score: the outcome probabilities, `rank_score` and band, model and miner versions; append-only. `features` stays null: the model's inputs go to the score log in object storage, not Postgres (ADR 0024) | `delivery_id` |
+| `model_health` | One row per tenant, day, repo and serving model version from the daily health job (`pipelines/training/outcome/health.py`, ADR 0037): drift (PSI of the predicted outcomes and the top inputs), live skill and calibration error on known outcomes, `status` (`ok`, `warn`, `drift`, `insufficient_data`), and the retrain and rollback that follow. Null is not measured, never 0 | `tenant_id`, `day`, `repo`, `model_version` |
 
 `plan_entitlements` is a view of constants, not a table: what each plan gets, the one place the
 scorer, the trainer and the dashboard read it from (migration `20261204000001`).
@@ -41,6 +42,9 @@ replaces the view.
   security and owns nothing. The migration creates the role if it is missing; Terraform
   creates the login and grants it the role. Never connect a service as a superuser: a
   superuser skips every policy.
+- **The lifecycle jobs also get `riffle_lifecycle`** (the `retrain` and `trainer` logins, ADR 0037): it may
+  list the active rows of `tenants`, so a daily job can visit each tenant in turn, and nothing else. Each
+  tenant's rows are still read with `app.tenant_id` set.
 - **People get `riffle_readonly`**, never a write role: it reads every table and is still
   bound by row-level security (`SET app.tenant_id` first). It is granted through `db_people`
   in Terraform (`database_roles = ["riffle_readonly"]`), after the migration that creates it

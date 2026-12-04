@@ -47,6 +47,7 @@ on:
       - infra/docker/outcome-training/**
       - pipelines/training/outcome/**
       - pipelines/training/outcome_features.py
+      - pipelines/training/lifecycle.py
       - pipelines/evaluation/eval_script.py
       - .github/workflows/images.yml
   pull_request:
@@ -74,6 +75,7 @@ on:
       - infra/docker/outcome-training/**
       - pipelines/training/outcome/**
       - pipelines/training/outcome_features.py
+      - pipelines/training/lifecycle.py
       - pipelines/evaluation/eval_script.py
       - .github/workflows/images.yml
   workflow_dispatch:

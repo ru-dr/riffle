@@ -220,16 +220,79 @@ def save_bundle(bundle, encoder: Encoder, path: str, info: dict) -> str:
     return path
 
 
-def validation_scores(path: str, X: pd.DataFrame, y: np.ndarray, va: np.ndarray) -> dict:
-    """Load what was just saved and score the validation rows with it: how good, and that the files round trip."""
+CALIBRATION_METHODS = ("none", "isotonic", "platt")
+ECE_BINS = 15
+
+
+def fit_post_calibration(P: np.ndarray, y: np.ndarray, method: str) -> dict | None:
+    """The extra calibration of org_rules model.lifecycle.calibration (ADR 0037), one map per outcome fitted on
+    held-out probabilities; what riffle_scorer.bundle.apply_post reads back. None for method none."""
+    if method not in CALIBRATION_METHODS:
+        raise ValueError(f"calibration method must be one of {CALIBRATION_METHODS}")
+    if method == "none":
+        return None
+    P = np.clip(np.asarray(P, dtype=float), 1e-9, 1 - 1e-9)
+    params = []
+    for k in range(P.shape[1]):
+        yk = (y == k).astype(float)
+        if method == "platt":
+            z = np.log(P[:, k] / (1 - P[:, k]))
+            params.append([float(v) for v in fit_platt(z, yk, np.ones(len(yk)))])
+        else:
+            from sklearn.isotonic import IsotonicRegression
+
+            iso = IsotonicRegression(y_min=0.0, y_max=1.0, out_of_bounds="clip").fit(P[:, k], yk)
+            params.append([list(map(float, iso.X_thresholds_)), list(map(float, iso.y_thresholds_))])
+    return {"method": method, "params": params}
+
+
+def calibration_error(P: np.ndarray, y: np.ndarray, bins: int = ECE_BINS) -> float:
+    """Classwise calibration error over equal-size groups, as the evaluation script and lifecycle.py measure it."""
+    out = []
+    for k in range(P.shape[1]):
+        yb, p = (y == k).astype(float), P[:, k]
+        order = np.argsort(p, kind="stable")
+        groups = [g for g in np.array_split(order, max(1, min(bins, len(p)))) if len(g)]
+        out.append(sum(len(g) / len(p) * abs(yb[g].mean() - p[g].mean()) for g in groups))
+    return float(np.mean(out))
+
+
+def _scores(P: np.ndarray, y: np.ndarray) -> dict:
+    P = np.clip(P / P.sum(1, keepdims=True), 1e-9, 1)
+    hit = np.eye(3)[y]
+    base = hit.mean(0, keepdims=True)
+    brier = float(((P - hit) ** 2).sum(1).mean())
+    return {"val_prs": int(len(y)), "val_brier": brier, "val_log_loss": float(-np.log(P[hit == 1]).mean()),
+            "val_accuracy": float((P.argmax(1) == y).mean()),
+            "val_skill": float(1 - brier / ((base - hit) ** 2).sum(1).mean()),
+            "val_calibration_error": calibration_error(P, y)}
+
+
+def validation_scores(path: str, X: pd.DataFrame, y: np.ndarray, va: np.ndarray, calibration: str = "none") -> dict:
+    """Load what was just saved and score the validation rows with it: how good, and that the files round trip.
+
+    With an extra calibration (isotonic or platt), it is fitted on the validation rows and written into the saved
+    meta.json, so the bundle the registry gets carries it. The numbers reported are then two-fold cross-fitted
+    (each half calibrated by a map fitted on the other half), because a map scored on the rows it was fitted on
+    would flatter itself; the saved map is fitted on all of them."""
     from riffle_scorer import bundle as B
 
     b = B.load(path)
     P, _, _ = B.predict(b, X[va])
-    P = np.clip(P / P.sum(1, keepdims=True), 1e-9, 1)
-    hit = np.eye(3)[y[va]]
-    base = hit.mean(0, keepdims=True)
-    brier = float(((P - hit) ** 2).sum(1).mean())
-    return {"val_prs": int(va.sum()), "val_brier": brier, "val_log_loss": float(-np.log(P[hit == 1]).mean()),
-            "val_accuracy": float((P.argmax(1) == y[va]).mean()),
-            "val_skill": float(1 - brier / ((base - hit) ** 2).sum(1).mean())}
+    yv = y[va]
+    if calibration in (None, "none"):
+        return _scores(P, yv)
+    if b.meta.get("post_calibration"):
+        raise ValueError("the bundle already carries an extra calibration")
+    half = np.arange(len(yv)) % 2 == 0
+    crossed = np.empty_like(P)
+    for fit_on in (half, ~half):
+        crossed[~fit_on] = B.apply_post(P[~fit_on], fit_post_calibration(P[fit_on], yv[fit_on], calibration))
+    post = fit_post_calibration(P, yv, calibration)
+    meta_path = os.path.join(path, "meta.json")
+    meta = json.load(open(meta_path, encoding="utf-8"))
+    meta["post_calibration"] = post
+    json.dump(meta, open(meta_path, "w", encoding="utf-8"), indent=1)
+    out = _scores(crossed, yv)
+    out["val_skill_before_calibration"] = _scores(P, yv)["val_skill"]
+    return out

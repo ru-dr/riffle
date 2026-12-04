@@ -32,13 +32,14 @@ class TrainRequest(BaseModel):
     tenant_id: str | None = None        # required for scope "repo": the installation whose rows it trains on
     seeds: int = Field(default=3, ge=1, le=10)
     model: str | None = None            # override the registered model name
+    calibration: str = "none"           # extra calibration: none, isotonic or platt (ADR 0037)
 
 
 @app.post("/train")
 def start(body: TrainRequest):
     try:
         job = trainer.submit(body.scope, body.rows, repo=body.repo, seeds=body.seeds, model=body.model,
-                             tenant_id=body.tenant_id)
+                             tenant_id=body.tenant_id, calibration=body.calibration)
     except ValueError as err:
         return JSONResponse({"error": str(err)}, status_code=422)
     METRICS["submitted"] += 1

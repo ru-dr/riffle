@@ -24,6 +24,7 @@ RUN pip install -r /tmp/requirements.txt \
 # Only what the run needs: the notebook folder, the shared feature module and the team's evaluation script.
 WORKDIR /riffle
 COPY pipelines/training/outcome_features.py pipelines/training/outcome_features.py
+COPY pipelines/training/lifecycle.py pipelines/training/lifecycle.py
 COPY pipelines/training/outcome pipelines/training/outcome
 COPY pipelines/evaluation/eval_script.py pipelines/evaluation/eval_script.py
 COPY infra/docker/outcome-training/run.sh /usr/local/bin/run-outcome-training

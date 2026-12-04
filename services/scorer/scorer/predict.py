@@ -100,6 +100,22 @@ def apply_blend(Ps, th):
     return softmax(Z / np.exp(th[k - 1]) + np.r_[0.0, th[k:]], axis=1)
 
 
+def apply_post(P, post):
+    """Not in the notebook: the optional extra calibration of org_rules model.lifecycle.calibration (ADR 0037),
+    saved by the trainer in meta.json as post_calibration and applied by predict() after predict_bundle, which stays
+    the notebook's. The same code as riffle_scorer/bundle.py apply_post (tests/test_one_model_code.py)."""
+    if not post or post.get("method", "none") == "none":
+        return P
+    P = np.clip(np.asarray(P, dtype=float), 1e-9, 1 - 1e-9)
+    if post["method"] == "platt":
+        Q = np.column_stack([expit(a * np.log(P[:, k] / (1 - P[:, k])) + b)
+                             for k, (a, b) in enumerate(post["params"])])
+    else:                                    # isotonic: the fitted steps, interpolated
+        Q = np.column_stack([np.interp(P[:, k], x, y) for k, (x, y) in enumerate(post["params"])])
+    Q = np.clip(Q, 1e-9, 1)
+    return Q / Q.sum(1, keepdims=True)
+
+
 def member_scores(name, m, X):
     """Raw class scores of one outcome member."""
     if name == "lgb":
@@ -214,7 +230,9 @@ def predict(variant: Variant, history: pd.DataFrame, row: dict) -> Prediction:
     table = pd.concat([history, pd.DataFrame([row])], ignore_index=True) if len(history) else pd.DataFrame([row])
     d = OF.build_features(table)
     X = variant.bundle["encoder"].transform(d.iloc[[len(d) - 1]])
-    cols = prediction_columns(*predict_bundle(variant.bundle, X)).iloc[0]
+    P, R, B = predict_bundle(variant.bundle, X)
+    P = apply_post(P, variant.bundle["meta"].get("post_calibration"))      # ADR 0037; absent: P unchanged
+    cols = prediction_columns(P, R, B).iloc[0]
     features = {c: _plain(X[c].iloc[0]) for c in variant.features}
     return Prediction(
         p_lands_clean=float(cols["p_clean"]), p_lands_after_rework=float(cols["p_rework"]),

@@ -45,10 +45,11 @@ def _now():
 class Job:
     """One training run and what is known about it so far."""
 
-    def __init__(self, scope, rows, repo=None, seeds=3, model=None, tenant_id=None):
+    def __init__(self, scope, rows, repo=None, seeds=3, model=None, tenant_id=None, calibration="none"):
         self.id = uuid.uuid4().hex[:12]
         self.scope, self.rows, self.repo, self.seeds = scope, rows, repo, seeds
         self.tenant_id = tenant_id
+        self.calibration = calibration or "none"      # org_rules model.lifecycle.calibration.method (ADR 0037)
         self.model_name = model
         self.state, self.step = "queued", "waiting for the worker"
         self.started, self.finished = _now(), None
@@ -60,7 +61,8 @@ class Job:
 
     def as_dict(self):
         return {"id": self.id, "state": self.state, "step": self.step, "scope": self.scope, "repo": self.repo,
-                "tenant_id": self.tenant_id, "rows_requested": self.rows, "seeds": self.seeds, "started": self.started,
+                "tenant_id": self.tenant_id, "rows_requested": self.rows, "seeds": self.seeds,
+                "calibration": self.calibration, "started": self.started,
                 "finished": self.finished, "error": self.error, "result": self.result, "log": self.log[-20:]}
 
 
@@ -84,7 +86,10 @@ class Trainer:
         self._busy = threading.Lock()
 
     # ---------------------------------------------------------------- queue
-    def submit(self, scope, rows, repo=None, seeds=3, model=None, tenant_id=None) -> Job:
+    def submit(self, scope, rows, repo=None, seeds=3, model=None, tenant_id=None, calibration="none",
+               wait=False) -> Job:
+        if calibration not in T.CALIBRATION_METHODS:
+            raise ValueError(f"calibration must be one of {', '.join(T.CALIBRATION_METHODS)}")
         if scope not in (GLOBAL, REPO):
             raise ValueError(f"scope must be {GLOBAL} or {REPO}")
         if scope == REPO and not repo:
@@ -101,14 +106,18 @@ class Trainer:
         if scope == REPO and not self._repo_model_allowed(tenant_id):
             raise ValueError(f"tenant {tenant_id} is not on a plan with repo models (pro); the scorer uses the "
                              "global model for it")
-        job = Job(scope, int(rows), repo=repo, seeds=int(seeds), model=model, tenant_id=tenant_id)
+        job = Job(scope, int(rows), repo=repo, seeds=int(seeds), model=model, tenant_id=tenant_id,
+                  calibration=calibration)
         with self._lock:
             self.jobs[job.id] = job
             self.order.append(job.id)
             for old in self.order[:-self.keep]:
                 self.jobs.pop(old, None)
             self.order = self.order[-self.keep:]
-        threading.Thread(target=self._run, args=(job,), daemon=True, name=f"train-{job.id}").start()
+        if wait:                                           # the retrain job (retrain.py): one run after another
+            self._run(job)
+        else:
+            threading.Thread(target=self._run, args=(job,), daemon=True, name=f"train-{job.id}").start()
         return job
 
     def _repo_model_allowed(self, tenant_id) -> bool:
@@ -186,13 +195,13 @@ class Trainer:
                 "built": _now(), "scope": job.scope, "repo": job.repo, "rows_requested": job.rows,
                 "newest_pr": fetched.newest, "oldest_trained_pr": fetched.oldest_trained})
             job.note(f"{bundle_name}: saved, scoring the held-out rows with the saved files")
-            out[bundle_name] = T.validation_scores(path, X, y, va)
+            out[bundle_name] = T.validation_scores(path, X, y, va, job.calibration)
 
         job.note("logging the run and registering a version")
         registered = self.registry.register(
             folder=folder, scope=job.scope, repo=job.repo, model_name=job.model_name, job=job,
             params={"scope": job.scope, "repo": job.repo or "-", "rows_requested": job.rows, "seeds": job.seeds,
-                    "table": self.db.table, "history_days": self.db.history_days,
+                    "table": self.db.table, "history_days": self.db.history_days, "calibration": job.calibration,
                     "newest_pr": fetched.newest, "oldest_trained_pr": fetched.oldest_trained, **counts},
             metrics={f"{b}_{k}": v for b, s in out.items() for k, v in s.items()})
         return {"counts": counts, "bundles": out, "registered": registered,
@@ -221,13 +230,14 @@ class Trainer:
             "built": _now(), "rows_requested": job.rows, "newest_pr": fetched.newest,
             "oldest_trained_pr": fetched.oldest_trained})
         job.note("saved, scoring the held-out rows with the saved files")
-        scores = {"seen_repos": T.validation_scores(path, X, y, va),
+        scores = {"seen_repos": T.validation_scores(path, X, y, va, job.calibration),
                   "champion_on_the_same_rows": T.validation_scores(champion.path, X, y, va)}
         registered = self.registry.register(
             folder=folder, scope=REPO, repo=job.repo, model_name=job.model_name, job=job,
             params={"scope": REPO, "repo": job.repo, "rows_requested": job.rows, "seeds": len(champion.seeds),
                     "table": self.db.table, "base_model": resolved.name, "base_version": resolved.version,
                     "extra_rounds": tenant.EXTRA_ROUNDS, "learning_rate": tenant.LEARNING_RATE,
+                    "calibration": job.calibration,
                     "carried_over": "; ".join(bundle["carried_over"]) or "nothing", **counts},
             metrics={f"{b}_{k}": v for b, s in scores.items() for k, v in s.items()})
         return {"counts": counts, "bundles": scores, "registered": registered,

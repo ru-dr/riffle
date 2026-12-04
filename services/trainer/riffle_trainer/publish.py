@@ -85,7 +85,8 @@ class Registry:
         except Exception:                                  # noqa: BLE001  already there
             pass
         keep = ("seen_repos_val_skill", "new_repos_val_skill", "seen_repos_val_brier", "new_repos_val_brier",
-                "champion_on_the_same_rows_val_skill")
+                "champion_on_the_same_rows_val_skill", "seen_repos_val_calibration_error",
+                "new_repos_val_calibration_error")
         tags = {k: f"{metrics[k]:.6f}" for k in keep if k in metrics}
         tags.update({"job": job.id, "scope": scope})
         version = client.create_model_version(name, source=f"{artifact_uri}/model", run_id=run_id, tags=tags)

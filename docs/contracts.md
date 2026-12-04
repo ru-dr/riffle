@@ -13,6 +13,7 @@ old keys are mapped for exactly one major, then rejected.
 
 | Version | Date | Changes | Migration |
 | --- | --- | --- | --- |
+| 5.5 | 2026-12-03 | `model.lifecycle` (ADR 0037): `retrain` (`enabled` `true`, `schedule` `weekly`, `min_new_outcomes` `200`, `on_drift` `true`), `promotion` (`max_skill_drop` `0.005`, `calibration_limit` `0.03`), `auto_rollback` (`enabled` `true`, `window_days` `14`, `min_outcomes` `200`, `max_skill_drop` `0.05`), `calibration.method` `none`. Read by `health.py`, `promote.py` and the trainer for a tenant's repo models | None. Files without the block get the defaults |
 | 5.4 | 2026-10-16 | `labels.merge_outcome` (ADR 0009): `enabled`, default `true`; `rework_grace_seconds`, `abandon_days`, `close_reason_classifier`, `stale_bot_logins`, `unwanted_labels`. A second target beside `label_bad` | None. Set `enabled: false` to mine `label_bad` only |
 | 5.3 | 2026-09-29 | `labels.target_sources`, default `revert`, `ci_fail`, `hotfix` (ADR 0002). Label weights apply to the per-repo layer only | None. Files without the key get the ADR 0002 target |
 | 5.2 | 2026-09-29 | `labels.unobserved` gains `downweight`, now the default. New `labels.unobserved_weight`, default 0.5 | Set `unobserved: mask` to keep 5.1 behaviour |
@@ -25,6 +26,7 @@ Earlier drafts (1–4) were never merged and need no migration.
 
 | Version | Date | Changes | Migration |
 | --- | --- | --- | --- |
+| 5.2 | 2026-12-07 | `monitoring.drift` (ADR 0037, org only): `enabled` `true`, `metric` `psi`, `threshold` `0.2`, `window_days` `7`, `reference_days` `90`, `min_prs` `50`, `notify` `dashboard`. Monitoring only; written to `model_health` | None. Files without the block get the defaults |
 | 5.1 | 2026-12-06 | `ranking.mode` (ADR 0019): `merge_first` (default) or `risk_first`; the custom formula is not built. `rank_bands.min_scored_prs`, default 20 (the scorer's former fixed minimum). An installation's own values are edited on the dashboard and stored in `tenant_settings` (migration `20261207000001`, ADR 0036); the scorer honours these two keys and `rank_bands.percentile`'s two fractions | None. Files without the keys get the defaults, which match 5.0's behaviour |
 | 5.0 | 2026-09-29 | First merged version. Combines the team's v1 settings draft with the rules split: loading order, `locked_keys`, `mode`, commands, reviewer routing, availability, review targets, reminders, size labels, LLM privacy (default `provider: none`), audit, `floors` (decision pending), `quiet_authors`, holdout, tie-break, per-component overrides | None; first release |
 

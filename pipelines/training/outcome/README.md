@@ -12,7 +12,8 @@ Every path below is relative to this folder.
 | `eval/by_pr/`, `eval/by_repo/` | `eval_script.py` reports and charts for the two splits (`report.txt` first) |
 | `bias_report.py` | Slices the held-out predictions (newcomers, forks, agent branches, size, miner version, repo), flags disparities, writes `eval/*/bias/slices.csv` and `slices.png`; run it after the notebook |
 | `model_gates.py`, `register_model.py` | The gates a run must pass; registering a passing run in MLflow and moving `@champion` only if it is not worse (the weekly CronJob runs it) |
-| `promote.py` | The daily promoter (ADR 0030): decides `@champion` for every `riffle-outcome-*` model, including the trainer's versions; keeps `@previous`, rolls back, deletes versions older than 90 days beyond the newest 5 |
+| `promote.py` | The daily promoter (ADR 0030): decides `@champion` for every `riffle-outcome-*` model, including the trainer's versions; keeps `@previous`, rolls back (by hand, or automatically on live numbers, ADR 0037), deletes versions older than 90 days beyond the newest 5 |
+| `health.py` | The daily model health check (ADR 0037): per tenant and repo, PSI of the predicted outcomes and the top inputs, live skill and calibration error on known outcomes, a status, and the retrain due; writes `model_health` and the live numbers on the serving MLflow version. Settings and arithmetic in `../lifecycle.py` |
 | `tools/sample_output.csv` | The team's sample output; the notebook checks its column order against it |
 | `DECISIONS.md` | Every decision in order, with the evidence and what it caused |
 | `FEATURES_LOG.md` | Every feature built and tested, pass by pass, with full result tables |

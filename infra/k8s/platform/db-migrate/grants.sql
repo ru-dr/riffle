@@ -14,6 +14,11 @@ GRANT riffle_app TO "riffle-staging-tenant-workflow@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-scorelog-writer@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-retrain@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-trainer@riffle-infra-platform.iam";
+-- The daily model-health job (retrain) and the retrain job (trainer) visit every active tenant in turn (ADR 0037):
+-- riffle_lifecycle lets them list the active tenants, and nothing more; each tenant's rows are still read with
+-- app.tenant_id set (migration 20261208000001).
+GRANT riffle_lifecycle TO "riffle-staging-retrain@riffle-infra-platform.iam";
+GRANT riffle_lifecycle TO "riffle-staging-trainer@riffle-infra-platform.iam";
 -- The explainer is optional (ADR 0034): its user exists only once Terraform has created it, so the
 -- grant waits for it instead of failing the whole job.
 DO $$
