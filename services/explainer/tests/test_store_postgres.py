@@ -47,6 +47,7 @@ def test_the_opt_in_is_off_by_default(db):
 def test_a_summary_is_written_once_and_only_for_its_tenant(db):
     row = db.explanation("48213", "d-1")
     assert row["reasons"] == REASONS and row["llm_summary"] is None
+    assert row["attribution"] is None                                    # written before the attribution (ADR 0035)
     assert db.explanation("99", "d-1") is None
     assert db.save_summary("99", "d-1", "s", ["c"], "m") is False         # row-level security: not visible
     assert db.save_summary("48213", "d-1", "Lands rarely.", ["Check tests"], "claude-sonnet-5-5") is True

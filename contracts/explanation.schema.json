@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://riffle.dev/contracts/explanation.schema.json",
   "title": "Explanation",
-  "x-riffle-version": "1.0",
-  "description": "Why one ranked score is where it is: a row of the explanations table (infra/db/migrations), shown only on the dashboard (ADR 0020). The scorer writes the reasons after the score is stored and published, from SHAP values of the model's LightGBM outcome member on exactly the inputs the score used (ADR 0034); a failure leaves no row and never changes the score. The explainer may later add an LLM summary and review checklist, only when the installation opted in and the LLM is configured; otherwise the llm_* fields stay null. Null means not written, never empty.",
+  "x-riffle-version": "1.1",
+  "description": "Why one ranked score is where it is: a row of the explanations table (infra/db/migrations), shown only on the dashboard (ADR 0020). The scorer writes the reasons after the score is stored and published, from SHAP values of the model's LightGBM outcome member on exactly the inputs the score used (ADR 0034); a failure leaves no row and never changes the score. The explainer may later add an LLM summary and review checklist, only when the installation opted in and the LLM is configured; otherwise the llm_* fields stay null. Since 1.1 the scorer also stores the full attribution of the rank (ADR 0035), which the dashboard draws. Null means not written, never empty.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -24,7 +24,8 @@
   "x-riffle-code-checks": [
     "delivery_id is a ranked row of score_results: unranked scores have no explanation",
     "llm_summary, llm_model and llm_at are all set or all null",
-    "every number in llm_summary and llm_checklist appears in the reasons or the PR facts it was given (ADR 0020), or nothing is stored"
+    "every number in llm_summary and llm_checklist appears in the reasons, the attribution or the PR facts it was given (ADR 0020), or nothing is stored",
+    "attribution: base + every features[] part + other + blend equals final for the rank and each probability (to 1e-6), and final is the score's stored rank_score and probabilities"
   ],
   "properties": {
     "delivery_id": {
@@ -98,10 +99,183 @@
         }
       }
     },
+    "attribution": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "Since 1.1, optional. The rank and the three outcome probabilities taken apart from a base value to this score (ADR 0035): base + every features[] part + other + blend = final. Per input, LightGBM's TreeSHAP margins (as in reasons) become probability changes by integrating the softmax along the straight path from the base margins to this PR's margins, so the parts add up; an input's three outcome parts sum to 0 (it moves probability between outcomes). blend is the XGBoost and logistic-regression members and the calibration: the stored score minus the LightGBM member's output. Null or absent on rows written before 1.1, or when it could not be computed; the reasons still stand. Dashboard only",
+      "required": ["base", "member", "final", "features", "other", "blend", "groups", "all", "n_features"],
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/point",
+          "description": "The expected output before any input is read: the softmax of the LightGBM member's expected margins (the SHAP bias)"
+        },
+        "member": {
+          "$ref": "#/$defs/point",
+          "description": "The LightGBM member's own output for this PR: base plus every input's part"
+        },
+        "final": {
+          "$ref": "#/$defs/point",
+          "description": "The score as stored in score_results"
+        },
+        "features": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "The inputs with the largest |rank| part, largest first",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["feature", "label", "group", "value", "display", "rank", "p_lands_clean", "p_lands_after_rework", "p_goes_nowhere"],
+            "properties": {
+              "feature": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The model input's name (pipelines/training/outcome_features.py FEATURES)"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Plain-language name from the reasons' template table, or the input's name"
+              },
+              "group": {
+                "$ref": "#/$defs/group"
+              },
+              "value": {
+                "type": ["number", "string", "boolean", "null"],
+                "description": "The input's value as the model saw it; null when it was unknown (null is not 0)"
+              },
+              "display": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "description": "The value formatted as the reasons format it (25%, 3 days, yes); 'unknown' for null"
+              },
+              "rank": {
+                "type": "number",
+                "description": "Its part of rank_score (p_lands_clean + 0.6 x p_lands_after_rework)"
+              },
+              "p_lands_clean": {
+                "type": "number",
+                "description": "Its part of the probability of landing clean"
+              },
+              "p_lands_after_rework": {
+                "type": "number",
+                "description": "Its part of the probability of landing after rework"
+              },
+              "p_goes_nowhere": {
+                "type": "number",
+                "description": "Its part of the probability of going nowhere"
+              }
+            }
+          }
+        },
+        "other": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Every input not in features, summed",
+          "required": ["count", "rank", "p_lands_clean", "p_lands_after_rework", "p_goes_nowhere"],
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many inputs are summed here"
+            },
+            "rank": {
+              "type": "number"
+            },
+            "p_lands_clean": {
+              "type": "number"
+            },
+            "p_lands_after_rework": {
+              "type": "number"
+            },
+            "p_goes_nowhere": {
+              "type": "number"
+            }
+          }
+        },
+        "blend": {
+          "$ref": "#/$defs/point",
+          "description": "The rest of the blend: final minus member (the XGBoost and logistic-regression members and the calibration), so the parts add up to the stored score"
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 7,
+          "description": "Every input's part summed by feature group, largest |rank| first",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["group", "label", "count", "rank", "p_lands_clean", "p_lands_after_rework", "p_goes_nowhere"],
+            "properties": {
+              "group": {
+                "$ref": "#/$defs/group"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The group's plain-language name"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "How many inputs the group holds"
+              },
+              "rank": {
+                "type": "number"
+              },
+              "p_lands_clean": {
+                "type": "number"
+              },
+              "p_lands_after_rework": {
+                "type": "number"
+              },
+              "p_goes_nowhere": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "all": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Every input's part of the rank, compact: parallel arrays of n_features entries, largest |rank| first (the first entries are features[]). Drawn by the dashboard's attribution graph. Values are not repeated here; only features[] carries them",
+          "required": ["feature", "group", "rank"],
+          "properties": {
+            "feature": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Input names"
+            },
+            "group": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/group"
+              },
+              "description": "Each input's group"
+            },
+            "rank": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "Each input's part of rank_score"
+            }
+          }
+        },
+        "n_features": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many inputs the model read"
+        }
+      }
+    },
     "llm_summary": {
       "type": ["string", "null"],
       "maxLength": 2000,
-      "description": "Optional AI summary (2-3 sentences) of why the PR ranks where it does, rephrasing only the reasons and PR facts it was given. Null unless the explainer wrote one"
+      "description": "Optional AI summary (3 or 4 sentences) of why the PR ranks where it does, rephrasing only the reasons, the attribution and the PR facts it was given. Null unless the explainer wrote one"
     },
     "llm_checklist": {
       "type": ["array", "null"],
@@ -126,6 +300,33 @@
       "type": "string",
       "format": "date-time",
       "description": "When the scorer wrote the reasons"
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rank", "p_lands_clean", "p_lands_after_rework", "p_goes_nowhere"],
+      "properties": {
+        "rank": {
+          "type": "number",
+          "description": "rank_score, or a part of it"
+        },
+        "p_lands_clean": {
+          "type": "number"
+        },
+        "p_lands_after_rework": {
+          "type": "number"
+        },
+        "p_goes_nowhere": {
+          "type": "number"
+        }
+      }
+    },
+    "group": {
+      "type": "string",
+      "enum": ["size", "tests", "history", "author", "checks", "text", "other"],
+      "description": "Feature family, after the miner's ARCHITECTURE.md section 5 (services/scorer/scorer/explain.py GROUPS)"
     }
   }
 }

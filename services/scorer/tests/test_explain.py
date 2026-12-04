@@ -121,3 +121,100 @@ def test_reason_text_from_the_template_table_or_the_generic_line():
 def test_every_template_names_a_model_input():
     import outcome_features as OF
     assert set(explain.TEMPLATES) <= set(OF.FEATURES)
+
+
+# ------------------------------------------------------------------ the full attribution (ADR 0035)
+
+PARTS = ("rank", *explain.OUTCOMES)
+
+
+def scored(loaded, message, history):
+    p = predict.predict(loaded.variant, history, message["row"])
+    record = {"p_lands_clean": p.p_lands_clean, "p_lands_after_rework": p.p_lands_after_rework,
+              "p_goes_nowhere": p.p_goes_nowhere,
+              "rank_score": ranking.rank_score(p.p_lands_clean, p.p_lands_after_rework)}
+    return p, record
+
+
+def test_the_attribution_adds_up_to_the_stored_score(loaded, message, history):
+    p, record = scored(loaded, message, history)
+    a = explain.attribution(loaded.variant, p.matrix, p.features, record)
+    for k in PARTS:
+        want = record["rank_score"] if k == "rank" else record[k]
+        total = a["base"][k] + sum(f[k] for f in a["features"]) + a["other"][k] + a["blend"][k]
+        assert total == pytest.approx(want, abs=1e-6)
+        assert a["final"][k] == pytest.approx(want, abs=1e-6)
+        # without the blend remainder the parts add up to the LightGBM member's own output
+        assert a["base"][k] + sum(f[k] for f in a["features"]) + a["other"][k] == pytest.approx(a["member"][k], abs=2e-5)
+        assert sum(g[k] for g in a["groups"]) == pytest.approx(sum(f[k] for f in a["features"]) + a["other"][k],
+                                                               abs=2e-5)
+    assert len(a["features"]) <= explain.TOP_FEATURES
+    assert a["other"]["count"] == a["n_features"] - len(a["features"])
+    assert a["n_features"] == p.matrix.shape[1]
+    assert sum(g["count"] for g in a["groups"]) == a["n_features"]
+    # every input, compact: the same parts, so they add up to the member's rank too
+    every = a["all"]
+    assert len(every["feature"]) == len(every["group"]) == len(every["rank"]) == a["n_features"]
+    assert sorted(every["feature"]) == sorted(p.matrix.columns)
+    assert a["base"]["rank"] + sum(every["rank"]) == pytest.approx(a["member"]["rank"], abs=2e-4)
+    assert every["feature"][:len(a["features"])] == [f["feature"] for f in a["features"]]
+    assert every["group"] == [explain.group_of(f) for f in every["feature"]]
+
+
+def test_each_part_moves_probability_between_outcomes_and_is_ordered_by_size(loaded, message, history):
+    p, record = scored(loaded, message, history)
+    a = explain.attribution(loaded.variant, p.matrix, p.features, record)
+    for f in a["features"]:
+        assert f["p_lands_clean"] + f["p_lands_after_rework"] + f["p_goes_nowhere"] == pytest.approx(0, abs=2e-6)
+        assert f["rank"] == pytest.approx(f["p_lands_clean"] + ranking.REWORK_WEIGHT * f["p_lands_after_rework"],
+                                          abs=2e-6)
+        assert f["value"] == explain._plain(p.features.get(f["feature"]))    # point in time: the score's own inputs
+        assert f["group"] in explain.GROUPS
+    sizes = [abs(f["rank"]) for f in a["features"]]
+    assert sizes == sorted(sizes, reverse=True)
+    assert sum(a["base"][k] for k in explain.OUTCOMES) == pytest.approx(1, abs=2e-6)
+
+
+def test_probability_parts_add_up_exactly_for_a_known_case():
+    S = np.array([[0.8, -0.2, 0.1], [-0.3, 0.5, 0.0], [0.0, 0.0, 0.0]])
+    bias = np.array([0.1, -0.4, 0.2])
+    C = explain.probability_contributions(S, bias)
+    np.testing.assert_allclose(C.sum(axis=0), explain._softmax(bias + S.sum(0)) - explain._softmax(bias), atol=1e-12)
+    np.testing.assert_allclose(C[2], 0, atol=1e-12)                      # an input with no SHAP value gets no part
+    np.testing.assert_allclose(C.sum(axis=1), 0, atol=1e-12)
+    assert C[0, 0] > 0 and C[1, 1] > 0                                   # each pushes toward the class it raised
+
+
+def test_the_attribution_is_stored_with_the_reasons_and_validates(fakes, loaded, message, history):
+    fakes["history"] = FakeHistory(history)
+    assert make(fakes, loaded, explain.Explainer(fakes["store"])).handle(json.dumps(message).encode()) == "ranked"
+    row = fakes["store"].explanations[message["delivery_id"]]
+    assert [e.message for e in VALIDATOR.iter_errors(row)] == []
+    stored = fakes["store"].rows[message["delivery_id"]]
+    assert row["attribution"]["final"]["rank"] == pytest.approx(stored["rank_score"], abs=1e-6)
+
+
+def test_a_failing_attribution_keeps_the_reasons(fakes, loaded, message, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("no")
+    monkeypatch.setattr(explain, "attribution", boom)
+    assert make(fakes, loaded, explain.Explainer(fakes["store"])).handle(json.dumps(message).encode()) == "ranked"
+    row = fakes["store"].explanations[message["delivery_id"]]
+    assert row["attribution"] is None and row["reasons"]
+    assert [e.message for e in VALIDATOR.iter_errors(row)] == []
+
+
+def test_no_attribution_without_stored_probabilities(loaded, message, history):
+    p, record = scored(loaded, message, history)
+    assert explain.attribution(loaded.variant, p.matrix, p.features, {**record, "rank_score": None}) is None
+    assert explain.attribution(loaded.variant, p.matrix, p.features, {**record, "p_goes_nowhere": None}) is None
+
+
+def test_every_model_input_has_a_feature_group():
+    import outcome_features as OF
+    groups = {f: explain.group_of(f) for f in OF.FEATURES}
+    assert [f for f, g in groups.items() if g == "other"] == []
+    assert set(groups.values()) == set(explain.GROUPS) - {"other"}
+    assert [explain.group_of(f) for f in ("frac_test_lines", "ah_clean_rate", "rh90_nowhere_rate",
+                                          "touches_ci_config", "LA", "title_len")] == \
+        ["tests", "author", "history", "checks", "size", "text"]

@@ -22,18 +22,20 @@ outbound calls to GitHub.
 
 Consumes `PrEvent`, extracts features, ranks with the global model plus the
 repository layer, and writes a `ScoreResult`. After the score is out it
-writes the score's top SHAP reasons, in plain words, to `explanations`. The feature extractor and model version are resolved together
+writes the score's top SHAP reasons, in plain words, and an attribution (how
+the rank was built from a typical PR's, per input and group, adding up to the
+score) to `explanations`. The feature extractor and model version are resolved together
 and pinned per request. If scoring fails, the pull request still reaches the
 queue, unranked and flagged.
 
 ## explainer
 
 Optional and off by default. For installations that opted in, it reads the
-reasons the scorer wrote, the PR's title and a size-capped, redacted diff, and
-asks Claude for a short summary and review checklist. Every number in the
+reasons and the attribution the scorer wrote, the PR's title and a size-capped,
+redacted diff, and asks Claude for a 3-4 sentence summary and review checklist. Every number in the
 answer must appear in its input, or nothing is stored. A per-tenant hourly
 limit and a hard timeout apply; without it the dashboard shows the template
-reasons (ADR 0034).
+reasons and one sentence built from the numbers (ADRs 0034 and 0035).
 
 ## app
 

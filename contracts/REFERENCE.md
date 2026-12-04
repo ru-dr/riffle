@@ -707,9 +707,9 @@ Body of POST /v1/outcomes. Lets an org report outcomes Riffle cannot see (intern
 
 ## Explanation (`explanation.schema.json`)
 
-**Version:** 1.0
+**Version:** 1.1
 
-Why one ranked score is where it is: a row of the explanations table (infra/db/migrations), shown only on the dashboard (ADR 0020). The scorer writes the reasons after the score is stored and published, from SHAP values of the model's LightGBM outcome member on exactly the inputs the score used (ADR 0034); a failure leaves no row and never changes the score. The explainer may later add an LLM summary and review checklist, only when the installation opted in and the LLM is configured; otherwise the llm_* fields stay null. Null means not written, never empty.
+Why one ranked score is where it is: a row of the explanations table (infra/db/migrations), shown only on the dashboard (ADR 0020). The scorer writes the reasons after the score is stored and published, from SHAP values of the model's LightGBM outcome member on exactly the inputs the score used (ADR 0034); a failure leaves no row and never changes the score. The explainer may later add an LLM summary and review checklist, only when the installation opted in and the LLM is configured; otherwise the llm_* fields stay null. Since 1.1 the scorer also stores the full attribution of the rank (ADR 0035), which the dashboard draws. Null means not written, never empty.
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
@@ -726,7 +726,8 @@ Why one ranked score is where it is: a row of the explanations table (infra/db/m
 | `reasons[].direction` | `raises`, `lowers` |  |  | Whether this input raised or lowered the rank (see explains) |
 | `reasons[].weight` | number |  |  | Its contribution to the rank's raw score: (clean - nowhere) + 0.6 x (rework - nowhere) of the SHAP values per outcome class. Comparable within one explanation only |
 | `reasons[].text` | string |  |  | Plain-language reason from the template table, or the generic '<feature> = <value>' line |
-| `llm_summary` | string or null |  |  | Optional AI summary (2-3 sentences) of why the PR ranks where it does, rephrasing only the reasons and PR facts it was given. Null unless the explainer wrote one |
+| `attribution` | object or null |  |  | Since 1.1, optional. The rank and the three outcome probabilities taken apart from a base value to this score (ADR 0035): base + every features[] part + other + blend = final. Per input, LightGBM's TreeSHAP margins (as in reasons) become probability changes by integrating the softmax along the straight path from the base margins to this PR's margins, so the parts add up; an input's three outcome parts sum to 0 (it moves probability between outcomes). blend is the XGBoost and logistic-regression members and the calibration: the stored score minus the LightGBM member's output. Null or absent on rows written before 1.1, or when it could not be computed; the reasons still stand. Dashboard only |
+| `llm_summary` | string or null |  |  | Optional AI summary (3 or 4 sentences) of why the PR ranks where it does, rephrasing only the reasons, the attribution and the PR facts it was given. Null unless the explainer wrote one |
 | `llm_checklist` | array or null |  |  | Optional short review checklist for the maintainer from the same call. Null unless written |
 | `llm_model` | string or null |  |  | The model id that wrote llm_summary, e.g. claude-sonnet-5-5 |
 | `llm_at` | string or null (date-time) |  |  | When llm_summary was written |

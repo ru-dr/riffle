@@ -148,13 +148,13 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
         </div>
       </div>
 
-      <div className="border-t px-4 py-4">
-        <h3 className="mb-2 text-[12px] font-medium uppercase tracking-wider text-grey">Top reasons for this PR</h3>
-        <ExplanationSlot
-          scoreDeliveryId={s.delivery_id}
-          tenantId={tenantId}
-          fallback={
-            s.explanation ? (
+      <ExplanationSlot
+        scoreDeliveryId={s.delivery_id}
+        tenantId={tenantId}
+        fallback={
+          <div className="border-t px-4 py-4">
+            <h3 className="mb-2 text-[12px] font-medium uppercase tracking-wider text-grey">Top reasons for this PR</h3>
+            {s.explanation ? (
               <p className="text-[13px] leading-6 text-nickel">{s.explanation}</p>
             ) : (
               <div className="flex items-start gap-3 rounded-md border border-dashed px-3 py-3 text-[13px] text-grey">
@@ -164,14 +164,14 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
                 </span>
                 <span>
                   No reasons are written for this score. The scorer writes the features that moved a PR&apos;s rank
-                  most for each ranked score; unranked scores, and scores from before reasons existed, have none. The
-                  rank does not depend on them.
+                  most, and how every input added up to it, for each ranked score; unranked scores, and scores from
+                  before reasons existed, have none. The rank does not depend on them.
                 </span>
               </div>
-            )
-          }
-        />
-      </div>
+            )}
+          </div>
+        }
+      />
     </Card>
   );
 }

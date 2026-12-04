@@ -81,6 +81,12 @@ probabilities (checked on 60 PRs, difference 0).
   `EXPLAIN_TIMEOUT_SECONDS` (2); a failure is logged and counted
   (`riffle_scorer_explanations_total{result}`) and never changes the score or the acknowledgement.
   `EXPLAIN=false` turns it off. The optional AI summary is the explainer's (`services/explainer`).
+- **Attribution with the reasons** (ADR 0035). The same job stores `explanations.attribution`:
+  the member's SHAP values carried from log-odds to the three probabilities (integrated gradients
+  of the softmax, 64 steps) and to the rank, as `base` (a typical PR) + the top 20 inputs + the
+  rest + `blend` (the other members and the calibration) = the stored score, exactly. Every
+  input's rank part is kept as arrays (`all`), never its value (ADR 0024). It reads the stored
+  score and never changes it; if it fails, the reasons are stored without it.
 - **Fair shares.** At most `TENANT_MAX_IN_FLIGHT` messages of one tenant are scored at once. A tenant
   over its share has its message redelivered after the subscription's backoff.
 

@@ -51,6 +51,60 @@ def test_without_github_the_reasons_alone_are_sent(record):
     assert "not available" in text and "<diff>" not in text
 
 
+ATTRIBUTION = {
+    "base": {"rank": 0.48, "p_lands_clean": 0.32, "p_lands_after_rework": 0.27, "p_goes_nowhere": 0.41},
+    "member": {"rank": 0.57, "p_lands_clean": 0.41, "p_lands_after_rework": 0.27, "p_goes_nowhere": 0.32},
+    "final": {"rank": 0.61, "p_lands_clean": 0.45, "p_lands_after_rework": 0.27, "p_goes_nowhere": 0.28},
+    "features": [
+        {"feature": "ah_clean_rate", "group": "author", "value": 0.25, "rank": -0.041, "p_lands_clean": -0.05,
+         "p_lands_after_rework": 0.015, "p_goes_nowhere": 0.035},
+        {"feature": "NF", "label": "Files changed", "display": "3", "group": "size", "value": 3.0, "rank": 0.12, "p_lands_clean": 0.1,
+         "p_lands_after_rework": 0.033, "p_goes_nowhere": -0.133},
+    ],
+    "other": {"count": 159, "rank": 0.011, "p_lands_clean": 0.04, "p_lands_after_rework": -0.048,
+              "p_goes_nowhere": 0.008},
+    "blend": {"rank": 0.04, "p_lands_clean": 0.04, "p_lands_after_rework": 0.0, "p_goes_nowhere": -0.04},
+    "groups": [
+        {"group": "size", "label": "Size and spread of the change", "count": 40, "rank": 0.13, "p_lands_clean": 0.11,
+         "p_lands_after_rework": 0.033, "p_goes_nowhere": -0.143},
+        {"group": "author", "label": "The author", "count": 30, "rank": -0.04, "p_lands_clean": -0.05,
+         "p_lands_after_rework": 0.017, "p_goes_nowhere": 0.033},
+    ],
+    "n_features": 161,
+}
+
+
+def test_the_attribution_is_in_the_prompt_with_its_numbers_ready_to_quote(record):
+    text = llm.prompt({**record, "attribution": ATTRIBUTION}, FACTS)
+    assert "Starting point for any PR: 48.0" in text and "Final rank: 61.0" in text
+    assert "Size and spread of the change (40 inputs): +13.0 points" in text
+    assert 'mostly moved "goes nowhere" -14.3 percentage points' in text
+    assert "ah_clean_rate: 0.25: -4.1 points" in text and "Files changed: 3: +12.0 points" in text
+    assert "The other 159 inputs together: +1.1 points" in text
+    assert "two more members and calibration): +4.0 points" in text
+    # a narrative quoting those numbers is grounded; one inventing a number is not
+    story = ("Any PR starts at 48.0 out of 100. The size of the change pushed it up 13.0 points, mostly away from "
+             "going nowhere, while the author's history took 4.1 points off. It ends at 61.0.")
+    assert llm.numbers_grounded(story, text)
+    assert not llm.numbers_grounded("It ends at 62 out of 100.", text)
+
+
+def test_a_narrative_from_the_attribution_is_kept(record):
+    story = {"summary": "Any PR starts at 48.0 out of 100. The size of the change added 13.0 points and the author's "
+                        "history took 4.1 off. The rest of the model added 4.0, so it ends at 61.0.",
+             "checklist": ["Check the 3 changed files"]}
+    client, msgs = fake_client(answer=story)
+    out = llm.Claude(client=client).summarise({**record, "attribution": ATTRIBUTION}, FACTS)
+    assert out is not None and out.summary.startswith("Any PR starts at 48.0")
+    assert "3 or 4 plain sentences" in msgs.calls[0]["system"]
+
+
+def test_without_an_attribution_the_reasons_alone_are_sent(record):
+    for a in (None, {}, {"base": {}}):
+        text = llm.prompt({**record, "attribution": a}, FACTS)
+        assert "How the rank was built" not in text and "25%" in text
+
+
 def test_numbers_check():
     assert llm.numbers_grounded("3 files, 25%", "Files changed: 3 ... 25% ...")
     assert llm.numbers_grounded("1,200 lines", "lines added: 1200")

@@ -6,7 +6,7 @@ import os
 import threading
 
 SELECT = """
-SELECT e.delivery_id, e.tenant_id, e.repo, e.pr_number, e.model_version, e.reasons, e.llm_summary
+SELECT e.delivery_id, e.tenant_id, e.repo, e.pr_number, e.model_version, e.reasons, e.attribution, e.llm_summary
   FROM explanations e WHERE e.delivery_id = %s
 """
 OPTED_IN = "SELECT ai_review FROM tenants WHERE tenant_id = %s"
@@ -15,7 +15,7 @@ SAVE = """
 UPDATE explanations SET llm_summary = %s, llm_checklist = %s, llm_model = %s, llm_at = now()
  WHERE delivery_id = %s AND llm_summary IS NULL
 """
-COLUMNS = ("delivery_id", "tenant_id", "repo", "pr_number", "model_version", "reasons", "llm_summary")
+COLUMNS = ("delivery_id", "tenant_id", "repo", "pr_number", "model_version", "reasons", "attribution", "llm_summary")
 
 
 class Store:

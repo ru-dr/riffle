@@ -89,10 +89,14 @@ Metadata. A missing permission shows in its panel ("cannot read checks here yet"
 | Activity | Loki `query_range`, `{namespace=~"riffle-.*"} \|= "<delivery id>"` for the PR's newest 10 deliveries over 7 days; the services' JSON lines become steps (`lib/activity.ts`). `LOKI_URL` unset or Loki down: "activity unavailable" |
 | How the score was computed | The scorer's rule restated in `lib/explain.ts` (change it with `services/scorer/scorer/ranking.py`), and the repo's other scores read like the scorer's `RECENT` query |
 
-The per-feature reasons slot is `components/explanation-slot.tsx` (ADR 0034): it reads the score's
-row of `explanations` (`lib/explanations.ts`) and shows its top reasons and, when the installation
-opted in, the AI summary, inside the "Top reasons" section of the PR page; a score without one shows
-a placeholder.
+The explanation slot is `components/explanation-slot.tsx` (ADRs 0034 and 0035): it reads the
+score's row of `explanations` (`lib/explanations.ts`) and shows, in the PR page's explain panel:
+the attribution graph (`components/pr/attribution.tsx`, layout in `lib/attribution.ts`), one radial
+diagram from every input through its group and the three outcomes to the rank, with the 12 largest
+inputs named and a "Show the numbers" table as its text alternative; under it, the AI summary when
+the installation opted in, or one sentence built from the numbers; then the top reasons. A score
+without an attribution (older rows) shows only its reasons, and a score without a row shows a
+placeholder. An attribution that does not add up to the stored score is not drawn.
 
 ## Install and uninstall
 

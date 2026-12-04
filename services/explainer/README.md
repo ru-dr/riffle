@@ -5,8 +5,10 @@ The optional AI summary of a score's reasons (ADR 0034). **Off by default.**
 The reasons themselves are not made here: the scorer writes each ranked score's top SHAP reasons,
 in plain words, to the `explanations` table right after the score is out
 (`services/scorer/scorer/explain.py`). The dashboard shows them whether or not this service runs.
-For installations that opted in, this service adds a 2-3 sentence summary of why the PR ranks where
-it does and a short review checklist, written by Claude.
+For installations that opted in, this service adds a 3-4 sentence summary of how the PR's rank was
+built and a short review checklist, written by Claude. When the score has an attribution (ADR 0035),
+the prompt also holds it: the starting point, the group totals, the top 12 inputs and the rest, in
+points (rank x 100).
 
 ```
 score-results ─► explainer ─┬─ tenants.ai_review (opted in?)        Postgres, row-level security
@@ -24,7 +26,7 @@ Invariants:
   `tenants.ai_review` (default false). Until the config compiler reads `org_config`, that column is
   the installation's `llm.provider: hosted` with `send: diff_hunks`.
 - **Only the dashboard sees it** (ADR 0020): never posted to GitHub.
-- **ADR 0020's narration rules:** the prompt holds only the reasons and the PR's facts and asks
+- **ADR 0020's narration rules:** the prompt holds only the reasons, the attribution and the PR's facts and asks
   only for a rephrasing; every number in the answer must appear in that input, or nothing is
   stored; a timeout, refusal or cut-off answer stores nothing. Written once per score
   (`WHERE llm_summary IS NULL`), never overwritten.

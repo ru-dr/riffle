@@ -90,6 +90,7 @@ Earlier drafts (1–4) were never merged and need no migration.
 | Version | Date | Changes |
 | --- | --- | --- |
 | 1.0 | 2026-12-03 | First schema file: a row of `explanations` (migration `20261205000001`), the top SHAP reasons the scorer writes for a ranked score and the optional LLM summary and checklist the explainer adds (ADR 0034). Replaces the planned `explain.schema.json` (`POST /v1/explain`) |
+| 1.1 | 2026-12-03 | Optional `attribution` (migration `20261206000001`): how the rank and the three probabilities were built from a typical PR's, per input (top 20 with values, the rest as one part, all inputs' rank parts as arrays), per group and for the rest of the blend, adding up exactly to the stored score (ADR 0035). `llm_summary` is now 3 or 4 sentences |
 
 ## `installation_event.schema.json`
 

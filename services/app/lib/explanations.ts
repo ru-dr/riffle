@@ -3,6 +3,7 @@
 // dashboard, never on GitHub (ADR 0020). Read through withTenant, so row-level security limits it to
 // the one installation. A missing or unreadable explanation is not an error for the page: the rank
 // stands without it (fail open).
+import { parseAttribution, type Attribution } from "./attribution";
 import { isTenantId, withTenant, type Connector } from "./db";
 
 export type Direction = "raises" | "lowers";
@@ -27,6 +28,8 @@ export interface Explanation {
   delivery_id: string;
   model_version: string;
   reasons: Reason[];
+  /** The full attribution (ADR 0035); null on scores from before it, or when it does not add up. */
+  attribution: Attribution | null;
   /** null unless the installation opted in and the explainer wrote one. */
   ai: AiSummary | null;
   created_at: Date;
@@ -36,6 +39,7 @@ export interface ExplanationRow {
   delivery_id: string;
   model_version: string;
   reasons: unknown;
+  attribution?: unknown;
   llm_summary: string | null;
   llm_checklist: unknown;
   llm_model: string | null;
@@ -43,7 +47,7 @@ export interface ExplanationRow {
   created_at: Date | string;
 }
 
-const COLUMNS = "delivery_id, model_version, reasons, llm_summary, llm_checklist, llm_model, llm_at, created_at";
+const COLUMNS = "delivery_id, model_version, reasons, attribution, llm_summary, llm_checklist, llm_model, llm_at, created_at";
 
 function json(v: unknown): unknown {
   if (typeof v !== "string") return v;
@@ -93,6 +97,7 @@ export function toExplanation(row: ExplanationRow): Explanation | null {
     delivery_id: row.delivery_id,
     model_version: row.model_version,
     reasons,
+    attribution: parseAttribution(row.attribution ?? null),
     ai,
     created_at: new Date(row.created_at),
   };

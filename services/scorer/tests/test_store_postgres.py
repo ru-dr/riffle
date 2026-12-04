@@ -71,6 +71,13 @@ def test_a_ranked_score_gets_its_explanation_under_row_level_security(db, messag
     version, reasons, summary, ai_review = db._run("48213", lambda c: c.execute(sql, ("explained-1",)).fetchone())
     assert version == loaded.model_version and 1 <= len(reasons) <= explain.TOP_K and summary is None
     assert ai_review is False                                           # the AI summary is opt-in, off by default
+    attribution = db._run("48213", lambda c: c.execute("SELECT attribution FROM explanations WHERE delivery_id = %s",
+                                                       ("explained-1",)).fetchone()[0])
+    stored = db.get("48213", "explained-1")
+    assert attribution["final"]["rank"] == pytest.approx(stored["rank_score"], abs=1e-6)    # the full picture (ADR 0035)
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        db._run("48213", lambda c: c.execute("UPDATE explanations SET attribution = '{}' WHERE delivery_id = %s",
+                                             ("explained-1",)))
     assert db._run("99", lambda c: c.execute(sql, ("explained-1",)).fetchone()) is None
     # A service login may fill in only the llm_* columns, never rewrite the reasons.
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
