@@ -87,7 +87,7 @@ function FileDiff({ p, tokens, prUrl, open }: { p: PlannedFile; tokens: Token[][
       </summary>
       {p.lines.length > 0 && (
         <div className="overflow-x-auto border-t">
-          <table className="hl w-full border-collapse font-mono text-[12.5px] leading-5">
+          <table className="hl w-full border-collapse font-mono text-[13px] [&_td]:py-px [&_td]:leading-6">
             <tbody>
               {p.lines.map((l, i) => (
                 <Line key={i} l={l} tokens={tokens[i]} />
@@ -126,7 +126,7 @@ function Line({ l, tokens }: { l: DiffLine; tokens?: Token[] }) {
   if (l.kind === "hunk" || l.kind === "note") {
     return (
       <tr className={ROW[l.kind]}>
-        <td colSpan={3} className="px-4 py-0.5 text-[12px]">
+        <td colSpan={3} className="px-4 py-1 text-[12px]">
           {l.text}
         </td>
       </tr>

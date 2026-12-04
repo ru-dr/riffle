@@ -135,8 +135,8 @@ function Header({
   };
   const ranked = isRanked(latest);
   return (
-    <header className="overflow-hidden rounded-lg border bg-surface">
-      <div className="brand-rule h-[2px]" aria-hidden />
+    <header className="rounded-lg border bg-surface">
+      <div className="brand-rule h-[2px] rounded-t-lg" aria-hidden />
       <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
@@ -189,7 +189,7 @@ function Header({
           Open on GitHub <span aria-hidden>↗</span>
         </a>
       </div>
-      <dl className="grid grid-cols-2 gap-px border-t bg-stroke sm:grid-cols-3 xl:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-px overflow-visible rounded-b-lg border-t bg-stroke sm:grid-cols-3 xl:grid-cols-6 [&>div:first-child]:rounded-bl-lg [&>div:last-child]:rounded-br-lg">
         <Tile label="Rank">
           <ScoreChip score={latest.rank_score} clean={latest.p_lands_clean} rework={latest.p_lands_after_rework} size="lg" />
         </Tile>
