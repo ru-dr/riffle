@@ -181,7 +181,7 @@ function PlanBadge({ plan }: { plan: Plan["plan"] }) {
   return (
     <span
       title={`This account is on the ${PLAN_LABEL[plan]} plan`}
-      className={`inline-flex rounded-[4px] border px-1 text-[10px] font-semibold uppercase leading-4 tracking-wider ${plan === "pro" ? "brand-ring text-ink" : "text-nickel"}`}
+      className={`inline-flex shrink-0 items-center rounded-[5px] px-1.5 text-[11px] font-medium leading-[18px] ${plan === "pro" ? "bg-[#758BFD]/20 text-[#3f4fcf] dark:text-[#AEB8FE]" : "bg-grey/15 text-nickel"}`}
     >
       {PLAN_LABEL[plan]}
     </span>
@@ -276,6 +276,14 @@ function AccountMenu({ session, current, plan }: { session: Session; current: In
           </p>
         </div>
         <div className="mt-1 border-t px-1 pt-1">
+          <Link href={`/i/${current.id}/settings`} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-nickel hover:bg-wash hover:text-ink">
+            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+              <path d="M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6" />
+              <circle cx="10" cy="5" r="1.5" />
+              <circle cx="6" cy="11" r="1.5" />
+            </svg>
+            Settings
+          </Link>
           <a href={`${BASE_PATH}/auth/refresh?next=/`} className="block rounded-md px-2 py-1.5 text-[13px] text-nickel hover:bg-wash hover:text-ink">
             Refresh accounts
           </a>

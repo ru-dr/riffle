@@ -2,11 +2,14 @@ import { REWORK_WEIGHT } from "@/lib/explain";
 import { BAND_LABEL, pct, UNRANKED_LABEL, type RankBand, type RankMode, type UnrankedReason } from "@/lib/ranking";
 
 /** Band colours mean urgency: red needs a senior reviewer, amber goes first, neutral is the rest. */
-const BAND_STYLE: Record<RankBand, { pill: string; dot: string }> = {
-  senior_recommended: { pill: "border-alert/30 bg-alert-wash text-alert", dot: "bg-alert" },
-  review_first: { pill: "border-warn/30 bg-warn-wash text-warn", dot: "bg-warn" },
-  standard: { pill: "border-stroke bg-wash text-nickel", dot: "bg-grey" },
+const BAND_STYLE: Record<RankBand, string> = {
+  senior_recommended: "bg-alert/15 text-alert",
+  review_first: "bg-warn/15 text-warn",
+  standard: "bg-grey/15 text-nickel",
 };
+
+/** A tag: a small rounded rectangle on a tint of its colour. Bands, plans and statuses all use it. */
+export const TAG = "inline-flex items-center whitespace-nowrap rounded-[5px] px-1.5 py-px text-[12px] font-medium leading-5";
 
 export const BAND_HINT: Record<RankBand, string> = {
   senior_recommended: "The top share of this repository's recent ranks (set in Settings): worth a senior reviewer's eyes first",
@@ -16,13 +19,8 @@ export const BAND_HINT: Record<RankBand, string> = {
 
 export function Band({ band }: { band: RankBand | null }) {
   if (!band) return <span className="text-grey">–</span>;
-  const s = BAND_STYLE[band];
   return (
-    <span
-      title={BAND_HINT[band]}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[12px] font-medium ${s.pill}`}
-    >
-      <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} aria-hidden />
+    <span title={BAND_HINT[band]} className={`${TAG} ${BAND_STYLE[band]}`}>
       {BAND_LABEL[band]}
     </span>
   );
@@ -30,7 +28,7 @@ export function Band({ band }: { band: RankBand | null }) {
 
 export function Unranked({ reason }: { reason: UnrankedReason | null }) {
   return (
-    <span className="inline-flex items-center whitespace-nowrap rounded-full border border-dashed px-2 py-0.5 text-[12px] text-nickel">
+    <span className={`${TAG} bg-wash font-normal text-grey`}>
       {reason ? UNRANKED_LABEL[reason] : "Not ranked"}
     </span>
   );

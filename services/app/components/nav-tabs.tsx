@@ -31,7 +31,8 @@ function sections(id: string, path: string) {
 }
 
 export function NavTabs({ id, variant = "tabs" }: { id: string; variant?: "tabs" | "side" }) {
-  const tabs = sections(id, usePathname());
+  // In the sidebar, Settings sits in the account menu at the bottom (components/shell.tsx).
+  const tabs = sections(id, usePathname()).filter((t) => variant !== "side" || t.label !== "Settings");
   if (variant === "side") {
     return (
       <nav aria-label="Sections">
