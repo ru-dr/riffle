@@ -825,6 +825,13 @@ def clear_repo_history() -> None:
         _HISTORIES.clear()
 
 
+def forget_repo_history(repo: str) -> None:
+    """Drop one repo's RepoHistory, so the next use rebuilds it from the (refreshed) numstat cache."""
+    import os
+    with _HISTORIES_LOCK:
+        _HISTORIES.pop(os.path.abspath(repo), None)
+
+
 def per_file_features(repo: str, base: str, path: str, idx: dict,
                       st: config.Settings, old_path: str | None = None) -> dict:
     """Source 2b/2c/2d/2e per-file features for one changed file, as of base.

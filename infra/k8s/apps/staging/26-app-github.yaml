@@ -31,7 +31,7 @@ spec:
         name: app-github
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/app-github
-          tag: sha-000000000000
+          tag: sha-fdc164686c33
         priorityClassName: riffle-serving
         port: 8080
         metricsPort: 9090

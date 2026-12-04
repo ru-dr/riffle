@@ -1,0 +1,91 @@
+# Weekly `mlflow gc` (ADR 0030, Open): permanently removes runs that have been in the deleted state for more than
+# 30 days, with their files in the models bucket. promote-models (platform/training/promote.yaml) deletes old model
+# versions and marks their runs deleted; without this the files stay in the bucket. The 30 days are the window in
+# which a run deleted by mistake can still be restored (mlflow runs restore, or the UI).
+#
+# Same image, account, database and bucket as the server (mlflow.yaml): it reads Postgres through the proxy
+# sidecar and deletes run files through the server (MLFLOW_TRACKING_URI). Run it now:
+#   kubectl -n riffle-ml create job --from=cronjob/mlflow-gc mlflow-gc-now
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mlflow-gc
+  namespace: riffle-ml
+  labels:
+    app.kubernetes.io/name: mlflow-gc # not "mlflow": the server's Service must not select these pods
+    app.kubernetes.io/part-of: riffle
+spec:
+  schedule: "0 5 * * 0" # Sundays 05:00 UTC, away from promote-models (daily 06:00)
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mlflow-gc
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: mlflow-gc
+            app.kubernetes.io/part-of: riffle
+        spec:
+          serviceAccountName: mlflow # Google account riffle-staging-mlflow: the mlflow database and the models bucket
+          automountServiceAccountToken: false
+          priorityClassName: riffle-workers
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+          initContainers:
+            - name: cloud-sql-proxy # native sidecar: stops when gc exits, so the Job completes
+              image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.1
+              restartPolicy: Always
+              args:
+                - --auto-iam-authn
+                - --private-ip
+                - --port=5432
+                - --structured-logs
+                - --health-check
+                - --http-address=0.0.0.0
+                - $(DB_CONNECTION_NAME)
+              envFrom:
+                - configMapRef: { name: riffle-platform-settings }
+              startupProbe:
+                httpGet: { path: /startup, port: 9090 }
+                periodSeconds: 2
+                failureThreshold: 30
+              securityContext:
+                allowPrivilegeEscalation: false
+              resources:
+                requests: { cpu: 20m, memory: 32Mi }
+          containers:
+            - name: gc
+              image: ghcr.io/mlflow/mlflow:v3.18.0-full # the server's version: gc reads and deletes its tables
+              command: [mlflow, gc]
+              args:
+                - --older-than=30d
+                - --backend-store-uri=postgresql+psycopg2://riffle-staging-mlflow%40riffle-infra-platform.iam@127.0.0.1:5432/mlflow
+                # Run files are mlflow-artifacts:/ URIs served by the server. MLflow's own instructions for a
+                # server with artifact proxying: set MLFLOW_TRACKING_URI, so gc resolves and deletes them through
+                # it (the network rules let mlflow-gc pods reach it); the destination is the server's own.
+                - --artifacts-destination=gs://$(BUCKET_MODELS)/mlflow
+              envFrom:
+                - configMapRef: { name: riffle-platform-settings }
+              env:
+                - { name: HOME, value: /tmp }
+                - { name: MLFLOW_TRACKING_URI, value: "http://mlflow.riffle-ml.svc:5000" }
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+              resources:
+                requests: { cpu: 50m, memory: 256Mi }
+          volumes:
+            - name: tmp
+              emptyDir: {}

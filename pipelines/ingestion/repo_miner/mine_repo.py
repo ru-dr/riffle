@@ -1401,28 +1401,89 @@ def drop_repo_from_checkpoint(path: str, repo_key: str) -> None:
     os.replace(tmp, path)
 
 
+# ---- per-repo setup steps, shared by mine_repo() and the library (library.py) ----
+
+def observation_cutoff(repo: str, default_branch: str, snapshot: datetime) -> datetime:
+    """How far forward outcomes can actually be observed in THIS clone: the newest commit time on the default
+    branch. Reverts/hotfixes after this aren't in the clone, so a row is only "mature" up to here, not up to
+    now()."""
+    try:
+        cutoff = gitio.commit_time(repo, default_branch)
+    except gitio.GitError:
+        cutoff = snapshot
+    return min(cutoff, snapshot)
+
+
+def configure_repo_blame(repo: str, st: config.Settings) -> None:
+    """Blame configuration: ignore whitespace + detect moves, and honor the repo's own .git-blame-ignore-revs
+    (formatting sweeps) so line ownership isn't mis-attributed. Clears the blame cache so it takes effect."""
+    repo_ignore = os.path.join(repo, ".git-blame-ignore-revs")
+    gitio.configure_blame(
+        ignore_revs_file=repo_ignore if os.path.isfile(repo_ignore) else st.blame_ignore_revs)
+
+
+def mark_maintainers(prs: list[dict], evidence) -> None:
+    """Set pr["_author_maintainer"] from maintainer evidence (maintainers.py), point-in-time at each PR's open.
+    evidence None means no timelines were read: "not a maintainer" would be a guess, so the column is null."""
+    for pr in prs:
+        pr["_author_maintainer"] = (evidence.confirmed((pr.get("user") or {}).get("login"),
+                                                       _parse_ts(pr["created_at"]) if pr.get("created_at") else None)
+                                    if evidence is not None else None)
+
+
+def author_index(setup_path: str | None, repo: str, prs: list[dict], base_resolver) -> dict:
+    """The author index (_build_author_pr_times) through the setup cache."""
+    return _setup_stage(
+        setup_path, "author_index", repo, prs, base_resolver, "author index",
+        lambda: (_build_author_pr_times(repo, prs), True),
+        encode=lambda idx: {e: [t.isoformat() for t in ts] for e, ts in idx.items()},
+        decode=lambda d: {e: [datetime.fromisoformat(t) for t in ts] for e, ts in d.items()})
+
+
+def ci_history_map(api, st: config.Settings, owner: str, name: str, prs: list[dict]) -> dict:
+    """{commit sha: CI verdict} for the CI-history features, cached in ci_cache_dir (refreshed when older than
+    the API's TTL or than the newest merge). Empty when off, without the API, or when the pre-pass fails.
+    mine_repo() opens its "ci history" trace stage before calling it."""
+    if not st.enable_ci_history or api is None:
+        return {}
+    cache_path = os.path.join(st.ci_cache_dir, f"{owner}_{name}.json")
+    print("[ci-history] building historical CI-fail store (cached after first run)...",
+          file=sys.stderr, flush=True)
+    progress.emit("stage", repo=f"{owner}/{name}", stage="ci history")
+    try:
+        merged_iso = [p["merged_at"] for p in prs if p.get("merged_at")]
+        ci_map = api.build_ci_conclusion_map(
+            cache_path, covers_until=max(merged_iso) if merged_iso else None)
+    except Exception as e:      # an auxiliary feature: never fail the repo over it
+        runlog.warn("ci-history", "pre-pass failed; CI-history features stay null",
+                    exc=type(e).__name__, err=str(e)[:200])
+        ci_map = {}
+    print(f"[ci-history] {len(ci_map)} commits with a CI verdict", file=sys.stderr)
+    return ci_map
+
+
+def finish_row(r: dict) -> dict:
+    """Drop a row's working fields (checkpoint stamp, sidecars) and give every repo-wide column that was not
+    computed its default, so each row keeps the dataset contract's columns."""
+    r.pop(CKPT_STAMP, None)
+    r.pop(repo_local.SIDECAR, None)
+    r.pop(merge_signals.SIDECAR, None)
+    r.pop(CI_SIDECAR, None)
+    for col in merge_signals.COLUMNS:
+        r.setdefault(col, None)
+    for col in repo_local.COLUMNS:
+        r.setdefault(col, 0 if col == "similar_pr_count" else None)
+    return r
+
+
 def mine_repo(repo: str, owner: str, name: str, st: config.Settings,
               out_path: str | None = None) -> list[dict]:
     STOP.clear()
     LAST_LLM_STATUS.clear()
     default_branch = gitio.default_branch(repo)
     snapshot = datetime.now(timezone.utc)
-    # how far forward outcomes can actually be observed in THIS clone: the newest
-    # commit time on the default branch. Reverts/hotfixes after this aren't in the
-    # clone, so a row is only "mature" up to here — not up to now().
-    try:
-        obs_cutoff = gitio.commit_time(repo, default_branch)
-    except gitio.GitError:
-        obs_cutoff = snapshot
-    if obs_cutoff > snapshot:
-        obs_cutoff = snapshot
-
-    # blame configuration: ignore whitespace + detect moves, and honor the repo's
-    # own .git-blame-ignore-revs (formatting sweeps) so line ownership isn't
-    # mis-attributed. Clears the blame cache so it takes effect this run.
-    repo_ignore = os.path.join(repo, ".git-blame-ignore-revs")
-    gitio.configure_blame(
-        ignore_revs_file=repo_ignore if os.path.isfile(repo_ignore) else st.blame_ignore_revs)
+    obs_cutoff = observation_cutoff(repo, default_branch, snapshot)
+    configure_repo_blame(repo, st)
 
     api = GitHubAPI(owner, name, st) if st.enable_github_api else None
     rows: list[dict] = []
@@ -1524,21 +1585,14 @@ def mine_repo(repo: str, owner: str, name: str, st: config.Settings,
     # be a guess, so the column is null
     timelines_read = (saved is not None or bool(evidence.first)
                       or any(p.get("_events") is not None for p in prs))
-    for pr in prs:
-        pr["_author_maintainer"] = (evidence.confirmed((pr.get("user") or {}).get("login"),
-                                                       _parse_ts(pr["created_at"]) if pr.get("created_at") else None)
-                                    if timelines_read else None)
+    mark_maintainers(prs, evidence if timelines_read else None)
     for pr, sc in zip(getattr(api, "lead_in", None) or [], lead_in):
         if evidence.confirmed((pr.get("user") or {}).get("login"),
                               _parse_ts(pr["created_at"]) if pr.get("created_at") else None):
             sc["outsider"] = False
     setup_path = setup_cache.path_for(st.ci_cache_dir, owner, name) if api is not None else None
     runlog.stage("author index")
-    author_pr_times = _setup_stage(
-        setup_path, "author_index", repo, prs, base_resolver, "author index",
-        lambda: (_build_author_pr_times(repo, prs), True),
-        encode=lambda idx: {e: [t.isoformat() for t in ts] for e, ts in idx.items()},
-        decode=lambda d: {e: [datetime.fromisoformat(t) for t in ts] for e, ts in d.items()})
+    author_pr_times = author_index(setup_path, repo, prs, base_resolver)
     if api is not None:
         runlog.stage("open snapshots")
         progress.emit("stage", repo=f"{owner}/{name}", stage="open snapshots")
@@ -1556,22 +1610,9 @@ def mine_repo(repo: str, owner: str, name: str, st: config.Settings,
         decode=lambda d: {int(n): {"concurrent_open_prs_same_files": int(v["concurrent_open_prs_same_files"]),
                                    "concurrent_open_prs_same_hunks": int(v["concurrent_open_prs_same_hunks"])}
                           for n, v in d.items()})
-    ci_map = {}
     if st.enable_ci_history and api is not None:
-        cache_path = os.path.join(st.ci_cache_dir, f"{owner}_{name}.json")
-        print("[ci-history] building historical CI-fail store (cached after first run)...",
-              file=sys.stderr, flush=True)
         runlog.stage("ci history")
-        progress.emit("stage", repo=f"{owner}/{name}", stage="ci history")
-        try:
-            merged_iso = [p["merged_at"] for p in prs if p.get("merged_at")]
-            ci_map = api.build_ci_conclusion_map(
-                cache_path, covers_until=max(merged_iso) if merged_iso else None)
-        except Exception as e:      # an auxiliary feature: never fail the repo over it
-            runlog.warn("ci-history", "pre-pass failed; CI-history features stay null",
-                        exc=type(e).__name__, err=str(e)[:200])
-            ci_map = {}
-        print(f"[ci-history] {len(ci_map)} commits with a CI verdict", file=sys.stderr)
+    ci_map = ci_history_map(api, st, owner, name, prs)
     reuse_path = os.path.join(st.ci_cache_dir, f"{owner}_{name}.llm_reuse.json")
     if st.enable_llm and os.path.isfile(reuse_path):
         n_reuse = llm_flags.load_reuse(reuse_path, st)
@@ -1832,14 +1873,7 @@ def mine_repo(repo: str, owner: str, name: str, st: config.Settings,
         merge_signals.compute_repo(rows, st, with_unmerged=st.enable_merge_outcome,
                                    lead_in=lead_in)
     for r in rows:
-        r.pop(CKPT_STAMP, None)
-        r.pop(repo_local.SIDECAR, None)
-        r.pop(merge_signals.SIDECAR, None)
-        r.pop(CI_SIDECAR, None)
-        for col in merge_signals.COLUMNS:
-            r.setdefault(col, None)
-        for col in repo_local.COLUMNS:
-            r.setdefault(col, 0 if col == "similar_pr_count" else None)
+        finish_row(r)
 
     if skipped:
         total = sum(skipped.values())
