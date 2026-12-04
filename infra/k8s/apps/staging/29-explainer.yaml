@@ -14,13 +14,27 @@
 # SUBSCRIPTION_EXPLAINER_SCORE_RESULTS is optional: when riffle-platform-settings has it, the pod
 # acknowledges score-results unread so the subscription keeps no backlog; without it the pod serves
 # HTTP only.
+#   - Image Updater deploys the newest explainer build even at 0 replicas (ADR 0036); image.tag
+#     below is the first and fallback value only.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: explainer
   namespace: argocd
+  labels:
+    riffle/auto-deploy: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '4'
+    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0036): the newest
+    # sha-<12 hex> build of this image, set as the Helm parameters image.repository and image.tag.
+    argocd-image-updater.argoproj.io/image-list: explainer=us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/explainer
+    argocd-image-updater.argoproj.io/write-back-method: argocd
+    argocd-image-updater.argoproj.io/explainer.update-strategy: newest-build
+    argocd-image-updater.argoproj.io/explainer.allow-tags: regexp:^sha-[0-9a-f]{12}$
+    argocd-image-updater.argoproj.io/explainer.helm.image-name: image.repository
+    argocd-image-updater.argoproj.io/explainer.helm.image-tag: image.tag
+    # 0 replicas: track the image even if Argo CD reports it as not running.
+    argocd-image-updater.argoproj.io/explainer.force-update: 'true'
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
@@ -35,6 +49,8 @@ spec:
         name: explainer
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/explainer
+          # First and fallback value only: Image Updater moves the running tag (a Helm
+          # parameter on the Application, not in git). See 17-image-updater.yaml.
           tag: sha-366f6d9b5d5f
         priorityClassName: riffle-serving
         port: 8080

@@ -4,8 +4,7 @@
 # subscription's backlog, never below one warm pod.
 #
 # Before it can run:
-#   - image.tag is a placeholder until the images workflow pushes the first app-github image; put
-#     the tag from its summary here. Until then the pod cannot start.
+#   - an app-github image in the registry; Image Updater deploys the newest (ADR 0036).
 #   - GITHUB_APP_ID: the GitHub App's id (App settings > General > App ID). Not a secret.
 #   - the App key is in app-github-secrets (GITHUB_APP_PRIVATE_KEY, infra/k8s/platform/secrets),
 #     filled by hand in Secret Manager as riffle-staging-github-app-private-key.
@@ -15,8 +14,18 @@ kind: Application
 metadata:
   name: app-github
   namespace: argocd
+  labels:
+    riffle/auto-deploy: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '4'
+    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0036): the newest
+    # sha-<12 hex> build of this image, set as the Helm parameters image.repository and image.tag.
+    argocd-image-updater.argoproj.io/image-list: app-github=us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/app-github
+    argocd-image-updater.argoproj.io/write-back-method: argocd
+    argocd-image-updater.argoproj.io/app-github.update-strategy: newest-build
+    argocd-image-updater.argoproj.io/app-github.allow-tags: regexp:^sha-[0-9a-f]{12}$
+    argocd-image-updater.argoproj.io/app-github.helm.image-name: image.repository
+    argocd-image-updater.argoproj.io/app-github.helm.image-tag: image.tag
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
@@ -31,6 +40,8 @@ spec:
         name: app-github
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/app-github
+          # First and fallback value only: Image Updater moves the running tag (a Helm
+          # parameter on the Application, not in git). See 17-image-updater.yaml.
           tag: sha-c71ce532d540
         priorityClassName: riffle-serving
         port: 8080

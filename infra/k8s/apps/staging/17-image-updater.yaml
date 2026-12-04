@@ -1,0 +1,110 @@
+# Wave 3, before the services. Argo CD Image Updater: staging deploys each new image by itself
+# (ADR 0036). Every minute it lists the sha-<12 hex> tags of each service's image in Artifact
+# Registry and, when a newer build is there, sets image.repository and image.tag as Helm
+# parameters on that service's Application (write-back "argocd": through the Kubernetes API, no
+# commit). The Application then rolls it out. The image.tag in each apps/staging file is only the
+# first and fallback value.
+#
+# Which Applications: those labelled riffle/auto-deploy: 'true'. What to watch in each: its
+# argocd-image-updater.argoproj.io/* annotations (ImageUpdater below, useAnnotations). Chart 1.x
+# needs an ImageUpdater resource; the annotations alone do nothing.
+#
+# Registry login: the pod runs as the Kubernetes service account argocd/argocd-image-updater,
+# which Workload Identity maps to the Google account riffle-staging-image-updater
+# (infra/terraform/envs/staging/09-identity.tf: roles/artifactregistry.reader on the riffle-staging
+# repository only). gar-token.sh asks the GKE metadata server for that account's access token and
+# hands it to the updater as oauth2accesstoken:<token>, Artifact Registry's login for a token. No
+# key, no Secret.
+#
+# Pause it (a bad build to hold back): remove the riffle/auto-deploy label from the service's
+# Application in git, then pin the tag by hand (infra/k8s/README.md, Deploying a service).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: image-updater
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '3'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://argoproj.github.io/argo-helm
+    chart: argocd-image-updater
+    targetRevision: 1.5.0
+    helm:
+      releaseName: argocd-image-updater
+      valuesObject:
+        fullnameOverride: argocd-image-updater
+        serviceAccount:
+          create: true
+          name: argocd-image-updater
+          annotations:
+            iam.gke.io/gcp-service-account: riffle-staging-image-updater@riffle-infra-platform.iam.gserviceaccount.com
+        config:
+          # How often each Application is checked (the chart's default is 2m).
+          interval: 1m
+          log.level: info
+          registries:
+          - name: Artifact Registry (riffle-staging)
+            prefix: us-east4-docker.pkg.dev
+            api_url: https://us-east4-docker.pkg.dev
+            credentials: ext:/scripts/gar-token.sh
+            # Google access tokens last an hour; fetch a new one well before.
+            credsexpire: 30m
+        authScripts:
+          enabled: true
+          scripts:
+            # The image is Alpine: busybox wget and sed, no curl or jq. Must print one line,
+            # <username>:<password>, and nothing else on stdout.
+            gar-token.sh: |
+              #!/bin/sh
+              set -eu
+              json=$(wget -q -O - --header 'Metadata-Flavor: Google' \
+                http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token)
+              token=$(printf '%s' "$json" | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')
+              if [ -z "$token" ]; then
+                echo "gar-token.sh: no access token from the metadata server" >&2
+                exit 1
+              fi
+              printf 'oauth2accesstoken:%s' "$token"
+        # Autopilot bills requests and gives a container without them 500m and 2Gi: set them.
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
+        extraObjects:
+        # Every Application labelled riffle/auto-deploy: 'true' in argocd, configured by its own
+        # annotations. The CRD comes from this same chart, hence SkipDryRunOnMissingResource.
+        - apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+          kind: ImageUpdater
+          metadata:
+            name: staging-services
+            namespace: argocd
+            annotations:
+              argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+          spec:
+            applicationRefs:
+            - namePattern: '*'
+              labelSelectors:
+                matchLabels:
+                  riffle/auto-deploy: 'true'
+              useAnnotations: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true

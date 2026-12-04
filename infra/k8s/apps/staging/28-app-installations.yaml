@@ -15,8 +15,18 @@ kind: Application
 metadata:
   name: app-installations
   namespace: argocd
+  labels:
+    riffle/auto-deploy: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '4'
+    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0036): the newest
+    # sha-<12 hex> build of this image, set as the Helm parameters image.repository and image.tag.
+    argocd-image-updater.argoproj.io/image-list: app-installations=us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/app
+    argocd-image-updater.argoproj.io/write-back-method: argocd
+    argocd-image-updater.argoproj.io/app-installations.update-strategy: newest-build
+    argocd-image-updater.argoproj.io/app-installations.allow-tags: regexp:^sha-[0-9a-f]{12}$
+    argocd-image-updater.argoproj.io/app-installations.helm.image-name: image.repository
+    argocd-image-updater.argoproj.io/app-installations.helm.image-tag: image.tag
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
@@ -32,6 +42,8 @@ spec:
         serviceAccount: app-github
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/app
+          # First and fallback value only: Image Updater moves the running tag (a Helm
+          # parameter on the Application, not in git). See 17-image-updater.yaml.
           tag: sha-7a3c2967a2ba
         args: ["worker.mjs"]
         runAsUser: 65532

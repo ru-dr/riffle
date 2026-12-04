@@ -3,7 +3,8 @@
 # mined_prs rows with the repo miner's own label code. Background work: riffle-workers.
 #
 # On since 2026-12-03. How it was turned on:
-#   1. put the tag from the images workflow's summary (sha-<commit>) in image.tag;
+#   1. put the tag from the images workflow's summary (sha-<commit>) in image.tag (since ADR 0036
+#      Image Updater keeps it on the newest build);
 #   2. GITHUB_APP_ID is set below (the App's numeric id; not a secret). The private key comes from
 #      outcome-labeler-secrets (infra/k8s/platform/secrets), already wired;
 #   3. set autoscaling.keda.enabled to true and pdb.enabled to true (KEDA then keeps one replica up).
@@ -13,8 +14,18 @@ kind: Application
 metadata:
   name: outcome-labeler
   namespace: argocd
+  labels:
+    riffle/auto-deploy: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '4'
+    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0036): the newest
+    # sha-<12 hex> build of this image, set as the Helm parameters image.repository and image.tag.
+    argocd-image-updater.argoproj.io/image-list: outcome-labeler=us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-labeler
+    argocd-image-updater.argoproj.io/write-back-method: argocd
+    argocd-image-updater.argoproj.io/outcome-labeler.update-strategy: newest-build
+    argocd-image-updater.argoproj.io/outcome-labeler.allow-tags: regexp:^sha-[0-9a-f]{12}$
+    argocd-image-updater.argoproj.io/outcome-labeler.helm.image-name: image.repository
+    argocd-image-updater.argoproj.io/outcome-labeler.helm.image-tag: image.tag
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
@@ -29,6 +40,8 @@ spec:
         name: outcome-labeler
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-labeler
+          # First and fallback value only: Image Updater moves the running tag (a Helm
+          # parameter on the Application, not in git). See 17-image-updater.yaml.
           tag: sha-22a46b044539
         priorityClassName: riffle-workers
         port: 8080

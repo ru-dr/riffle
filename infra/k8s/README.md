@@ -47,13 +47,15 @@ infra/k8s/
 | 2 | `tenant-workflow` | The tenant workflow's WorkflowTemplates (`tenant-backfill`) and the rights `app-github` needs to submit them | `platform/argo-workflows` |
 | 3 | `alloy`, `grafana` | Log, Kubernetes event and trace collection (see Logs); Grafana with its dashboard sidecar | Helm charts |
 | 3 | `dashboards` | Grafana dashboards as ConfigMaps: `Riffle: live path` (intake, scorer, score-log writer, queues) and `Riffle: logs` (errors per service, one delivery's lines, platform errors, Kubernetes events) | `platform/dashboards` |
+| 3 | `image-updater` | Argo CD Image Updater 1.5.0: deploys each service's newest `sha-*` image (see Deploying a service) | Helm chart |
 | 4 | `intake` | The webhook front door (`services/intake`), at least 1 warm pod, HPA on CPU | `charts/riffle-service` |
 | 4 | `scorer` | Ranks PRs from `pr-features` with the MLflow champion (`services/scorer`), Cloud SQL sidecar, KEDA on its backlog | `charts/riffle-service` |
 | 4 | `trainer` | The trainer service (`services/trainer`): trains from `mined_prs` on request; 0 replicas until needed (see Training) | `charts/riffle-service` |
 | 4 | `scorelog-writer` | `score-log` to Parquet per tenant and day, encrypted with the tenant's key (`services/scorelog-writer`), Cloud SQL sidecar, KEDA | `charts/riffle-service` |
 
 Argo CD waits for each wave to be healthy before the next (configured in
-`infra/terraform/envs/staging-bootstrap/values/argocd.yaml`).
+`infra/terraform/envs/staging-bootstrap/values/argocd.yaml`). It looks at `main` every 60s
+(`timeout.reconciliation`, same file).
 
 ## Namespaces
 
@@ -112,8 +114,48 @@ platform expects, so a service cannot forget it:
 The chart refuses to render without `name`, `image.repository` and `image.tag`, with both HPA
 and KEDA, or with KEDA but no subscription.
 
-To deploy a new build, put the tag from the `images` workflow's summary in the
-Application's `image.tag`. Services still to write follow `services/<name>/README.md`.
+Services still to write follow `services/<name>/README.md`.
+
+### New builds deploy themselves (ADR 0036)
+
+A merge to `main` is live in staging in about five minutes, with no deploy PR:
+
+1. `images.yml` pushes `sha-<12 hex>` of each changed image to Artifact Registry.
+2. Argo CD Image Updater (`apps/staging/17-image-updater.yaml`) checks every minute. For each
+   Application labelled `riffle/auto-deploy: 'true'` it reads the Application's
+   `argocd-image-updater.argoproj.io/*` annotations, lists the image's tags matching
+   `^sha-[0-9a-f]{12}$` and takes the newest build (`newest-build`).
+3. It writes that image to the Application as the Helm parameters `image.repository` and
+   `image.tag` (write-back `argocd`, no commit). Parameters win over `valuesObject`, and the root
+   Application ignores `/spec/source/helm/parameters` (`RespectIgnoreDifferences`), so self-heal
+   does not undo it.
+4. The Application rolls the Deployment out.
+
+So for staging, **the tag in git is only the first and fallback value**. What runs:
+
+```bash
+kubectl -n argocd get applications -l riffle/auto-deploy=true \
+  -o custom-columns='APP:.metadata.name,TAG:.spec.source.helm.parameters[?(@.name=="image.tag")].value'
+kubectl -n argocd logs deploy/argocd-image-updater --since=10m   # "Setting new image to ..."
+```
+
+A new service: copy the label and the annotations block from `20-intake.yaml` (alias = the
+Application's name). trainer and explainer, at 0 replicas, also set `<alias>.force-update`.
+The training image (`platform/training`, `newTag`) is not automated: change it by PR.
+
+**Hold back or roll back a build:**
+
+1. Remove the `riffle/auto-deploy` label from the Application in git and merge (the updater stops
+   touching it; nothing else changes).
+2. Then either pin an older build, which the updater no longer moves:
+   `kubectl -n argocd patch application <app> --type merge -p '{"spec":{"source":{"helm":{"parameters":[{"name":"image.tag","value":"sha-<old>","forceString":true}]}}}}'`
+   (the `image.repository` parameter is dropped by this merge; the one in `valuesObject` is the same),
+   or remove the parameters so the `image.tag` in git applies:
+   `kubectl -n argocd patch application <app> --type json -p '[{"op":"remove","path":"/spec/source/helm/parameters"}]'`.
+3. To resume, put the label back. The updater moves the service to the newest build again.
+
+To stop it for everything: remove the label from every Application, or delete
+`17-image-updater.yaml` (the parameters already written stay until removed as in step 2).
 
 ## Training
 
@@ -164,6 +206,7 @@ empty on 2026-12-03). To turn it on:
 1. The `images` workflow (`.github/workflows/images.yml`) builds the training image
    (`outcome-training`) and, on `main`, pushes it to Artifact Registry as `sha-<commit>`. Put
    that tag, shown in the run's summary, in `platform/training/kustomization.yaml` (`newTag`).
+   This tag is not moved by Image Updater: it changes by PR.
 2. A data release is copied to `gs://<snapshots bucket>/releases/dataset_merged.parquet`
    (the `DATA_RELEASE` setting in the CronJob).
 3. `suspend: false` in `platform/training/global-training.yaml`.
@@ -228,3 +271,5 @@ Kustomize where a WorkflowTemplate's image is).
 | `db-migrate` fails | Its pod's logs: `migrate` (SQL), `cloud-sql-proxy` (login), `grants` (roles) |
 | `/webhook` returns 403 | Cloud Armor: the caller is not in GitHub's hook ranges (`github_hook_ranges`) |
 | Route shows unresolved backends | The service's Service does not exist yet |
+| A new build is not deployed | `kubectl -n argocd logs deploy/argocd-image-updater`: registry login (`gar-token.sh`, the `image-updater` Google account's reader grant), tag not matching `^sha-[0-9a-f]{12}$`, or the Application lacks the `riffle/auto-deploy` label |
+| A service went back to an old tag | Someone removed its Helm parameters; the updater puts the newest back within a minute if the label is there |

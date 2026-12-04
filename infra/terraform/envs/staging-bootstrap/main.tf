@@ -53,7 +53,18 @@ resource "helm_release" "root_app" {
         }
         syncPolicy = {
           automated = { prune = true, selfHeal = true }
+          # Sync keeps the live value of the ignored field below instead of git's.
+          syncOptions = ["RespectIgnoreDifferences=true"]
         }
+        # Argo CD Image Updater sets image.repository and image.tag as Helm parameters on the
+        # service Applications (ADR 0036). Git never has spec.source.helm.parameters, so without
+        # this a self-heal or a sync of a changed Application could put back git's version and
+        # roll the service back to the fallback tag.
+        ignoreDifferences = [{
+          group        = "argoproj.io"
+          kind         = "Application"
+          jsonPointers = ["/spec/source/helm/parameters"]
+        }]
       }
     }
   })]

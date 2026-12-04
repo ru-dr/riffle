@@ -10,15 +10,27 @@
 #   kubectl -n riffle-ml scale deploy/trainer --replicas=0      # when the job is done (GET /jobs/<id>)
 #
 # The global model is trained by the weekly CronJob (platform/training), not here. The image
-# (infra/docker/outcome-trainer) is built by .github/workflows/images.yml; put the tag from its run
-# summary (sha-<commit>) in image.tag below.
+# (infra/docker/outcome-trainer) is built by .github/workflows/images.yml and deployed by Image
+# Updater (17-image-updater.yaml, ADR 0036): the next scale-up runs the newest build.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: trainer
   namespace: argocd
+  labels:
+    riffle/auto-deploy: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '4'
+    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0036): the newest
+    # sha-<12 hex> build of this image, set as the Helm parameters image.repository and image.tag.
+    argocd-image-updater.argoproj.io/image-list: trainer=us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-trainer
+    argocd-image-updater.argoproj.io/write-back-method: argocd
+    argocd-image-updater.argoproj.io/trainer.update-strategy: newest-build
+    argocd-image-updater.argoproj.io/trainer.allow-tags: regexp:^sha-[0-9a-f]{12}$
+    argocd-image-updater.argoproj.io/trainer.helm.image-name: image.repository
+    argocd-image-updater.argoproj.io/trainer.helm.image-tag: image.tag
+    # 0 replicas: track the image even if Argo CD reports it as not running.
+    argocd-image-updater.argoproj.io/trainer.force-update: 'true'
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
@@ -33,6 +45,8 @@ spec:
         name: trainer
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-trainer
+          # First and fallback value only: Image Updater moves the running tag (a Helm
+          # parameter on the Application, not in git). See 17-image-updater.yaml.
           tag: sha-09851ca6709c
         replicas: 0
         runAsUser: 10002            # the image's user riffle

@@ -9,16 +9,24 @@
 # to <APP_BASE_URL>/auth/callback and its setup URL to <APP_BASE_URL>/setup. The sign-in page lists
 # any setting that is missing.
 #
-# To deploy a new build, put the tag from the images workflow's summary (image "app") in image.tag.
-# Until the first image is pushed, the tag is a placeholder and the pod cannot start (the
-# Application shows Degraded).
+# New builds deploy themselves: Image Updater (17-image-updater.yaml, ADR 0036).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: app-dashboard
   namespace: argocd
+  labels:
+    riffle/auto-deploy: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '4'
+    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0036): the newest
+    # sha-<12 hex> build of this image, set as the Helm parameters image.repository and image.tag.
+    argocd-image-updater.argoproj.io/image-list: app-dashboard=us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/app
+    argocd-image-updater.argoproj.io/write-back-method: argocd
+    argocd-image-updater.argoproj.io/app-dashboard.update-strategy: newest-build
+    argocd-image-updater.argoproj.io/app-dashboard.allow-tags: regexp:^sha-[0-9a-f]{12}$
+    argocd-image-updater.argoproj.io/app-dashboard.helm.image-name: image.repository
+    argocd-image-updater.argoproj.io/app-dashboard.helm.image-tag: image.tag
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
@@ -33,6 +41,8 @@ spec:
         name: app-dashboard
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/app
+          # First and fallback value only: Image Updater moves the running tag (a Helm
+          # parameter on the Application, not in git). See 17-image-updater.yaml.
           tag: sha-7a3c2967a2ba
         runAsUser: 65532            # the image's user nonroot
         priorityClassName: riffle-serving

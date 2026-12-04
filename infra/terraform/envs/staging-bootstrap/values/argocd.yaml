@@ -12,6 +12,11 @@ configs:
     # Lets infra/k8s/platform/db-migrate read the SQL files in infra/db/migrations, which sit
     # outside its folder.
     kustomize.buildOptions: --load-restrictor LoadRestrictionsNone
+    # Look at git every 60s (the chart's default is 120s, plus up to 60s jitter), so a merge to
+    # main is in the cluster within about a minute and a half (ADR 0036). The controller and repo
+    # server read it at start; the chart's checksum/cm annotation restarts them when it changes.
+    timeout.reconciliation: 60s
+    timeout.reconciliation.jitter: 30s
     # Report each child Application's health, so the sync waves in infra/k8s/apps/staging are
     # really waited on (Argo CD does not do this for Applications by default).
     resource.customizations.health.argoproj.io_Application: |

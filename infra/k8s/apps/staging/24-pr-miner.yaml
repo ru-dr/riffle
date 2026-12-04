@@ -4,16 +4,25 @@
 # scorer. A queue worker: KEDA scales it on the subscription's backlog, never below one warm pod.
 # It logs in as the GitHub App: GITHUB_APP_PRIVATE_KEY comes from pr-miner-secrets
 # (infra/k8s/platform/secrets), GITHUB_APP_ID below. The /tmp emptyDir that holds the repo copies
-# has no size limit: the shared chart has no option for one (services/pr-miner/README.md). To deploy a new build, put the tag from the
-# images workflow's summary in image.tag. Until the first image is pushed, the tag is a
-# placeholder and the pod cannot start (the Application shows Degraded).
+# has no size limit: the shared chart has no option for one (services/pr-miner/README.md).
+# New builds deploy themselves: Image Updater (17-image-updater.yaml, ADR 0036).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: pr-miner
   namespace: argocd
+  labels:
+    riffle/auto-deploy: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '4'
+    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0036): the newest
+    # sha-<12 hex> build of this image, set as the Helm parameters image.repository and image.tag.
+    argocd-image-updater.argoproj.io/image-list: pr-miner=us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/pr-miner
+    argocd-image-updater.argoproj.io/write-back-method: argocd
+    argocd-image-updater.argoproj.io/pr-miner.update-strategy: newest-build
+    argocd-image-updater.argoproj.io/pr-miner.allow-tags: regexp:^sha-[0-9a-f]{12}$
+    argocd-image-updater.argoproj.io/pr-miner.helm.image-name: image.repository
+    argocd-image-updater.argoproj.io/pr-miner.helm.image-tag: image.tag
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
@@ -28,6 +37,8 @@ spec:
         name: pr-miner
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/pr-miner
+          # First and fallback value only: Image Updater moves the running tag (a Helm
+          # parameter on the Application, not in git). See 17-image-updater.yaml.
           tag: sha-81176703d1a0
         priorityClassName: riffle-workers
         secrets: true

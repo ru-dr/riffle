@@ -156,7 +156,24 @@ module "identity" {
       description   = "Reads Pub/Sub backlog metrics to scale services"
       project_roles = ["roles/monitoring.viewer"]
     }
+    # Argo CD Image Updater (infra/k8s/apps/staging/17-image-updater.yaml, ADR 0036): lists the
+    # tags of the service images to deploy the newest. Reads the registry only (below).
+    image-updater = {
+      namespace   = "argocd"
+      ksa         = "argocd-image-updater"
+      description = "Lists image tags in Artifact Registry so staging deploys new builds"
+    }
   }
+}
+
+# Image Updater may read the riffle-staging repository (tags and manifests), nothing else: no
+# project role, so no other repository and no push.
+resource "google_artifact_registry_repository_iam_member" "image_updater_reads" {
+  project    = var.project_id
+  location   = var.region
+  repository = module.artifact_registry.repository
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${module.identity.emails["image-updater"]}"
 }
 
 # Tempo's GCS backend reads the bucket's metadata when it starts (storage.buckets.get), which the

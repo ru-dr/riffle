@@ -15,8 +15,13 @@ name: images
 # Until they are set (before the first apply), main builds without pushing.
 #
 # Tags are immutable in the registry, so every image is tagged with the commit it was built
-# from (sha-<12 characters>), never "latest". The run's summary says which tag to put in
-# infra/k8s (for the training image: platform/training/kustomization.yaml, newTag).
+# from (sha-<12 characters>), never "latest". Staging deploys each pushed service image by
+# itself: Argo CD Image Updater (infra/k8s/apps/staging/17-image-updater.yaml, ADR 0036) picks
+# the newest sha-* tag within about a minute, so no PR is needed. The training image is the
+# exception: its tag is still put by hand in infra/k8s/platform/training/kustomization.yaml (newTag).
+#
+# Layers are cached in GitHub's cache per image (cache-from/cache-to, type=gha, mode=max), so a
+# rebuild only redoes the layers whose inputs changed.
 #
 # A service is added as one more entry in the matrix, with its paths in the triggers below.
 
@@ -204,7 +209,11 @@ jobs:
             if [ "$PUSH" = "true" ]; then
               echo "Pushed \`$REF\`."
               echo
-              echo "To deploy it, set \`newTag: $TAG\` for \`$IMAGE\` in infra/k8s."
+              if [ "$IMAGE" = "outcome-training" ]; then
+                echo "To deploy it, set \`newTag: $TAG\` in infra/k8s/platform/training/kustomization.yaml."
+              else
+                echo "Staging deploys it by itself (Argo CD Image Updater, ADR 0036) in a minute or two."
+              fi
             else
               echo "Built, not pushed (pull request, branch other than main, or the GCP repository variables are not set yet)."
             fi
