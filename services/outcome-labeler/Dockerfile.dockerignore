@@ -1,0 +1,17 @@
+# Build context for services/outcome-labeler/Dockerfile (BuildKit reads <Dockerfile>.dockerignore):
+# everything is excluded except what the image copies.
+*
+!services/outcome-labeler/requirements.txt
+!services/outcome-labeler/outcome_labeler/
+!contracts/outcome_event.schema.json
+!pipelines/ingestion/repo_miner/config.py
+!pipelines/ingestion/repo_miner/gitio.py
+!pipelines/ingestion/repo_miner/runlog.py
+!pipelines/ingestion/repo_miner/api_cache.py
+!pipelines/ingestion/repo_miner/progress.py
+!pipelines/ingestion/repo_miner/scope.py
+!pipelines/ingestion/repo_miner/github_api.py
+!pipelines/ingestion/repo_miner/labels.py
+!pipelines/ingestion/repo_miner/merge_labels.py
+!pipelines/ingestion/repo_miner/version.py
+**/__pycache__/

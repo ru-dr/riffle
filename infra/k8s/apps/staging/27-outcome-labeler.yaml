@@ -1,0 +1,75 @@
+# Wave 4. The outcome labeler (services/outcome-labeler, ADR 0033), from the shared chart: reads outcome-events
+# from intake, reads the PR and its later commits as the GitHub App, and writes the label columns of the tenant's
+# mined_prs rows with the repo miner's own label code. Background work: riffle-workers.
+#
+# Off (0 replicas) until it can run. To turn it on:
+#   1. put the tag from the images workflow's summary (sha-<commit>) in image.tag;
+#   2. set GITHUB_APP_ID below (the App's numeric id; not a secret). The private key comes from
+#      outcome-labeler-secrets (infra/k8s/platform/secrets), already wired;
+#   3. set autoscaling.keda.enabled to true and pdb.enabled to true (KEDA then keeps one replica up).
+# The intake that publishes outcome-events must be deployed, and the GitHub App subscribed to push events.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: outcome-labeler
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '4'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ru-dr/riffle.git
+    targetRevision: main
+    path: infra/k8s/charts/riffle-service
+    helm:
+      releaseName: outcome-labeler
+      valuesObject:
+        name: outcome-labeler
+        image:
+          repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-labeler
+          tag: sha-000000000000     # placeholder: no image is built until this service merges
+        replicas: 0
+        priorityClassName: riffle-workers
+        port: 8080
+        metricsPort: 9090
+        probes:
+          readinessPath: /readyz
+          livenessPath: /healthz
+        secrets: true               # GITHUB_APP_PRIVATE_KEY
+        cloudSql:
+          enabled: true
+        env:
+          GITHUB_APP_ID: ''         # set before turning it on (step 2)
+          SETTLE_SECONDS: '3600'    # a tenant's unsettled PRs are rewritten at most once an hour
+          MAX_HELD_MESSAGES: '20'
+        # Mostly waiting on GitHub and Postgres; the cluster's CPU is tight.
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+        pdb:
+          enabled: false            # 0 replicas until turned on
+        autoscaling:
+          keda:
+            enabled: false
+            subscriptionEnv: SUBSCRIPTION_OUTCOME_LABELER_OUTCOME_EVENTS
+            messagesPerReplica: 200
+            minReplicas: 1
+            maxReplicas: 2
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: riffle-workers
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true

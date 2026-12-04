@@ -321,7 +321,7 @@ Run inside a worker thread; every step is timed (`runlog.step`). Returns `None` 
 8. **Repo-local:** `path_size_pctile` now; the sidecar for the repo-wide pass; review events (2 API calls per PR, unless `--no-review-history`).
 9. **LLM fetch** (`llm_flags.fetch`) in the worker; resolved later in PR order.
 10. **PR metadata** (`_pr_metadata`, with title/milestone from the at-open rebuild), **merge signals** (body features, agent name, branch prefix, account age, repo files at base), `declared_hotfix`.
-11. **Breakage labels** (`labels.build_labels`) on the **final** range, or all post-merge columns `null` for unmerged PRs (`observed_through` null, `mined_at` set).
+11. **Breakage labels** (`labels.build_labels`) on the **final** range, or all post-merge columns `null` for unmerged PRs (`observed_through` null, `mined_at` set). The per-commit revert and hotfix tests are `labels.revert_matcher` / `labels.hotfix_matcher` and the columns are computed by the pure `labels.outcome_labels`, so the outcome labeler (`services/outcome-labeler`) applies the same rules to commits it reads from GitHub after a push.
 12. **Merge-outcome labels** (`merge_labels.build_merge_labels`), with one check-runs call on the head commit for non-stale unmerged PRs and a classifier call when applicable; or the 13 columns set to `null` with `--no-merge-outcome`.
 13. **Provenance** columns (`miner_version`, `miner_commit`, `llm_model`, `llm_prompt_version`, `domain`).
 14. **Snapshot capture** for rows in LLM scope (section 11).

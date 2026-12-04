@@ -93,11 +93,12 @@ def _search_revs(repo: str, rev: str | None) -> list[str]:
 _OWN_PR_RE = re.compile(r"\(#(\d+)\)\s*$")
 
 
-def revert_delay(repo: str, pr: dict, st: config.Settings,
-                 own_commits: set[str] | None = None,
-                 rev: str | None = None) -> float | None:
+def revert_matcher(pr: dict, own_commits: set[str] | None = None):
     """
-    Days from merge to the first commit that reverts this PR (or None).
+    The test revert_delay applies to each later commit, as a function of
+    (sha, message) -> bool, so a caller that sees commits another way (the
+    outcome labeler reads them as the GitHub App after a push) decides exactly
+    as the miner does.
 
     Matching is STRICT: the revert must reference the merge commit's SHA, cite
     this PR's number as a squash-merge revert does (`fix: revert "x (#N)"`) or as
@@ -110,6 +111,43 @@ def revert_delay(repo: str, pr: dict, st: config.Settings,
     or whose merge lands at the merge instant, is not counted as reverted by
     itself. A candidate whose own PR number (`(#M)`) is not later than this PR's
     cannot be undoing it either.
+    """
+    merge_sha = pr.get("merge_commit_sha") or ""
+    skip = set(own_commits or ()) | {merge_sha}
+    short = merge_sha[:7]
+    title = (pr.get("title") or "").strip().lower()
+    number = pr.get("number")
+    # a revert merges after the PR it undoes, so its own PR number is always
+    # higher: a `#N` in its subject can only point at an earlier PR
+    num_re = re.compile(rf"(?<![\w/])#{number}(?!\d)") if number else None
+    reverts_re = (re.compile(rf"(?im)^\s*reverts?\s+(?:[\w.-]+/[\w.-]+)?#{number}(?!\d)")
+                  if number else None)
+
+    def matches(sha: str, msg: str) -> bool:
+        if sha in skip or not config.is_revert_text(msg):
+            return False
+        subject = msg.split("\n", 1)[0]
+        m = msg.lower()
+        by_sha = bool(merge_sha) and (short in msg or merge_sha in msg)
+        by_ref = ((num_re is not None and num_re.search(subject) is not None)
+                  or (reverts_re is not None and reverts_re.search(msg) is not None)
+                  or bool(title and f'revert "{title}"' in m))
+        if not (by_sha or by_ref):
+            return False
+        own = _OWN_PR_RE.search(subject)
+        if not by_sha and number and own and int(own.group(1)) <= int(number):
+            return False                      # that PR is not later than this one
+        return True
+
+    return matches
+
+
+def revert_delay(repo: str, pr: dict, st: config.Settings,
+                 own_commits: set[str] | None = None,
+                 rev: str | None = None) -> float | None:
+    """
+    Days from merge to the first commit that reverts this PR (or None), by
+    revert_matcher's rules.
 
     rev: the history searched (default: the default branch; see _search_revs).
     """
@@ -123,34 +161,15 @@ def revert_delay(repo: str, pr: dict, st: config.Settings,
         f"--until={until.isoformat()}", "--pretty=%H%x1f%ct%x1f%s%n%b%x1e",
         check=False,
     )
-    skip = set(own_commits or ()) | {merge_sha}
-    short = merge_sha[:7]
-    title = (pr.get("title") or "").strip().lower()
-    number = pr.get("number")
-    # a revert merges after the PR it undoes, so its own PR number is always
-    # higher: a `#N` in its subject can only point at an earlier PR
-    num_re = re.compile(rf"(?<![\w/])#{number}(?!\d)") if number else None
-    reverts_re = (re.compile(rf"(?im)^\s*reverts?\s+(?:[\w.-]+/[\w.-]+)?#{number}(?!\d)")
-                  if number else None)
+    matches = revert_matcher(pr, own_commits)
     best = None
     for rec in out.split("\x1e"):
         parts = rec.strip("\n").split("\x1f", 2)
         if len(parts) < 3:
             continue
         sha, ct, msg = parts
-        if sha in skip or not config.is_revert_text(msg):
+        if not matches(sha, msg):
             continue
-        subject = msg.split("\n", 1)[0]
-        m = msg.lower()
-        by_sha = short in msg or merge_sha in msg
-        by_ref = ((num_re is not None and num_re.search(subject) is not None)
-                  or (reverts_re is not None and reverts_re.search(msg) is not None)
-                  or bool(title and f'revert "{title}"' in m))
-        if not (by_sha or by_ref):
-            continue
-        own = _OWN_PR_RE.search(subject)
-        if not by_sha and number and own and int(own.group(1)) <= int(number):
-            continue                          # that PR is not later than this one
         try:
             when = _epoch_ts(ct)
         except (ValueError, OSError, OverflowError):
@@ -173,16 +192,40 @@ def _significant_shared(files: set[str]) -> set[str]:
     return out
 
 
+def hotfix_matcher(pr: dict, changed: list[str], own_commits: set[str] | None = None):
+    """
+    The test hotfix_delay applies to each later commit, as a function of
+    (sha, subject, files the commit changed) -> bool; see revert_matcher.
+    `files` may be a list or a function returning one, called only for a
+    hotfix subject.
+
+    A hotfix/rollback subject, and at least one *significant* shared file (not
+    just CHANGELOG, a doc, or a lockfile), so a hotfix that merely bumps the
+    changelog or a lockfile doesn't get pinned to every PR that touched those
+    too. The PR's own commits and merge commit (own_commits, plus
+    pr["merge_commit_sha"]) are never its hotfix: a "fix:" PR must not be the
+    hotfix of itself.
+    """
+    skip = set(own_commits or ())
+    if pr.get("merge_commit_sha"):
+        skip.add(pr["merge_commit_sha"])
+    changed_set = set(changed)
+
+    def matches(sha: str, subject: str, files) -> bool:
+        if sha in skip or not config.is_hotfix_text(subject):
+            return False
+        shared = changed_set & set(files() if callable(files) else files)
+        return bool(shared and _significant_shared(shared))
+
+    return matches
+
+
 def hotfix_delay(repo: str, pr: dict, changed: list[str],
                  st: config.Settings, own_commits: set[str] | None = None,
                  rev: str | None = None) -> float | None:
     """
-    Days from merge to the first hotfix/rollback commit touching the same files.
-    Requires at least one *significant* shared file (not just CHANGELOG, a doc,
-    or a lockfile), so a hotfix that merely bumps the changelog or a lockfile
-    doesn't get pinned to every PR that touched those too. The PR's own commits
-    and merge commit (own_commits, plus pr["merge_commit_sha"]) are never its
-    hotfix: a "fix:" PR must not be the hotfix of itself. rev as in revert_delay.
+    Days from merge to the first hotfix/rollback commit touching the same files,
+    by hotfix_matcher's rules. rev as in revert_delay.
     """
     merged_at = _parse_ts(pr["merged_at"])
     until = merged_at + timedelta(days=_lookahead(st))
@@ -190,20 +233,14 @@ def hotfix_delay(repo: str, pr: dict, changed: list[str],
         repo, "log", *_search_revs(repo, rev), f"--since={merged_at.isoformat()}",
         f"--until={until.isoformat()}", "--pretty=%H%x1f%ct%x1f%s", check=False,
     )
-    skip = set(own_commits or ())
-    if pr.get("merge_commit_sha"):
-        skip.add(pr["merge_commit_sha"])
-    changed_set = set(changed)
+    matches = hotfix_matcher(pr, changed, own_commits)
     best = None
     for rec in out.splitlines():
         parts = rec.split("\x1f", 2)
         if len(parts) < 3:
             continue
         sha, ct, subj = parts
-        if sha in skip or not config.is_hotfix_text(subj):
-            continue
-        shared = changed_set & set(gitio.changed_files_of_commit(repo, sha))
-        if not shared or not _significant_shared(shared):
+        if not matches(sha, subj, lambda sha=sha: gitio.changed_files_of_commit(repo, sha)):
             continue
         try:
             when = _epoch_ts(ct)
@@ -679,8 +716,20 @@ def build_labels(repo: str, pr: dict, changed: list[str], api,
     d_szz = szz_delay(repo, pr, base, head, szz_index, st) if szz_ran else None
     ci_req, ci_opt, ci_checks = ci_fail_labels(api, pr)   # 'failure'|'success'|None
 
+    return outcome_labels(pr, d_rev, d_hot, d_szz, szz_ran, (ci_req, ci_opt, ci_checks),
+                          snapshot, obs_cutoff or snapshot, st)
+
+
+def outcome_labels(pr: dict, d_rev: float | None, d_hot: float | None,
+                   d_szz: float | None, szz_ran: bool,
+                   ci: tuple[str | None, str | None, list[dict]],
+                   snapshot: datetime, obs: datetime, st: config.Settings) -> dict:
+    """build_labels' columns from what was found: the delays (null = not
+    found by `obs`), whether SZZ ran, the merge commit's CI as ci_fail_labels
+    returns it, the extraction time and the observation cutoff. Pure, so the
+    outcome labeler computes the same columns from what it saw after merge."""
+    ci_req, ci_opt, ci_checks = ci
     merged_at = _parse_ts(pr["merged_at"])
-    obs = obs_cutoff or snapshot
     obs_days = (obs - merged_at).total_seconds() / 86400.0
     rev_window_closed = obs_days >= st.revert_window_days
     hot_window_closed = obs_days >= st.hotfix_window_days

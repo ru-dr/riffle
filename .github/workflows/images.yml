@@ -29,6 +29,9 @@ on:
       - infra/docker/outcome-trainer/**
       - services/scorelog-writer/**
       - services/app-github/**
+      - services/outcome-labeler/**
+      - pipelines/ingestion/repo_miner/**
+      - contracts/outcome_event.schema.json
       - contracts/flatten.py
       - services/scorer/**
       - services/pr-miner/**
@@ -52,6 +55,9 @@ on:
       - infra/docker/outcome-trainer/**
       - services/scorelog-writer/**
       - services/app-github/**
+      - services/outcome-labeler/**
+      - pipelines/ingestion/repo_miner/**
+      - contracts/outcome_event.schema.json
       - contracts/flatten.py
       - services/scorer/**
       - services/pr-miner/**
@@ -114,6 +120,11 @@ jobs:
           - image: pr-miner
             context: .
             dockerfile: services/pr-miner/Dockerfile
+          # The outcome labeler (infra/k8s/apps/staging/27-outcome-labeler.yaml); from the repo root, for
+          # the repo miner's label code and the contract.
+          - image: outcome-labeler
+            context: .
+            dockerfile: services/outcome-labeler/Dockerfile
           # The trainer for repo models (infra/k8s/apps/staging/23-trainer.yaml); from the repo root, for
           # riffle_scorer (the model library) and the shared feature module.
           - image: outcome-trainer

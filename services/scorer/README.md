@@ -179,8 +179,9 @@ reuses the history, storage and idempotency above.
 
 ## Not done yet
 
-- **Nothing writes `mined_prs` yet.** The corpus load, the pr-miner at close, the install backfill
-  and the outcome labeller are not built. Until then every repo scores as if it had no history.
+- **Nothing writes tenant rows of `mined_prs` yet.** The pr-miner at close and the install backfill
+  are not built; the outcome labeler (ADR 0033) only updates rows that exist. Until then only a
+  repo in the public corpus has history.
 - **The `holdout_fraction` of `org_config`** (PRs left unranked to measure lift) is not applied.
 - **No per-tenant settings** yet: the config compiler is not built.
 - **The Pub/Sub wiring** (subscribe, ack, publish) is covered by unit tests with fakes, not by a run
