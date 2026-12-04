@@ -91,7 +91,8 @@ Steps in `infra/terraform/README.md`, Applying:
 
 | Item | Notes |
 | --- | --- |
-| `app-github` and `app-dashboard` | Read `score-results`; post check runs; the dashboard reads `score_results`. Routes and secrets exist (`infra/k8s/platform/gateway`, `secrets`) |
+| `app-github` | Built (`services/app-github`, `infra/k8s/apps/staging/26-app-github.yaml`): reads `score-results`, posts a neutral check run with the band. Before it starts: put its first image tag and `GITHUB_APP_ID` in `26-app-github.yaml`, add the App key to Secret Manager, and give the App the "Checks: Read and write" permission. Installation events are not consumed yet |
+| `app-dashboard` | Reads `score_results`. Routes and secrets exist (`infra/k8s/platform/gateway`, `secrets`) |
 | `outcome-events` | Nobody publishes them yet (closed or merged PRs, pushes), so there are no new labels for retraining (`services/intake/README.md`, Known limits) |
 | Tenant rows | The scorer and writer need a `tenants` row per installation (the tenant workflow, ADR 0025). Until then, add it by hand to test |
 

@@ -27,6 +27,7 @@ on:
       - services/trainer/**
       - infra/docker/outcome-trainer/**
       - services/scorelog-writer/**
+      - services/app-github/**
       - contracts/flatten.py
       - services/scorer/**
       - contracts/pr_features.schema.json
@@ -44,6 +45,7 @@ on:
       - services/trainer/**
       - infra/docker/outcome-trainer/**
       - services/scorelog-writer/**
+      - services/app-github/**
       - contracts/flatten.py
       - services/scorer/**
       - contracts/pr_features.schema.json
@@ -92,6 +94,11 @@ jobs:
           - image: scorelog-writer
             context: .
             dockerfile: services/scorelog-writer/Dockerfile
+          # The check-run poster (infra/k8s/apps/staging/26-app-github.yaml); from the repo root, for
+          # the score_result contract.
+          - image: app-github
+            context: .
+            dockerfile: services/app-github/Dockerfile
           # The trainer for repo models (infra/k8s/apps/staging/23-trainer.yaml); from the repo root, for
           # riffle_scorer (the model library) and the shared feature module.
           - image: outcome-trainer

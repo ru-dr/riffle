@@ -1,0 +1,71 @@
+# Wave 4. app-github (services/app-github), from the shared chart: reads score-results and shows
+# each PR's review-queue band as a GitHub check run named "Riffle" on its head commit, always
+# neutral (ADR 0020: the band only, never the score). A queue worker: KEDA scales it on the
+# subscription's backlog, never below one warm pod.
+#
+# Before it can run:
+#   - image.tag is a placeholder until the images workflow pushes the first app-github image; put
+#     the tag from its summary here. Until then the pod cannot start.
+#   - GITHUB_APP_ID: the GitHub App's id (App settings > General > App ID). Not a secret.
+#   - the App key is in app-github-secrets (GITHUB_APP_PRIVATE_KEY, infra/k8s/platform/secrets),
+#     filled by hand in Secret Manager as riffle-staging-github-app-private-key.
+#   - the App needs the "Checks: Read and write" permission, accepted by each installation.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-github
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '4'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ru-dr/riffle.git
+    targetRevision: main
+    path: infra/k8s/charts/riffle-service
+    helm:
+      releaseName: app-github
+      valuesObject:
+        name: app-github
+        image:
+          repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/app-github
+          tag: sha-000000000000
+        priorityClassName: riffle-serving
+        port: 8080
+        metricsPort: 9090
+        probes:
+          readinessPath: /readyz
+          livenessPath: /healthz
+        secrets: true
+        env:
+          GITHUB_APP_ID: '6017381'
+          WORKERS: '4'
+        # Small: it only calls GitHub. The cluster's CPU is tight.
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+        autoscaling:
+          keda:
+            enabled: true
+            subscriptionEnv: SUBSCRIPTION_APP_SCORE_RESULTS
+            messagesPerReplica: 50
+            minReplicas: 1
+            maxReplicas: 3
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: riffle-serving
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true

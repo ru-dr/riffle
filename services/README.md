@@ -1,6 +1,6 @@
 # services
 
-Six independently deployable services. Each boundary is a place where the
+Seven independently deployable services. Each boundary is a place where the
 failure mode changes — that is why they are separate processes and not modules.
 
 | Service | Language | Responsibility | Allowed to fail? |
@@ -10,7 +10,8 @@ failure mode changes — that is why they are separate processes and not modules
 | [`scorer`](scorer) | Python | History, model, ranking, write the result | No — an unranked PR is a broken promise |
 | [`scorelog-writer`](scorelog-writer) | Python | The score log: `score-log` to Parquet per tenant and day, encrypted with the tenant's key (ADR 0024, 0028) | Yes — rows wait in the queue; scores are not affected |
 | [`explainer`](explainer) | Python | LLM inference behind an API | Yes — degrades quality only |
-| [`app`](app) | TypeScript | GitHub App and dashboard | No |
+| [`app-github`](app-github) | Python | The PR's band as a neutral check run named Riffle (ADR 0020) | Yes — the queue and the dashboard still have the rank; checks catch up on redelivery |
+| [`app`](app) | TypeScript | Dashboard, installation callbacks and the optional PR comment; not built yet | No |
 
 Everything crossing a service boundary is defined in [`contracts/`](../contracts).
 No service reaches into another's storage.

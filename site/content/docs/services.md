@@ -35,10 +35,13 @@ alone.
 
 ## app
 
-The only service that talks to GitHub or to people: installation callbacks,
-check runs, pull request comments, and the queue view. It reads `ScoreResult`;
-a result with a `null` explanation renders without one and is still a valid
-rank.
+Talks to GitHub and to people: installation callbacks, check runs, pull
+request comments, and the queue view. It reads `ScoreResult`; a result with a
+`null` explanation renders without one and is still a valid rank.
+
+The check run is built (`services/app-github`): one check named Riffle on each
+PR's head commit, always neutral, showing the band only (ADR 0020). An unranked
+PR gets a neutral check that says why.
 
 ## Supporting infrastructure
 

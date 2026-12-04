@@ -1,0 +1,5 @@
+# cryptography signs the App's JWT (RS256); GitHub is called with the standard library.
+cryptography==50.0.2
+google-cloud-pubsub==2.44.0
+prometheus-client==0.26.0
+jsonschema==4.23.0
