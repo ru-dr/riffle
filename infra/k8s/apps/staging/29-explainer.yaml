@@ -34,7 +34,7 @@ spec:
         name: explainer
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/explainer
-          tag: sha-000000000000
+          tag: sha-559497d11413
         priorityClassName: riffle-serving
         port: 8080
         metricsPort: 9090
@@ -44,24 +44,23 @@ spec:
         secrets: true
         cloudSql:
           enabled: true
-        replicas: 0
+        replicas: 1
         pdb:
           enabled: false
         env:
-          LLM_ENABLED: 'false'
+          LLM_ENABLED: 'true'
           # anthropic (the default) calls Claude with ANTHROPIC_API_KEY. For testing on free models,
           # openai_compatible calls a chat completions API instead; for the Gonka broker (free tier: 1M
           # tokens, 6 requests a minute), uncomment the lines below, comment LLM_MODEL above them out,
           # and add the key as riffle-staging-llm-api-key (see services/explainer/README.md). Free
           # providers may log prompts, and the prompt holds the PR's diff.
-          LLM_PROVIDER: anthropic
-          LLM_MODEL: claude-sonnet-5-5
-          # LLM_PROVIDER: openai_compatible
-          # LLM_BASE_URL: https://proxy.gonkabroker.com/v1
-          # LLM_MODEL: zai-org/GLM-5.3-Flash
-          # LLM_FALLBACK_MODELS: deepseek-ai/DeepSeek-V4-Flash-0731,MiniMaxAI/MiniMax-M2.7
-          # LLM_TIMEOUT_SECONDS: '60'
-          LLM_TIMEOUT_SECONDS: '30'
+          # Testing on the Gonka broker (free tier). For Claude: LLM_PROVIDER anthropic, LLM_MODEL
+          # claude-sonnet-5-5, drop LLM_BASE_URL and LLM_FALLBACK_MODELS, and map ANTHROPIC_API_KEY.
+          LLM_PROVIDER: openai_compatible
+          LLM_BASE_URL: https://proxy.gonkabroker.com/v1
+          LLM_MODEL: zai-org/GLM-5.3-Flash
+          LLM_FALLBACK_MODELS: deepseek-ai/DeepSeek-V4-Flash-0731,MiniMaxAI/MiniMax-M2.7
+          LLM_TIMEOUT_SECONDS: '60'
           LLM_MAX_CALLS_PER_HOUR: '60'
           # The staging GitHub App's numeric App ID, for the PR's title and diff. Not a secret.
           GITHUB_APP_ID: '6017381'
