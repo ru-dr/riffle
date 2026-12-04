@@ -30,7 +30,6 @@ spec:
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-labeler
           tag: sha-22a46b044539
-        replicas: 0
         priorityClassName: riffle-workers
         port: 8080
         metricsPort: 9090
