@@ -56,7 +56,7 @@ Invariants:
 | `LLM_ENABLED` | `false` | `true` to call an LLM at all |
 | `LLM_PROVIDER` | `anthropic` | `anthropic` (Claude) or `openai_compatible` (any chat completions API; see [Free models for testing](#free-models-for-testing)) |
 | `ANTHROPIC_API_KEY` | | `anthropic` only. From `explainer-secrets` (Secret Manager `riffle-staging-anthropic-api-key`) |
-| `LLM_MODEL` | `claude-sonnet-5-5` | `anthropic`: any Messages API model id; refusals fall back server-side (`fallbacks: "default"`). `openai_compatible`: the first model tried (default `deepseek-ai/DeepSeek-V4-Flash-0731`) |
+| `LLM_MODEL` | `claude-sonnet-5-5` | `anthropic`: any Messages API model id; refusals fall back server-side (`fallbacks: "default"`). `openai_compatible`: the first model tried (default `zai-org/GLM-5.3-Flash`) |
 | `LLM_BASE_URL` | | `openai_compatible` only, required: the API root; the service POSTs to `{LLM_BASE_URL}/chat/completions` |
 | `LLM_API_KEY` | | `openai_compatible` only. Sent as `Authorization: Bearer`; empty sends no header (keyless gateways). From `explainer-secrets` (Secret Manager `riffle-staging-llm-api-key`) |
 | `LLM_FALLBACK_MODELS` | | `openai_compatible` only. Comma-separated models tried in order after `LLM_MODEL` |
@@ -106,8 +106,8 @@ The default for testing, the Gonka broker (free tier: 1M tokens, 6 requests a mi
 ```
 LLM_PROVIDER=openai_compatible
 LLM_BASE_URL=https://proxy.gonkabroker.com/v1
-LLM_MODEL=deepseek-ai/DeepSeek-V4-Flash-0731
-LLM_FALLBACK_MODELS=zai-org/GLM-5.3-Flash,MiniMaxAI/MiniMax-M2.7
+LLM_MODEL=zai-org/GLM-5.3-Flash
+LLM_FALLBACK_MODELS=deepseek-ai/DeepSeek-V4-Flash-0731,MiniMaxAI/MiniMax-M2.7
 LLM_API_KEY=<the Gonka key>
 ```
 

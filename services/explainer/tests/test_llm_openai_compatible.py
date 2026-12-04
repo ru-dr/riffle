@@ -143,7 +143,7 @@ def test_make_llm_picks_the_provider():
                   "LLM_FALLBACK_MODELS": " b, ,c "}, log)
     assert isinstance(c, llm.OpenAICompatible) and c.api_key == ""
     assert c.url == "https://api.kilo.ai/api/gateway/chat/completions"
-    assert c.models == ["deepseek-ai/DeepSeek-V4-Flash-0731", "b", "c"]
+    assert c.models == [llm.DEFAULT_OPENAI_COMPATIBLE_MODEL, "b", "c"]
     gonka = make_llm({"LLM_PROVIDER": "openai_compatible", "LLM_BASE_URL": "https://proxy.gonkabroker.com/v1",
                       "LLM_API_KEY": "gk", "LLM_MODEL": "deepseek-ai/DeepSeek-V4-Flash-0731",
                       "LLM_FALLBACK_MODELS": "zai-org/GLM-5.3-Flash,MiniMaxAI/MiniMax-M2.7"}, log)

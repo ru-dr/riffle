@@ -23,7 +23,7 @@ from dataclasses import dataclass
 log = logging.getLogger("explainer.llm")
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
-DEFAULT_OPENAI_COMPATIBLE_MODEL = "deepseek-ai/DeepSeek-V4-Flash-0731"     # on the Gonka broker
+DEFAULT_OPENAI_COMPATIBLE_MODEL = "zai-org/GLM-5.3-Flash"     # on the Gonka broker
 MAX_RETRY_AFTER = 10.0     # a 429's Retry-After up to this many seconds is waited out before the next model
 MAX_SUMMARY_CHARS = 2000
 MAX_CHECKLIST = 6
