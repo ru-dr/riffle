@@ -58,7 +58,7 @@ jobs:
             if [ "$all" = 1 ] || grep -qE "$2" <<<"$files"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"
           }
           match contracts '^(contracts/|fixtures/|pipelines/ingestion/repo_miner/)'
-          match pipelines '^(contracts/|pipelines/ingestion/repo_miner/|pipelines/training/|pipelines/dags/|infra/docker/airflow/|infra/docker/riffle-data/)'
+          match pipelines '^(contracts/|pipelines/ingestion/repo_miner/|pipelines/ingestion/corpus_load/|pipelines/training/|pipelines/dags/|infra/docker/airflow/|infra/docker/riffle-data/|infra/db/migrations/)'
           match model_gates '^pipelines/training/outcome/'
           match logging '^(infra/loki/|infra/alloy/|infra/grafana/|infra/compose\.logging\.yaml|infra/\.env\.example|infra/tests/)'
           match intake '^(services/intake/|contracts/|fixtures/webhooks/)'
@@ -127,6 +127,15 @@ jobs:
     if: needs.changes.outputs.pipelines == 'true'
     name: pipelines
     runs-on: ubuntu-latest
+    # The corpus load's tests run on a real Postgres with the migrations (row-level security on).
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_PASSWORD: pw
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v7
 
@@ -136,10 +145,15 @@ jobs:
           cache: pip
           cache-dependency-path: .github/workflows/ci.yml
 
-      - run: pip install pytest jsonschema pyyaml pandas pyarrow duckdb lizard matplotlib
+      - run: pip install pytest jsonschema pyyaml pandas pyarrow duckdb lizard matplotlib 'psycopg[binary]'
 
       - name: Repo miner (tables match their contracts)
         run: python -m pytest pipelines/ingestion/repo_miner/tests -q
+
+      - name: Corpus load (public corpus into mined_prs)
+        env:
+          CORPUS_TEST_DATABASE_URL: postgresql://postgres:pw@localhost:5432/postgres
+        run: python -m pytest pipelines/ingestion/corpus_load/tests -q
 
       - name: Training loader
         run: python -m pytest pipelines/training/tests -q
