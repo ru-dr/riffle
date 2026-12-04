@@ -71,6 +71,7 @@ func load() (config, error) {
 		topics: map[string]string{
 			mapping.TopicPrEvents:           os.Getenv("TOPIC_PR_EVENTS"),
 			mapping.TopicInstallationEvents: os.Getenv("TOPIC_INSTALLATION_EVENTS"),
+			mapping.TopicOutcomeEvents:      os.Getenv("TOPIC_OUTCOME_EVENTS"),
 		},
 		redisAddr: os.Getenv("REDIS_ADDR"),
 		redisAuth: os.Getenv("REDIS_AUTH"),

@@ -175,9 +175,20 @@ func TestPingAnswersPong(t *testing.T) {
 
 func TestEventsNobodyNeedsAreAcceptedAndIgnored(t *testing.T) {
 	r := newRig(t)
-	got := r.signed(t, "pull_request", "d-1", "pull_request.closed.json")
-	if got.code != 202 || got.body.Status != "ignored" || got.body.Reason != "action_not_scored" || r.pub.count() != 0 {
+	got := r.signed(t, "check_suite", "d-1", "check_suite.completed.fork.json")
+	if got.code != 202 || got.body.Status != "ignored" || got.body.Reason != "no_pull_requests" || r.pub.count() != 0 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestOutcomeEventsGoToTheirOwnTopic(t *testing.T) {
+	r := newRig(t)
+	if got := r.signed(t, "pull_request", "d-1", "pull_request.closed.json"); got.code != 200 || got.body.Messages != 1 {
+		t.Fatalf("got %+v", got)
+	}
+	r.signed(t, "push", "d-2", "push.json")
+	if r.pub.count() != 2 || r.pub.got[0].Topic != mapping.TopicOutcomeEvents || r.pub.got[1].Topic != mapping.TopicOutcomeEvents {
+		t.Fatalf("published %+v", r.pub.got)
 	}
 }
 

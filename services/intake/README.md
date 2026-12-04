@@ -22,12 +22,16 @@ Invariant: the same delivery ID must never be published twice.
 | --- | --- | --- |
 | `pull_request`: opened, synchronize, reopened, ready_for_review, edited, labeled | One `PrEvent` on `pr-events` (read by the pr-miner, which makes the model's row, ADR 0027) | [`pr_event`](../../contracts/pr_event.schema.json) |
 | `check_suite`: completed | One `PrEvent` (`ci_completed`) per PR in the suite; with several PRs the delivery id gets `:<pr_number>` | `pr_event` |
+| `pull_request`: closed, reopened (reopened also makes its `PrEvent`) | One `OutcomeEvent` (`pr_closed`, `pr_reopened`) on `outcome-events`, read by the outcome labeler | [`outcome_event`](../../contracts/outcome_event.schema.json) |
+| `push` to the repository's default branch | One `OutcomeEvent` (`push`) with the commit ids, never their messages. Other branches, tags and deleted branches: nothing | `outcome_event` |
+| `check_suite`: completed, on the default branch | One `OutcomeEvent` (`check_suite`): the CI of what landed, for `label_ci_fail`. Also any `PrEvent` above | `outcome_event` |
 | `installation`: created, deleted, suspend, unsuspend, new_permissions_accepted; `installation_repositories`: added, removed | One `InstallationEvent` on `installation-events` (ADR 0025) | [`installation_event`](../../contracts/installation_event.schema.json) |
 | `ping` | Nothing; answers `pong` | |
 | Anything else | Nothing; 202 `ignored` | |
 
 Ordering keys: `<tenant_id>/<repo>#<pr_number>` for `PrEvent`, the `tenant_id` for
-`InstallationEvent`, so one PR's, or one installation's, events arrive in order. Every message
+`InstallationEvent`, `<tenant_id>/<repo>` for `OutcomeEvent`, so one PR's, one installation's, or
+one repository's outcome events arrive in order (a merge before the push that reverts it). Every message
 carries the attributes `delivery_id`, `tenant_id` and `schema` (e.g. `pr_event/1.0`).
 
 Why Redis being down does not stop publishing: a PR that is never ranked breaks the product's
@@ -37,8 +41,9 @@ promise, while a duplicate is caught again by the scorer, which is idempotent on
 Known limits:
 - A check suite on a fork lists no PRs, and finding them would need a GitHub call, which intake
   never makes. Those PRs are rescored on their next push.
-- Outcome events for the labeller (`outcome-events`: closed PRs, pushes) are not published yet;
-  their contract (`outcome_event`) comes with the labeller.
+- The GitHub App must subscribe to `push` events (and keep `pull_request` and `check_suite`) for
+  the outcome events to arrive.
+- A push lists at most 2048 commits (GitHub's limit); the labeler reads past that itself if needed.
 - GitHub does not redeliver a failed delivery by itself; it can be redelivered from the App's
   settings or its API. A 503 still records the failure on GitHub's side.
 
@@ -51,7 +56,7 @@ In the cluster every value comes from `riffle-platform-settings` (made by Terraf
 | --- | --- | --- |
 | `WEBHOOK_SECRET` | `intake-secrets` | required |
 | `PUBSUB_PROJECT_ID` | settings | required |
-| `TOPIC_PR_EVENTS`, `TOPIC_INSTALLATION_EVENTS` | settings (e.g. `riffle-staging-pr-events`) | required |
+| `TOPIC_PR_EVENTS`, `TOPIC_INSTALLATION_EVENTS`, `TOPIC_OUTCOME_EVENTS` | settings (e.g. `riffle-staging-pr-events`) | required |
 | `REDIS_HOST`, `REDIS_PORT` (or `REDIS_ADDR`) | settings (Memorystore, port 6378) | `localhost:6379` |
 | `REDIS_AUTH` | `intake-secrets` | empty |
 | `REDIS_CA_CERT` | settings; when set, Redis is reached over TLS checked against it | empty (plain) |
@@ -94,7 +99,7 @@ curl -s -X POST localhost:8080/webhook -H "X-GitHub-Event: pull_request" \
 | --- | --- |
 | `cmd/intake` | Configuration, wiring, graceful shutdown, the `healthcheck` subcommand used by the probes |
 | `internal/webhook` | Signature check |
-| `internal/mapping` | GitHub payload to `PrEvent` / `InstallationEvent` |
+| `internal/mapping` | GitHub payload to `PrEvent` / `InstallationEvent` / `OutcomeEvent` |
 | `internal/dedupe` | Claim, done and release in Redis |
 | `internal/publish` | Pub/Sub publishing with ordering keys, to the topic names in GCP |
 | `internal/server` | The HTTP handlers and metrics |

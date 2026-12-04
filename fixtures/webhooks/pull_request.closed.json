@@ -5,6 +5,10 @@
     "number": 42,
     "state": "closed",
     "draft": false,
+    "created_at": "2026-11-20T14:02:11Z",
+    "closed_at": "2026-11-25T16:40:00Z",
+    "merged_at": "2026-11-25T16:40:00Z",
+    "merge_commit_sha": "c0ffee0000000000000000000000000000000042",
     "title": "Add retry to payment webhook handler",
     "user": {
       "login": "dev-jane",
@@ -34,6 +38,7 @@
     "name": "payments",
     "full_name": "acme-corp/payments",
     "private": true,
+    "default_branch": "main",
     "owner": {
       "login": "acme-corp",
       "id": 9001,

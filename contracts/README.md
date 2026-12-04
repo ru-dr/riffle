@@ -14,6 +14,7 @@ Every rule kind, value, setting and default is listed in
 | --- | --- | --- | --- |
 | `pr_event.schema.json` | `intake` | `pr-miner` (ADR 0027) | #8 GitHub App |
 | `installation_event.schema.json` | `intake` | `app` (tenant workflow, ADR 0025) | #8 GitHub App |
+| `outcome_event.schema.json` | `intake` | outcome labeler (writes `mined_prs` labels, ADR 0029) | #8 GitHub App |
 | `pr_features.schema.json` | `pr-miner` (the repo miner's code, ADR 0027) | `scorer` | #9 Inference |
 | `score_result.schema.json` | `scorer` | `app` | #9 Inference |
 | `score_log.schema.json` | `scorer`, after the score is stored (ADR 0024) | score-log writer, `pipelines/training` (monitoring, retraining) | #9 Inference |

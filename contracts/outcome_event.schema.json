@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://riffle.dev/contracts/outcome_event.schema.json",
+  "title": "Outcome event",
+  "x-riffle-version": "1.0",
+  "description": "What intake publishes on the outcome-events topic (riffle-<environment>-outcome-events in GCP) and the outcome labeler consumes: something that can settle a PR's outcome after it was scored. A PR closed (merged or not) or reopened, a push to the repository's default branch (a later revert or hotfix), or a check suite completed on the default branch (the CI of a merge commit). Signature verified and duplicates dropped. Carries identifiers and times only, never code, commit messages or the GitHub payload; the labeler reads the rest itself as the GitHub App. The ordering key is <tenant_id>/<repo>, so one repository's events arrive in order.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "delivery_id",
+    "tenant_id",
+    "repo",
+    "kind",
+    "received_at"
+  ],
+  "properties": {
+    "delivery_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,64}$",
+      "description": "GitHub's X-GitHub-Delivery header. The labeler is idempotent on it: the same event gives the same labels"
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,19}$",
+      "description": "GitHub App installation id"
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
+      "description": "Repository as owner/name"
+    },
+    "kind": {
+      "enum": [
+        "pr_closed",
+        "pr_reopened",
+        "push",
+        "check_suite"
+      ],
+      "description": "pr_closed and pr_reopened come from pull_request closed and reopened; push from a push to the default branch; check_suite from a completed check suite whose head branch is the default branch"
+    },
+    "pr_number": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Pull request number. pr_closed and pr_reopened only"
+    },
+    "head_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "The PR's head commit (pr_closed, pr_reopened) or the commit the check suite ran on (check_suite)"
+    },
+    "merged": {
+      "type": "boolean",
+      "description": "pr_closed only: true when the PR was merged, false when it was closed without merging"
+    },
+    "merge_commit_sha": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "pr_closed only: the commit the merge made on the base branch; null when not merged"
+    },
+    "closed_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "pr_closed only: when GitHub closed the PR"
+    },
+    "merged_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "pr_closed only: when GitHub merged the PR; null when not merged"
+    },
+    "base_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "pr_closed and pr_reopened only: the branch the PR targets"
+    },
+    "default_branch": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The repository's default branch when the event happened. Reverts and hotfixes count only when they land on it, as in the repo miner"
+    },
+    "before": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "push only: the branch's commit before the push (all zeros when the branch was created)"
+    },
+    "after": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "push only: the branch's commit after the push"
+    },
+    "commit_shas": {
+      "type": "array",
+      "maxItems": 2048,
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{40}$"
+      },
+      "description": "push only: every commit the push brought to the default branch (the compare from before to after), oldest first, as GitHub lists them; GitHub lists at most 2048. Commits first pushed to another branch are included: a revert merged with a merge commit is one"
+    },
+    "conclusion": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "check_suite only: GitHub's conclusion for the suite (success, failure, neutral, cancelled, timed_out, action_required, stale, skipped, startup_failure). The labeler treats it as a signal to read the commit's checks, not as the verdict"
+    },
+    "received_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When intake verified the delivery, RFC 3339 in UTC"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "pr_closed"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "pr_number",
+          "head_sha",
+          "merged",
+          "merge_commit_sha",
+          "closed_at",
+          "merged_at",
+          "base_ref",
+          "default_branch"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "pr_reopened"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "pr_number",
+          "head_sha",
+          "base_ref",
+          "default_branch"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "push"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "default_branch",
+          "before",
+          "after",
+          "commit_shas"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "check_suite"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "head_sha",
+          "default_branch",
+          "conclusion"
+        ]
+      }
+    }
+  ]
+}

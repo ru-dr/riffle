@@ -4768,6 +4768,97 @@
       "default": 180
     }
   },
+  "outcome_event.schema.json": {
+    "/delivery_id": {
+      "type": [
+        "string"
+      ]
+    },
+    "/tenant_id": {
+      "type": [
+        "string"
+      ]
+    },
+    "/repo": {
+      "type": [
+        "string"
+      ]
+    },
+    "/kind": {
+      "type": [
+        "string"
+      ]
+    },
+    "/pr_number": {
+      "type": [
+        "integer"
+      ]
+    },
+    "/head_sha": {
+      "type": [
+        "string"
+      ]
+    },
+    "/merged": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "/merge_commit_sha": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "/closed_at": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "/merged_at": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "/base_ref": {
+      "type": [
+        "string"
+      ]
+    },
+    "/default_branch": {
+      "type": [
+        "string"
+      ]
+    },
+    "/before": {
+      "type": [
+        "string"
+      ]
+    },
+    "/after": {
+      "type": [
+        "string"
+      ]
+    },
+    "/commit_shas": {
+      "type": [
+        "array"
+      ]
+    },
+    "/conclusion": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "/received_at": {
+      "type": [
+        "string"
+      ]
+    }
+  },
   "outcome_import.schema.json": {
     "/event_id": {
       "type": [

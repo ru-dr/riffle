@@ -1,6 +1,7 @@
 // Package mapping turns a verified GitHub delivery into the messages intake publishes:
-// PrEvent on pr-events (contracts/pr_event.schema.json) and InstallationEvent on
-// installation-events (contracts/installation_event.schema.json). It reads only identifiers
+// PrEvent on pr-events (contracts/pr_event.schema.json), InstallationEvent on
+// installation-events (contracts/installation_event.schema.json) and OutcomeEvent on
+// outcome-events (contracts/outcome_event.schema.json). It reads only identifiers and times
 // from the payload and never calls GitHub: intake's job ends at publish.
 package mapping
 
@@ -18,6 +19,7 @@ import (
 const (
 	TopicPrEvents           = "pr-events"
 	TopicInstallationEvents = "installation-events"
+	TopicOutcomeEvents      = "outcome-events"
 )
 
 // Message is one thing to publish.
@@ -74,6 +76,67 @@ type Repository struct {
 	FullName string `json:"full_name"`
 }
 
+// OutcomeEvent is contracts/outcome_event.schema.json. Which keys are set depends on Kind;
+// the others are left out (omitempty), except the pr_closed keys that may be null.
+type OutcomeEvent struct {
+	DeliveryID    string    `json:"delivery_id"`
+	TenantID      string    `json:"tenant_id"`
+	Repo          string    `json:"repo"`
+	Kind          string    `json:"kind"`
+	PRNumber      int       `json:"pr_number,omitempty"`
+	HeadSHA       string    `json:"head_sha,omitempty"`
+	Closed        *prClosed `json:"-"`
+	BaseRef       string    `json:"base_ref,omitempty"`
+	DefaultBranch string    `json:"default_branch,omitempty"`
+	Before        string    `json:"before,omitempty"`
+	After         string    `json:"after,omitempty"`
+	CommitSHAs    []string  `json:"commit_shas,omitempty"`
+	Conclusion    *string   `json:"-"`
+	ReceivedAt    string    `json:"received_at"`
+}
+
+// prClosed holds the pr_closed keys, which the contract requires even when null.
+type prClosed struct {
+	Merged         bool    `json:"merged"`
+	MergeCommitSHA *string `json:"merge_commit_sha"`
+	ClosedAt       *string `json:"closed_at"`
+	MergedAt       *string `json:"merged_at"`
+}
+
+// MarshalJSON writes the always-present keys of pr_closed and check_suite, which may be null,
+// next to the omitempty ones.
+func (e OutcomeEvent) MarshalJSON() ([]byte, error) {
+	type plain OutcomeEvent
+	base, err := json.Marshal(plain(e))
+	if err != nil {
+		return nil, err
+	}
+	extra := map[string]any{}
+	if e.Closed != nil {
+		extra["merged"] = e.Closed.Merged
+		extra["merge_commit_sha"] = e.Closed.MergeCommitSHA
+		extra["closed_at"] = e.Closed.ClosedAt
+		extra["merged_at"] = e.Closed.MergedAt
+	}
+	if e.Kind == "check_suite" {
+		extra["conclusion"] = e.Conclusion
+	}
+	if e.Kind == "push" && e.CommitSHAs == nil {
+		extra["commit_shas"] = []string{}
+	}
+	if len(extra) == 0 {
+		return base, nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal(base, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return json.Marshal(m)
+}
+
 // The pull_request actions that can change a PR's risk; every rescore.on trigger.
 var prActions = map[string]bool{
 	"opened": true, "synchronize": true, "reopened": true,
@@ -102,20 +165,38 @@ type payload struct {
 		} `json:"account"`
 	} `json:"installation"`
 	Repository struct {
-		FullName string `json:"full_name"`
+		FullName      string `json:"full_name"`
+		DefaultBranch string `json:"default_branch"`
 	} `json:"repository"`
 	PullRequest struct {
 		Number int `json:"number"`
 		Head   struct {
 			SHA string `json:"sha"`
 		} `json:"head"`
+		Base struct {
+			Ref string `json:"ref"`
+		} `json:"base"`
+		Merged         bool    `json:"merged"`
+		MergeCommitSHA *string `json:"merge_commit_sha"`
+		ClosedAt       *string `json:"closed_at"`
+		MergedAt       *string `json:"merged_at"`
 	} `json:"pull_request"`
 	CheckSuite struct {
-		HeadSHA      string `json:"head_sha"`
+		HeadSHA      string  `json:"head_sha"`
+		HeadBranch   *string `json:"head_branch"`
+		Conclusion   *string `json:"conclusion"`
 		PullRequests []struct {
 			Number int `json:"number"`
 		} `json:"pull_requests"`
 	} `json:"check_suite"`
+	// push
+	Ref     string `json:"ref"`
+	Before  string `json:"before"`
+	After   string `json:"after"`
+	Deleted bool   `json:"deleted"`
+	Commits []struct {
+		ID string `json:"id"`
+	} `json:"commits"`
 	Repositories        []Repository `json:"repositories"`
 	RepositoriesAdded   []Repository `json:"repositories_added"`
 	RepositoriesRemoved []Repository `json:"repositories_removed"`
@@ -138,12 +219,54 @@ func Map(event, delivery string, body []byte, now time.Time) (Result, error) {
 
 	switch event {
 	case "pull_request":
-		if !prActions[p.Action] {
+		if prActions[p.Action] {
+			m, err := prMessage(PrEvent{DeliveryID: delivery, TenantID: r.TenantID, Repo: p.Repository.FullName,
+				PRNumber: p.PullRequest.Number, Action: p.Action, HeadSHA: p.PullRequest.Head.SHA, ReceivedAt: received})
+			if err != nil {
+				return Result{}, err
+			}
+			r.Messages = []Message{m}
+		}
+		// A close settles the PR's outcome; a reopen undoes it. Both go to the labeler.
+		if p.Action == "closed" || p.Action == "reopened" {
+			ev := OutcomeEvent{DeliveryID: delivery, TenantID: r.TenantID, Repo: p.Repository.FullName,
+				Kind: "pr_" + p.Action, PRNumber: p.PullRequest.Number, HeadSHA: p.PullRequest.Head.SHA,
+				BaseRef: p.PullRequest.Base.Ref, DefaultBranch: p.Repository.DefaultBranch, ReceivedAt: received}
+			if p.Action == "closed" {
+				c, err := closedKeys(p)
+				if err != nil {
+					return Result{}, err
+				}
+				ev.Closed = c
+			}
+			m, err := outcomeMessage(ev)
+			if err != nil {
+				return Result{}, err
+			}
+			r.Messages = append(r.Messages, m)
+		}
+		if len(r.Messages) == 0 {
 			r.Ignored = "action_not_scored"
+		}
+
+	case "push":
+		// Only the default branch: a revert or hotfix that never reached it did not land
+		// (the repo miner searches the same history). A deleted branch brings no commits.
+		if p.Repository.DefaultBranch == "" || p.Ref != "refs/heads/"+p.Repository.DefaultBranch {
+			r.Ignored = "not_default_branch"
 			return r, nil
 		}
-		m, err := prMessage(PrEvent{DeliveryID: delivery, TenantID: r.TenantID, Repo: p.Repository.FullName,
-			PRNumber: p.PullRequest.Number, Action: p.Action, HeadSHA: p.PullRequest.Head.SHA, ReceivedAt: received})
+		if p.Deleted || len(p.Commits) == 0 {
+			r.Ignored = "no_commits"
+			return r, nil
+		}
+		shas := make([]string, 0, len(p.Commits))
+		for _, c := range p.Commits {
+			shas = append(shas, c.ID)
+		}
+		m, err := outcomeMessage(OutcomeEvent{DeliveryID: delivery, TenantID: r.TenantID, Repo: p.Repository.FullName,
+			Kind: "push", DefaultBranch: p.Repository.DefaultBranch, Before: p.Before, After: p.After,
+			CommitSHAs: shas, ReceivedAt: received})
 		if err != nil {
 			return Result{}, err
 		}
@@ -154,10 +277,23 @@ func Map(event, delivery string, body []byte, now time.Time) (Result, error) {
 			r.Ignored = "action_not_scored"
 			return r, nil
 		}
+		// A suite on the default branch is the CI of what landed there, for the labeler
+		// (label_ci_fail is the merge commit's CI).
+		if br := p.CheckSuite.HeadBranch; br != nil && *br != "" && *br == p.Repository.DefaultBranch {
+			m, err := outcomeMessage(OutcomeEvent{DeliveryID: delivery, TenantID: r.TenantID, Repo: p.Repository.FullName,
+				Kind: "check_suite", HeadSHA: p.CheckSuite.HeadSHA, DefaultBranch: *br,
+				Conclusion: p.CheckSuite.Conclusion, ReceivedAt: received})
+			if err != nil {
+				return Result{}, err
+			}
+			r.Messages = append(r.Messages, m)
+		}
 		// A fork's PRs are not listed in its check suite, and finding them would need a
 		// GitHub call, which intake never makes. Those PRs are rescored on their next push.
 		if len(p.CheckSuite.PullRequests) == 0 {
-			r.Ignored = "no_pull_requests"
+			if len(r.Messages) == 0 {
+				r.Ignored = "no_pull_requests"
+			}
 			return r, nil
 		}
 		fanOut := len(p.CheckSuite.PullRequests) > 1
@@ -217,6 +353,71 @@ func prMessage(ev PrEvent) (Message, error) {
 	}
 	return Message{Topic: TopicPrEvents, OrderingKey: fmt.Sprintf("%s/%s#%d", ev.TenantID, ev.Repo, ev.PRNumber),
 		DeliveryID: ev.DeliveryID, TenantID: ev.TenantID, Schema: "pr_event/1.0", Data: data}, nil
+}
+
+// closedKeys reads a closed PR's merge and close facts. GitHub fills merge_commit_sha for an
+// unmerged PR too (its test merge), so it is kept only when the PR was merged.
+func closedKeys(p payload) (*prClosed, error) {
+	c := &prClosed{Merged: p.PullRequest.Merged}
+	var err error
+	if c.ClosedAt, err = utcTime(p.PullRequest.ClosedAt); err != nil {
+		return nil, err
+	}
+	if c.Merged {
+		if c.MergedAt, err = utcTime(p.PullRequest.MergedAt); err != nil {
+			return nil, err
+		}
+		c.MergeCommitSHA = p.PullRequest.MergeCommitSHA
+		if c.MergedAt == nil || c.MergeCommitSHA == nil || !sha1Hex.MatchString(*c.MergeCommitSHA) {
+			return nil, fmt.Errorf("%w: merged PR without merged_at or merge_commit_sha", ErrMalformed)
+		}
+	}
+	return c, nil
+}
+
+// utcTime normalises one of GitHub's timestamps to RFC 3339 in UTC; null stays null.
+func utcTime(s *string) (*string, error) {
+	if s == nil || *s == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, *s)
+	if err != nil {
+		return nil, fmt.Errorf("%w: time %q", ErrMalformed, *s)
+	}
+	out := t.UTC().Format(time.RFC3339)
+	return &out, nil
+}
+
+func outcomeMessage(ev OutcomeEvent) (Message, error) {
+	if !repoName.MatchString(ev.Repo) {
+		return Message{}, fmt.Errorf("%w: repo %q", ErrMalformed, ev.Repo)
+	}
+	switch ev.Kind {
+	case "pr_closed", "pr_reopened":
+		if ev.PRNumber < 1 || !sha1Hex.MatchString(ev.HeadSHA) || ev.BaseRef == "" || ev.DefaultBranch == "" {
+			return Message{}, fmt.Errorf("%w: pr %d, head %q, base %q, default branch %q", ErrMalformed,
+				ev.PRNumber, ev.HeadSHA, ev.BaseRef, ev.DefaultBranch)
+		}
+	case "push":
+		if !sha1Hex.MatchString(ev.Before) || !sha1Hex.MatchString(ev.After) {
+			return Message{}, fmt.Errorf("%w: push %q..%q", ErrMalformed, ev.Before, ev.After)
+		}
+		for _, s := range ev.CommitSHAs {
+			if !sha1Hex.MatchString(s) {
+				return Message{}, fmt.Errorf("%w: commit %q", ErrMalformed, s)
+			}
+		}
+	case "check_suite":
+		if !sha1Hex.MatchString(ev.HeadSHA) {
+			return Message{}, fmt.Errorf("%w: check suite head %q", ErrMalformed, ev.HeadSHA)
+		}
+	}
+	data, err := json.Marshal(ev)
+	if err != nil {
+		return Message{}, err
+	}
+	return Message{Topic: TopicOutcomeEvents, OrderingKey: ev.TenantID + "/" + ev.Repo,
+		DeliveryID: ev.DeliveryID, TenantID: ev.TenantID, Schema: "outcome_event/1.0", Data: data}, nil
 }
 
 // nonNil keeps an empty list as [] in JSON: the contract requires the key.

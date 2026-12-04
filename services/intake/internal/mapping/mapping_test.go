@@ -127,7 +127,6 @@ func TestACheckSuiteWithOnePRKeepsTheDeliveryIDAsIs(t *testing.T) {
 
 func TestIgnored(t *testing.T) {
 	cases := []struct{ event, file, reason string }{
-		{"pull_request", "pull_request.closed.json", "action_not_scored"},
 		{"check_suite", "check_suite.completed.fork.json", "no_pull_requests"},
 		{"ping", "ping.json", "no_installation"},
 		{"issues", "pull_request.opened.json", "event_not_handled"},
@@ -136,6 +135,121 @@ func TestIgnored(t *testing.T) {
 		r, err := Map(c.event, "d", fixture(t, c.file), now)
 		if err != nil || r.Ignored != c.reason || len(r.Messages) != 0 {
 			t.Errorf("%s %s: got %+v, %v; want ignored %q", c.event, c.file, r, err, c.reason)
+		}
+	}
+}
+
+// edit decodes a fixture, lets f change it and encodes it again.
+func edit(t *testing.T, name string, f func(map[string]any)) []byte {
+	t.Helper()
+	var p map[string]any
+	if err := json.Unmarshal(fixture(t, name), &p); err != nil {
+		t.Fatal(err)
+	}
+	f(p)
+	b, _ := json.Marshal(p)
+	return b
+}
+
+func TestAMergedPRBecomesOneOutcomeEvent(t *testing.T) {
+	r, err := Map("pull_request", "d-10", fixture(t, "pull_request.closed.json"), now)
+	if err != nil || r.Ignored != "" || len(r.Messages) != 1 {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+	m := r.Messages[0]
+	if m.Topic != TopicOutcomeEvents || m.OrderingKey != "48213/acme-corp/payments" || m.Schema != "outcome_event/1.0" {
+		t.Fatalf("routing: %+v", m)
+	}
+	got := validate(t, m)
+	want := map[string]any{"kind": "pr_closed", "pr_number": 42.0, "merged": true,
+		"merge_commit_sha": "c0ffee" + strings.Repeat("0", 31) + "042", "merged_at": "2026-11-25T16:40:00Z",
+		"closed_at": "2026-11-25T16:40:00Z", "base_ref": "main", "default_branch": "main"}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %v, want %v", k, got[k], v)
+		}
+	}
+}
+
+func TestAnUnmergedCloseHasNoMergeCommit(t *testing.T) {
+	body := edit(t, "pull_request.closed.json", func(p map[string]any) {
+		pr := p["pull_request"].(map[string]any)
+		pr["merged"] = false
+		pr["merged_at"] = nil // GitHub still fills merge_commit_sha (the test merge); it must not pass through
+	})
+	r, err := Map("pull_request", "d-11", body, now)
+	if err != nil || len(r.Messages) != 1 {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+	got := validate(t, r.Messages[0])
+	if got["merged"] != false || got["merge_commit_sha"] != nil || got["merged_at"] != nil {
+		t.Fatalf("got %v", got)
+	}
+	if _, ok := got["merge_commit_sha"]; !ok {
+		t.Fatal("merge_commit_sha must be present as null")
+	}
+}
+
+func TestAReopenGoesToBothTopics(t *testing.T) {
+	body := edit(t, "pull_request.closed.json", func(p map[string]any) { p["action"] = "reopened" })
+	r, err := Map("pull_request", "d-12", body, now)
+	if err != nil || len(r.Messages) != 2 {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+	if r.Messages[0].Topic != TopicPrEvents || r.Messages[1].Topic != TopicOutcomeEvents {
+		t.Fatalf("topics %s, %s", r.Messages[0].Topic, r.Messages[1].Topic)
+	}
+	got := validate(t, r.Messages[1])
+	if got["kind"] != "pr_reopened" || got["merged"] != nil {
+		t.Fatalf("got %v", got)
+	}
+	validate(t, r.Messages[0])
+}
+
+func TestAPushToTheDefaultBranchListsItsCommits(t *testing.T) {
+	r, err := Map("push", "d-13", fixture(t, "push.json"), now)
+	if err != nil || len(r.Messages) != 1 {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+	got := validate(t, r.Messages[0])
+	shas := got["commit_shas"].([]any)
+	// the revert was first pushed to its own branch (distinct false): it is listed all the same
+	if got["kind"] != "push" || len(shas) != 2 || shas[0] != "d00d"+strings.Repeat("0", 33)+"050" {
+		t.Fatalf("got %v", got)
+	}
+	if _, leaked := got["message"]; leaked || strings.Contains(string(r.Messages[0].Data), "Revert") {
+		t.Fatal("commit messages must not be published")
+	}
+}
+
+func TestACheckSuiteOnTheDefaultBranchIsAnOutcome(t *testing.T) {
+	r, err := Map("check_suite", "d-14", fixture(t, "check_suite.completed.main.json"), now)
+	if err != nil || r.Ignored != "" || len(r.Messages) != 1 {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+	got := validate(t, r.Messages[0])
+	if got["kind"] != "check_suite" || got["conclusion"] != "failure" || got["default_branch"] != "main" {
+		t.Fatalf("got %v", got)
+	}
+	// a PR branch's suite is not: only the PrEvents
+	r, err = Map("check_suite", "d-15", fixture(t, "check_suite.completed.json"), now)
+	if err != nil || len(r.Messages) != 2 || r.Messages[0].Topic != TopicPrEvents || r.Messages[1].Topic != TopicPrEvents {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+}
+
+func TestPushesThatSettleNothingAreIgnored(t *testing.T) {
+	for name, c := range map[string]struct {
+		f      func(map[string]any)
+		reason string
+	}{
+		"other branch":   {func(p map[string]any) { p["ref"] = "refs/heads/feature" }, "not_default_branch"},
+		"tag":            {func(p map[string]any) { p["ref"] = "refs/tags/main" }, "not_default_branch"},
+		"branch deleted": {func(p map[string]any) { p["deleted"] = true; p["commits"] = []any{} }, "no_commits"},
+	} {
+		r, err := Map("push", "d", edit(t, "push.json", c.f), now)
+		if err != nil || r.Ignored != c.reason || len(r.Messages) != 0 {
+			t.Errorf("%s: got %+v, %v; want ignored %q", name, r, err, c.reason)
 		}
 	}
 }

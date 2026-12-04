@@ -89,6 +89,12 @@ Earlier drafts (1–4) were never merged and need no migration.
 | --- | --- | --- |
 | 1.0 | 2026-11-26 | Installation and repository events intake publishes on `installation-events` for the tenant workflow (ADR 0025) |
 
+## `outcome_event.schema.json`
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1.0 | 2026-12-03 | Outcome events intake publishes on `outcome-events` for the outcome labeler: PR closed or reopened, pushes to the default branch (commit ids only), check suites completed on the default branch |
+
 ## `outcome_import.schema.json`
 
 | Version | Date | Changes |

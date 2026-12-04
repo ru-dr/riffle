@@ -14,6 +14,7 @@ func setEnv(t *testing.T, extra map[string]string) {
 		"PUBSUB_PROJECT_ID":         "riffle-infra-platform",
 		"TOPIC_PR_EVENTS":           "riffle-staging-pr-events",
 		"TOPIC_INSTALLATION_EVENTS": "riffle-staging-installation-events",
+		"TOPIC_OUTCOME_EVENTS":      "riffle-staging-outcome-events",
 		"REDIS_HOST":                "10.40.0.5",
 		"REDIS_PORT":                "6378",
 		"REDIS_AUTH":                "auth",
@@ -35,7 +36,8 @@ func TestLoadReadsThePlatformSettingNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.redisAddr != "10.40.0.5:6378" || c.topics["pr-events"] != "riffle-staging-pr-events" ||
-		c.topics["installation-events"] != "riffle-staging-installation-events" || c.redisAuth != "auth" {
+		c.topics["installation-events"] != "riffle-staging-installation-events" ||
+		c.topics["outcome-events"] != "riffle-staging-outcome-events" || c.redisAuth != "auth" {
 		t.Fatalf("got %+v", c)
 	}
 }

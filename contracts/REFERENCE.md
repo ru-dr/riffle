@@ -1357,6 +1357,32 @@ One PR at one moment while it was open (pipelines/ingestion/repo_miner/snapshots
 | `llm_diff_truncated` | boolean or null |  |  | True when the LLM diff size cap dropped or cut code the model would have read; false when the whole diff was shown; null when no LLM call was made (off, skipped, empty or a reused answer). Metadata about the call, never a model input. Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `szz_window_closed` | boolean or null |  |  | True when the SZZ observation window for the PR has closed: `szz_maturity_days` (default 90) had passed between the PR's merge and the observation cutoff (`observed_through`), so a `label_szz_bug` of false is mature. False while the window is still open: a fix that would later be traced to this PR may not exist yet. Null when the SZZ label was not computed (SZZ off, an unmerged PR) or `szz_maturity_days` is 0 (no cap, so no window). Never a model input. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
 
+## Outcome event (`outcome_event.schema.json`)
+
+**Version:** 1.0
+
+What intake publishes on the outcome-events topic (riffle-<environment>-outcome-events in GCP) and the outcome labeler consumes: something that can settle a PR's outcome after it was scored. A PR closed (merged or not) or reopened, a push to the repository's default branch (a later revert or hotfix), or a check suite completed on the default branch (the CI of a merge commit). Signature verified and duplicates dropped. Carries identifiers and times only, never code, commit messages or the GitHub payload; the labeler reads the rest itself as the GitHub App. The ordering key is <tenant_id>/<repo>, so one repository's events arrive in order.
+
+| Key | Allowed | Default | Flags | Meaning |
+|---|---|---|---|---|
+| `delivery_id` | string matching `^[A-Za-z0-9-]{1,64}$` |  |  | GitHub's X-GitHub-Delivery header. The labeler is idempotent on it: the same event gives the same labels |
+| `tenant_id` | string matching `^[1-9][0-9]{0,19}$` |  |  | GitHub App installation id |
+| `repo` | string matching `^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$` |  |  | Repository as owner/name |
+| `kind` | `pr_closed`, `pr_reopened`, `push`, `check_suite` |  |  | pr_closed and pr_reopened come from pull_request closed and reopened; push from a push to the default branch; check_suite from a completed check suite whose head branch is the default branch |
+| `pr_number` | integer 1– |  |  | Pull request number. pr_closed and pr_reopened only |
+| `head_sha` | string matching `^[0-9a-f]{40}$` |  |  | The PR's head commit (pr_closed, pr_reopened) or the commit the check suite ran on (check_suite) |
+| `merged` | boolean |  |  | pr_closed only: true when the PR was merged, false when it was closed without merging |
+| `merge_commit_sha` | string or null |  |  | pr_closed only: the commit the merge made on the base branch; null when not merged |
+| `closed_at` | string or null (date-time) |  |  | pr_closed only: when GitHub closed the PR |
+| `merged_at` | string or null (date-time) |  |  | pr_closed only: when GitHub merged the PR; null when not merged |
+| `base_ref` | string |  |  | pr_closed and pr_reopened only: the branch the PR targets |
+| `default_branch` | string |  |  | The repository's default branch when the event happened. Reverts and hotfixes count only when they land on it, as in the repo miner |
+| `before` | string matching `^[0-9a-f]{40}$` |  |  | push only: the branch's commit before the push (all zeros when the branch was created) |
+| `after` | string matching `^[0-9a-f]{40}$` |  |  | push only: the branch's commit after the push |
+| `commit_shas` | list of string matching `^[0-9a-f]{40}$` |  |  | push only: every commit the push brought to the default branch (the compare from before to after), oldest first, as GitHub lists them; GitHub lists at most 2048. Commits first pushed to another branch are included: a revert merged with a merge commit is one |
+| `conclusion` | string or null |  |  | check_suite only: GitHub's conclusion for the suite (success, failure, neutral, cancelled, timed_out, action_required, stale, skipped, startup_failure). The labeler treats it as a signal to read the commit's checks, not as the verdict |
+| `received_at` | string (date-time) |  |  | When intake verified the delivery, RFC 3339 in UTC |
+
 ## PR event (`pr_event.schema.json`)
 
 **Version:** 1.0
