@@ -25,7 +25,7 @@ spec:
         name: scorer
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/scorer
-          tag: sha-09851ca6709c
+          tag: sha-89e4984881da
         priorityClassName: riffle-serving
         port: 8080
         metricsPort: 9090
