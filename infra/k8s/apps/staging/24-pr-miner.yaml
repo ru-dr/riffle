@@ -3,7 +3,8 @@
 # ready_for_review PR with the repo miner's own code (ADR 0027) and publishes pr-features for the
 # scorer. A queue worker: KEDA scales it on the subscription's backlog, never below one warm pod.
 # It logs in as the GitHub App: GITHUB_APP_PRIVATE_KEY comes from pr-miner-secrets
-# (infra/k8s/platform/secrets), GITHUB_APP_ID below. To deploy a new build, put the tag from the
+# (infra/k8s/platform/secrets), GITHUB_APP_ID below. The /tmp emptyDir that holds the repo copies
+# has no size limit: the shared chart has no option for one (services/pr-miner/README.md). To deploy a new build, put the tag from the
 # images workflow's summary in image.tag. Until the first image is pushed, the tag is a
 # placeholder and the pod cannot start (the Application shows Degraded).
 apiVersion: argoproj.io/v1alpha1
@@ -36,9 +37,8 @@ spec:
           readinessPath: /readyz
           livenessPath: /healthz
         env:
-          # The GitHub App's numeric App ID (the App's settings page). Not a secret. Set it before
-          # the first sync: the pod exits at start without it.
-          GITHUB_APP_ID: ''
+          # The staging GitHub App's numeric App ID. Not a secret.
+          GITHUB_APP_ID: '6017381'
           # Repo copies and the miner's saved setup live under /tmp (an emptyDir): a new pod clones
           # again. Syncing them to the snapshots bucket is a TODO (services/pr-miner/README.md).
           CACHE_DIR: /tmp/pr-miner

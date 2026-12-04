@@ -76,7 +76,7 @@ From `riffle-platform-settings` (Terraform): `PUBSUB_PROJECT_ID`, `SUBSCRIPTION_
 
 | Variable | Default | |
 | --- | --- | --- |
-| `GITHUB_APP_ID` | none, required | The App's numeric ID. The process exits at start without it or the key |
+| `GITHUB_APP_ID` | none, required (staging: 6017381) | The App's numeric ID. The process exits at start without it or the key |
 | `CACHE_DIR` | `/tmp/pr-miner` | Repo copies (`repos/`), the miner's state (`state/`), published messages (`published/`) |
 | `WORKERS` | 2 | Messages handled at once (one mine at a time per repo) |
 | `TENANT_MAX_IN_FLIGHT` | 1 | Messages of one tenant at once; over it, nacked and redelivered |
@@ -95,7 +95,7 @@ run, never in a remote URL or a log.
   it), or a persistent volume, is the next step; ADR 0027 leaves where copies live open.
 - **The install backfill** writes `maintainers.json` and `history.partial.jsonl` into the state
   directory (see above).
-- **Disk.** The `emptyDir` has no size limit; very large repos need a node with room, or a volume.
+- **Disk.** The `/tmp` `emptyDir` has no size limit: the shared chart (`infra/k8s/charts/riffle-service`, `templates/deployment.yaml`) mounts it as `emptyDir: {}` with no option for `sizeLimit`. A limit (about 5Gi for staging) needs a new chart value, for example `tmpSizeLimit`, used by every service; until then very large repos need a node with room, or a volume.
 - The published-message store under `published/` is not pruned; a pod restart clears it.
 
 ## Run the tests
@@ -123,4 +123,4 @@ With the shared chart (`infra/k8s/charts/riffle-service`), namespace `riffle-wor
 (`infra/k8s/platform/identity`, Google account `riffle-staging-pr-miner`,
 `infra/terraform/envs/staging/09-identity.tf`), which may read `pr-miner-pr-events`, publish
 `pr-features`, read the GitHub App key, use the `snapshots` bucket and the tenant key.
-Before the first sync: put the image tag in `image.tag` and the App ID in `GITHUB_APP_ID`.
+Before the first sync: put the image tag in `image.tag` (`GITHUB_APP_ID` is set to the staging App, 6017381).
