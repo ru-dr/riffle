@@ -35,6 +35,7 @@ jobs:
       scorer: ${{ steps.f.outputs.scorer }}
       trainer: ${{ steps.f.outputs.trainer }}
       scorelog_writer: ${{ steps.f.outputs.scorelog_writer }}
+      app_github: ${{ steps.f.outputs.app_github }}
       terraform: ${{ steps.f.outputs.terraform }}
     steps:
       - uses: actions/checkout@v7
@@ -65,6 +66,7 @@ jobs:
           match scorer '^(services/scorer/|pipelines/training/|contracts/|fixtures/pr_features/|infra/db/migrations/)'
           match trainer '^(services/trainer/|services/scorer/riffle_scorer/|pipelines/training/)'
           match scorelog_writer '^(services/scorelog-writer/|contracts/|infra/db/migrations/)'
+          match app_github '^(services/app-github/|contracts/score_result\.schema\.json)'
           match terraform '^(infra/terraform/|infra/pubsub/)'
           cat "$GITHUB_OUTPUT"
 
@@ -372,6 +374,29 @@ jobs:
       - run: python -m pytest tests -q
         env:
           WRITER_TEST_DATABASE_URL: postgresql://postgres:pw@localhost:5432/postgres
+
+  # app-github (Python): ScoreResult to a neutral check run, with a fake GitHub (tokens, rate limits, idempotent
+  # updates) and the real score_result contract.
+  app-github:
+    needs: changes
+    if: needs.changes.outputs.app_github == 'true'
+    name: app-github
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/app-github
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/app-github/requirements*.txt
+
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - run: python -m pytest tests -q
 
   # Terraform for the team store VM (ADR 0018): format and validity only; nothing is planned or applied here.
   terraform:

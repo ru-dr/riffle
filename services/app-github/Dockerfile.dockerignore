@@ -1,0 +1,7 @@
+# Build context for services/app-github/Dockerfile (BuildKit reads <Dockerfile>.dockerignore): everything is
+# excluded except what the image copies.
+*
+!services/app-github/requirements.txt
+!services/app-github/app_github/
+!contracts/score_result.schema.json
+**/__pycache__/
