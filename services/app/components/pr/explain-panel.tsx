@@ -70,24 +70,23 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
             </p>
           ) : ctx && ctx.fractionAbove !== null ? (
             <>
-              <p className="text-ink">
-                Higher than <span className="tabular font-semibold">{pct0(1 - ctx.fractionAbove)}</span> of{" "}
-                <span className="tabular">{ctx.compared}</span> PRs from the last {RECENT_DAYS} days
-              </p>
               <Percentile above={ctx.fractionAbove} senior={bands.seniorTop} review={bands.reviewTop} />
+              <dl className="tabular mt-2 grid grid-cols-3 gap-2">
+                <Stat label="Ranks above" value={pct0(1 - ctx.fractionAbove)} />
+                <Stat label={`PRs, ${RECENT_DAYS} days`} value={String(ctx.compared)} />
+                <Stat label="Cut-offs" value={`${pct0(bands.seniorTop)} · ${pct0(bands.reviewTop)}`} />
+              </dl>
             </>
           ) : ctx ? (
             <>
-              <p className="text-ink">
-                <span className="tabular font-semibold">
-                  {ctx.compared}/{bands.minScored}
-                </span>{" "}
-                PRs scored, bands start at {bands.minScored}
-              </p>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-wash" aria-hidden>
-                <span className="block h-full bg-grey" style={{ width: `${Math.min(100, (ctx.compared / bands.minScored) * 100)}%` }} />
+              <div className="flex h-1.5 overflow-hidden rounded-full bg-wash" aria-hidden>
+                <span className="bg-grey" style={{ width: `${Math.min(100, (ctx.compared / bands.minScored) * 100)}%` }} />
               </div>
-              <p className="mt-1.5 text-[12px] text-grey">Until then every PR is standard.</p>
+              <dl className="tabular mt-2 grid grid-cols-3 gap-2">
+                <Stat label="PRs scored" value={String(ctx.compared)} />
+                <Stat label="Bands start at" value={String(bands.minScored)} />
+                <Stat label="Until then" value="Standard" />
+              </dl>
             </>
           ) : (
             <p className="text-grey">Repository comparison unavailable.</p>
@@ -105,9 +104,9 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
                 <span className="bg-nowhere" style={{ width: `${s.p_goes_nowhere! * 100}%` }} />
               </div>
               <dl className="tabular mt-2 grid grid-cols-3 gap-2">
-                <Outcome dot="bg-clean" label="Lands clean" p={s.p_lands_clean!} />
-                <Outcome dot="bg-rework" label="After rework" p={s.p_lands_after_rework!} />
-                <Outcome dot="bg-nowhere" label="Goes nowhere" p={s.p_goes_nowhere!} />
+                <Stat dot="bg-clean" label="Lands clean" value={pct0(s.p_lands_clean!)} />
+                <Stat dot="bg-rework" label="After rework" value={pct0(s.p_lands_after_rework!)} />
+                <Stat dot="bg-nowhere" label="Goes nowhere" value={pct0(s.p_goes_nowhere!)} />
               </dl>
             </>
           ) : (
@@ -154,34 +153,30 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
   );
 }
 
-function Outcome({ dot, label, p }: { dot: string; label: string; p: number }) {
+/** One figure under a bar: a small label (with an optional colour dot) and the value. */
+function Stat({ dot, label, value }: { dot?: string; label: string; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="flex items-center gap-1.5 truncate text-[11.5px] text-grey">
-        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} aria-hidden />
+        {dot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} aria-hidden />}
         {label}
       </dt>
-      <dd className="text-[15px] font-semibold text-ink">{pct0(p)}</dd>
+      <dd className="truncate text-[15px] font-semibold text-ink">{value}</dd>
     </div>
   );
 }
 
-/** Where the PR sits among the repo's recent PRs, with the band cut-offs marked (right = highest). */
+/** Where the PR sits among the repo's recent PRs, on the band scale (right = highest), same height as the outcome bar. */
 function Percentile({ above, senior, review }: { above: number; senior: number; review: number }) {
   const at = Math.min(100, Math.max(0, (1 - above) * 100));
   return (
-    <div className="relative mt-3 mb-1" aria-hidden>
+    <div className="relative" aria-hidden>
       <div className="flex h-1.5 overflow-hidden rounded-full">
         <span className="bg-grey/30" style={{ width: `${(1 - review) * 100}%` }} />
         <span className="bg-warn/60" style={{ width: `${(review - senior) * 100}%` }} />
         <span className="bg-alert/70" style={{ width: `${senior * 100}%` }} />
       </div>
       <span className="absolute -top-1 h-3.5 w-0.5 -translate-x-1/2 rounded bg-ink" style={{ left: `${at}%` }} />
-      <div className="tabular mt-1 flex justify-between text-[10.5px] text-grey">
-        <span>standard</span>
-        <span>review first · top {pct0(review)}</span>
-        <span>senior · top {pct0(senior)}</span>
-      </div>
     </div>
   );
 }
