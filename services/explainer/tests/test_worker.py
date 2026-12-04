@@ -101,3 +101,5 @@ def test_build_worker_is_off_without_the_flag_and_the_key(monkeypatch):
     from explainer.__main__ import build_worker
     assert build_worker({"LLM_ENABLED": "true"}).enabled is False             # no key
     assert build_worker({"ANTHROPIC_API_KEY": "k"}).enabled is False          # no flag
+    assert build_worker({"LLM_ENABLED": "true", "LLM_PROVIDER": "openai_compatible"}).enabled is False  # no base url
+    assert build_worker({"LLM_PROVIDER": "openai_compatible", "LLM_BASE_URL": "http://x"}).enabled is False

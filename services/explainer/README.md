@@ -41,22 +41,26 @@ Invariants:
 | Case | Result |
 | --- | --- |
 | Unranked score | Acknowledged, nothing done |
-| `LLM_ENABLED` not `true`, or no key | Acknowledged, nothing read or sent |
+| `LLM_ENABLED` not `true`, or the provider not configured (no key, no base URL) | Acknowledged, nothing read or sent |
 | Installation not opted in | Acknowledged, nothing sent |
 | No reasons stored yet (the scorer writes them just after publishing) | Redelivered, up to the 4th delivery; then left |
 | Already summarised | Acknowledged |
 | Over `LLM_MAX_CALLS_PER_HOUR` for the installation (per pod) | Acknowledged, no summary |
-| Claude times out, refuses, errs, or uses a number not in its input | Acknowledged, no summary |
+| The LLM times out, refuses, errs, or uses a number not in its input | Acknowledged, no summary |
 | Postgres down | Redelivered |
 
 ## Settings
 
 | Variable | Default | |
 | --- | --- | --- |
-| `LLM_ENABLED` | `false` | `true` to call Claude at all |
-| `ANTHROPIC_API_KEY` | | From `explainer-secrets` (Secret Manager `riffle-staging-anthropic-api-key`) |
-| `LLM_MODEL` | `claude-sonnet-5-5` | Any Messages API model id. Refusals fall back server-side (`fallbacks: "default"`) |
-| `LLM_TIMEOUT_SECONDS` | `30` | Per request; one retry by the SDK |
+| `LLM_ENABLED` | `false` | `true` to call an LLM at all |
+| `LLM_PROVIDER` | `anthropic` | `anthropic` (Claude) or `openai_compatible` (any chat completions API; see [Free models for testing](#free-models-for-testing)) |
+| `ANTHROPIC_API_KEY` | | `anthropic` only. From `explainer-secrets` (Secret Manager `riffle-staging-anthropic-api-key`) |
+| `LLM_MODEL` | `claude-sonnet-5-5` | `anthropic`: any Messages API model id; refusals fall back server-side (`fallbacks: "default"`). `openai_compatible`: the first model tried (default `deepseek-ai/DeepSeek-V4-Flash-0731`) |
+| `LLM_BASE_URL` | | `openai_compatible` only, required: the API root; the service POSTs to `{LLM_BASE_URL}/chat/completions` |
+| `LLM_API_KEY` | | `openai_compatible` only. Sent as `Authorization: Bearer`; empty sends no header (keyless gateways). From `explainer-secrets` (Secret Manager `riffle-staging-llm-api-key`) |
+| `LLM_FALLBACK_MODELS` | | `openai_compatible` only. Comma-separated models tried in order after `LLM_MODEL` |
+| `LLM_TIMEOUT_SECONDS` | `30` | Per request; `anthropic`: one retry by the SDK; `openai_compatible`: per model tried |
 | `LLM_MAX_CALLS_PER_HOUR` | `60` | Per installation per pod (`org_config` `llm.max_calls_per_hour` default) |
 | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` | | For the PR's title and diff; without them only the reasons are sent |
 | `SUBSCRIPTION_EXPLAINER_SCORE_RESULTS`, `PUBSUB_PROJECT_ID` | | From `riffle-platform-settings` |
@@ -77,6 +81,58 @@ Metrics on 9090: `riffle_explainer_messages_total{result}`, `riffle_explainer_la
    `tenants.ai_review`; by hand: `UPDATE tenants SET ai_review = true WHERE tenant_id = '<installation id>';`
    (as the database admin through `db-proxy`; there is no dashboard switch for it yet).
 
+## Free models for testing
+
+`LLM_PROVIDER=openai_compatible` calls any OpenAI-compatible chat completions API instead of Claude:
+one `POST {LLM_BASE_URL}/chat/completions` per model, not streamed. It sends the same prompt and
+applies the same checks: the answer must be the JSON object asked for, and every number in it must
+appear in the input, or nothing is stored. Reasoning models' `reasoning` and `reasoning_content`
+fields are ignored, and a `<think>...</think>` block in the answer is removed before parsing.
+`llm_model` records the model that actually answered (as the API names it).
+
+Models are tried in order, `LLM_MODEL` then `LLM_FALLBACK_MODELS`. A 429, a 5xx, a timeout, an
+unreachable server or an empty answer moves on to the next model; a 429 whose `Retry-After` is 10
+seconds or less is waited out first. Anything else (another 4xx, an answer cut off at its token
+limit, an answer that does not parse, a number not in the input) means no summary, as with Claude.
+Free reasoning models can be slow; raise `LLM_TIMEOUT_SECONDS` to 60 or more.
+
+> **Privacy.** Free providers may log or train on prompts, and the prompt holds the PR's title and
+> diff (redacted as above). Use this only on repositories where that is acceptable. It stays opt-in:
+> `LLM_ENABLED` is off by default and `tenants.ai_review` is off for every installation, so nothing
+> leaves the installation by default.
+
+The default for testing, the Gonka broker (free tier: 1M tokens, 6 requests a minute, with a key):
+
+```
+LLM_PROVIDER=openai_compatible
+LLM_BASE_URL=https://proxy.gonkabroker.com/v1
+LLM_MODEL=deepseek-ai/DeepSeek-V4-Flash-0731
+LLM_FALLBACK_MODELS=zai-org/GLM-5.3-Flash,MiniMaxAI/MiniMax-M2.7
+LLM_API_KEY=<the Gonka key>
+```
+
+Alternatives:
+
+| Provider | `LLM_BASE_URL` | `LLM_MODEL` | Key |
+| --- | --- | --- | --- |
+| OpenRouter | `https://openrouter.ai/api/v1` | `nvidia/nemotron-3-ultra-550b-a55b:free` | A free key; about 50 requests a day |
+| Kilo gateway | `https://api.kilo.ai/api/gateway` | `nvidia/nemotron-3-ultra-550b-a55b:free` | None: leave `LLM_API_KEY` empty |
+| A local server (Ollama, llama.cpp) | `http://localhost:11434/v1` | Any it serves | None |
+
+Models from several providers cannot be mixed: all models go to the one `LLM_BASE_URL`.
+
+In staging, the Gonka values are in `infra/k8s/apps/staging/29-explainer.yaml`, commented. The key
+goes in Secret Manager as `riffle-staging-llm-api-key`, which Terraform does not create:
+
+```bash
+gcloud secrets create riffle-staging-llm-api-key --replication-policy=automatic
+gcloud secrets versions add riffle-staging-llm-api-key --data-file=-
+gcloud secrets add-iam-policy-binding riffle-staging-llm-api-key \
+  --member=serviceAccount:<the explainer's service account> --role=roles/secretmanager.secretAccessor
+```
+
+then uncomment the `LLM_API_KEY` entry in `infra/k8s/platform/secrets/explainer-secrets.yaml`.
+
 ## Tests
 
 ```bash
@@ -84,4 +140,5 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest tests -q        # EXPLAINER_TEST_DATABASE_URL=... also runs the Postgres tests
 ```
 
-No API key or network: Claude and GitHub are fakes. CI job `explainer`.
+No API key or network: Claude and GitHub are fakes, and the OpenAI-compatible provider talks to a
+local fake server. CI job `explainer`.

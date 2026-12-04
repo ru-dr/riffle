@@ -49,7 +49,18 @@ spec:
           enabled: false
         env:
           LLM_ENABLED: 'false'
+          # anthropic (the default) calls Claude with ANTHROPIC_API_KEY. For testing on free models,
+          # openai_compatible calls a chat completions API instead; for the Gonka broker (free tier: 1M
+          # tokens, 6 requests a minute), uncomment the lines below, comment LLM_MODEL above them out,
+          # and add the key as riffle-staging-llm-api-key (see services/explainer/README.md). Free
+          # providers may log prompts, and the prompt holds the PR's diff.
+          LLM_PROVIDER: anthropic
           LLM_MODEL: claude-sonnet-5-5
+          # LLM_PROVIDER: openai_compatible
+          # LLM_BASE_URL: https://proxy.gonkabroker.com/v1
+          # LLM_MODEL: deepseek-ai/DeepSeek-V4-Flash-0731
+          # LLM_FALLBACK_MODELS: zai-org/GLM-5.3-Flash,MiniMaxAI/MiniMax-M2.7
+          # LLM_TIMEOUT_SECONDS: '60'
           LLM_TIMEOUT_SECONDS: '30'
           LLM_MAX_CALLS_PER_HOUR: '60'
           # The staging GitHub App's numeric App ID, for the PR's title and diff. Not a secret.

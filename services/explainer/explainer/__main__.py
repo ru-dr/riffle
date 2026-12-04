@@ -3,8 +3,9 @@
     python -m explainer               # run
     python -m explainer healthcheck   # exit 0 if /healthz answers
 
-Off unless LLM_ENABLED=true and ANTHROPIC_API_KEY is set; then each message is still skipped unless the installation
-opted in (tenants.ai_review). Off, it acknowledges every message and writes nothing.
+Off unless LLM_ENABLED=true and the provider is configured (LLM_PROVIDER=anthropic, the default: ANTHROPIC_API_KEY;
+openai_compatible: LLM_BASE_URL); then each message is still skipped unless the installation opted in
+(tenants.ai_review). Off, it acknowledges every message and writes nothing.
 """
 from __future__ import annotations
 
@@ -57,11 +58,34 @@ def serve_health(port: int, ready: threading.Event, stopping: threading.Event):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 
+def make_llm(env, log: logging.Logger):
+    """The LLM client LLM_PROVIDER names, or None (with the reason logged) when it is not configured."""
+    provider = env.get("LLM_PROVIDER", "anthropic").strip().lower() or "anthropic"
+    timeout = float(env.get("LLM_TIMEOUT_SECONDS", "30"))
+    if provider == "anthropic":
+        if not env.get("ANTHROPIC_API_KEY"):
+            log.info("LLM off (LLM_PROVIDER=anthropic and ANTHROPIC_API_KEY is empty): messages are acknowledged only")
+            return None
+        return llm.Claude(model=env.get("LLM_MODEL", llm.DEFAULT_MODEL), timeout=timeout)
+    if provider == "openai_compatible":
+        base = env.get("LLM_BASE_URL", "").strip()
+        if not base:
+            log.info("LLM off (LLM_PROVIDER=openai_compatible and LLM_BASE_URL is empty): messages are acknowledged only")
+            return None
+        models = [env.get("LLM_MODEL", "").strip() or llm.DEFAULT_OPENAI_COMPATIBLE_MODEL]
+        models += [m.strip() for m in env.get("LLM_FALLBACK_MODELS", "").split(",") if m.strip()]
+        return llm.OpenAICompatible(base, models, api_key=env.get("LLM_API_KEY", "").strip(), timeout=timeout)
+    log.error("LLM off: unknown LLM_PROVIDER %r (anthropic or openai_compatible)", provider)
+    return None
+
+
 def build_worker(env=os.environ) -> worker.Worker:
     log = logging.getLogger("explainer")
-    enabled = env.get("LLM_ENABLED", "false").lower() == "true" and bool(env.get("ANTHROPIC_API_KEY"))
-    if not enabled:
-        log.info("LLM off (LLM_ENABLED is not true or ANTHROPIC_API_KEY is empty): messages are acknowledged only")
+    if env.get("LLM_ENABLED", "false").lower() != "true":
+        log.info("LLM off (LLM_ENABLED is not true): messages are acknowledged only")
+        return worker.Worker(store=None, llm=None, enabled=False)
+    client = make_llm(env, log)
+    if client is None:
         return worker.Worker(store=None, llm=None, enabled=False)
     gh = None
     if env.get("GITHUB_APP_ID") and env.get("GITHUB_APP_PRIVATE_KEY"):
@@ -69,9 +93,7 @@ def build_worker(env=os.environ) -> worker.Worker:
     else:
         log.info("no GitHub App key: summaries use the reasons only, without the PR's title and diff")
     return worker.Worker(
-        store=store.from_env(),
-        llm=llm.Claude(model=env.get("LLM_MODEL", llm.DEFAULT_MODEL),
-                       timeout=float(env.get("LLM_TIMEOUT_SECONDS", "30"))),
+        store=store.from_env(), llm=client,
         github=gh, enabled=True, limit=worker.HourlyLimit(int(env.get("LLM_MAX_CALLS_PER_HOUR", "60"))))
 
 

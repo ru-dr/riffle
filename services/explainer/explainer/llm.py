@@ -1,4 +1,8 @@
-"""The optional AI summary: one Claude call that rephrases a score's reasons and the PR's facts (ADR 0034).
+"""The optional AI summary: one LLM call that rephrases a score's reasons and the PR's facts (ADR 0034).
+
+Two providers (LLM_PROVIDER): `anthropic`, the default, calls Claude through the official SDK; `openai_compatible`
+calls any OpenAI-compatible chat completions API (the Gonka broker, OpenRouter, the Kilo gateway, a local server), meant for testing
+on free models. Both send the same prompt and apply the same checks.
 
 Rules from ADR 0020, fixed rather than settings:
   - The model only rephrases the reasons and facts it is given; the prompt says so and gives nothing else.
@@ -10,11 +14,17 @@ from __future__ import annotations
 import json
 import logging
 import re
+import socket
+import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 
 log = logging.getLogger("explainer.llm")
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_OPENAI_COMPATIBLE_MODEL = "deepseek-ai/DeepSeek-V4-Flash-0731"     # on the Gonka broker
+MAX_RETRY_AFTER = 10.0     # a 429's Retry-After up to this many seconds is waited out before the next model
 MAX_SUMMARY_CHARS = 2000
 MAX_CHECKLIST = 6
 
@@ -175,3 +185,128 @@ class Claude:
             log.warning("LLM text has a number not in its input (ADR 0020): not stored", extra=ctx)
             return None
         return Summary(summary=summary, checklist=checklist, model=response.model or self.model)
+
+
+# The Messages API enforces OUTPUT_SCHEMA; a chat completions API is only asked for it, so the format is spelled out.
+JSON_ANSWER = """
+
+Answer with one JSON object and nothing else, no prose and no code fence: \
+{"summary": "<3 or 4 sentences>", "checklist": ["<item>", "..."]}"""
+
+THINK = re.compile(r"<think>.*?(?:</think>|\Z)", re.S | re.I)
+FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.I)
+
+
+def answer_json(content: str):
+    """The JSON object in a chat answer: any <think> block and code fence removed, prose around the object ignored."""
+    text = FENCE.sub("", THINK.sub("", content).strip()).strip()
+    try:
+        return json.loads(text)
+    except ValueError:
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            raise
+        return json.loads(text[start:end + 1])
+
+
+def _retry_after(value: str | None) -> float | None:
+    """Retry-After in seconds (the delta form; an HTTP date counts as long)."""
+    try:
+        return max(0.0, float(value)) if value is not None else None
+    except ValueError:
+        return None
+
+
+class _NextModel(Exception):
+    """This model is unavailable (429, 5xx, timeout, unreachable, empty answer): try the next one."""
+
+
+class OpenAICompatible:
+    """Calls an OpenAI-compatible chat completions API (POST {base_url}/chat/completions, not streamed), for testing
+    on free models. `models` is tried in order: a 429, 5xx, timeout, connection error or empty answer moves on to
+    the next; anything else (another 4xx, a cut-off answer, bad JSON, a number not in the input) means no summary.
+    A 429 whose Retry-After is short (MAX_RETRY_AFTER seconds or less) is waited out first, since a free tier's
+    per-minute limit usually covers every model of the account. An empty api_key sends no Authorization header
+    (keyless gateways)."""
+
+    def __init__(self, base_url: str, models: list[str], api_key: str = "", timeout: float = 30.0, opener=None,
+                 sleep=time.sleep):
+        if not models:
+            raise ValueError("at least one model")
+        self.url = base_url.rstrip("/") + "/chat/completions"
+        self.models, self.api_key, self.timeout = list(models), api_key, timeout
+        self.open, self.sleep = opener or urllib.request.urlopen, sleep
+
+    def _request(self, model: str, text: str) -> urllib.request.Request:
+        body = {"model": model, "max_tokens": 4096, "temperature": 0.2, "stream": False,
+                "messages": [{"role": "system", "content": SYSTEM + JSON_ANSWER}, {"role": "user", "content": text}]}
+        headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "riffle-explainer"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=headers, method="POST")
+
+    def _call(self, model: str, text: str, ctx: dict) -> tuple[str, str] | None:
+        """(content, model that answered); None for no summary; raises _NextModel to try the next model."""
+        try:
+            with self.open(self._request(model, text), timeout=self.timeout) as res:
+                data = json.loads(res.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                wait = _retry_after(e.headers.get("Retry-After") if e.headers else None)
+                if wait is not None and wait <= MAX_RETRY_AFTER:
+                    log.warning("LLM %s rate limited: waiting %.0fs, then the next model", model, wait, extra=ctx)
+                    self.sleep(wait)
+                else:
+                    log.warning("LLM %s rate limited: trying the next model", model, extra=ctx)
+                raise _NextModel from e
+            if e.code >= 500:
+                log.warning("LLM %s answered %s: trying the next model", model, e.code, extra=ctx)
+                raise _NextModel from e
+            log.warning("LLM %s answered %s: no summary", model, e.code, extra=ctx)
+            return None
+        except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError) as e:
+            log.warning("LLM %s unreachable or timed out: trying the next model", model, extra=ctx)
+            raise _NextModel from e
+        except ValueError as e:                              # not JSON: a proxy page, a broken gateway
+            log.warning("LLM %s sent a body that is not JSON: trying the next model", model, extra=ctx)
+            raise _NextModel from e
+        if not isinstance(data, dict):
+            raise _NextModel
+        if data.get("error"):                                # some gateways answer 200 with an error object
+            log.warning("LLM %s answered an error: trying the next model", model, extra=ctx)
+            raise _NextModel
+        choice = (data.get("choices") or [{}])[0] or {}
+        finish = choice.get("finish_reason")
+        content = ((choice.get("message") or {}).get("content") or "")   # reasoning / reasoning_content ignored
+        if not THINK.sub("", content).strip():
+            log.warning("LLM %s gave an empty answer: trying the next model", model, extra=ctx)
+            raise _NextModel
+        if finish not in (None, "stop", "end_turn"):         # length, content_filter, ...: nothing half-written
+            log.warning("LLM %s stopped with %s: no summary", model, finish, extra=ctx)
+            return None
+        return content, data.get("model") or model
+
+    def summarise(self, record: dict, facts: dict | None) -> Summary | None:
+        text = prompt(record, facts)
+        ctx = {"delivery_id": record["delivery_id"], "tenant_id": record["tenant_id"]}
+        for model in self.models:
+            try:
+                answered = self._call(model, text, ctx)
+            except _NextModel:
+                continue
+            if answered is None:
+                return None
+            content, used = answered
+            try:
+                data = answer_json(content)
+                summary = str(data["summary"]).strip()[:MAX_SUMMARY_CHARS]
+                checklist = [str(c).strip()[:300] for c in data["checklist"] if str(c).strip()][:MAX_CHECKLIST]
+            except (ValueError, KeyError, TypeError):
+                log.warning("LLM answer did not parse: no summary", extra=ctx)
+                return None
+            if not summary or not numbers_grounded(" ".join([summary, *checklist]), text):
+                log.warning("LLM text has a number not in its input (ADR 0020): not stored", extra=ctx)
+                return None
+            return Summary(summary=summary, checklist=checklist, model=used)
+        log.warning("no LLM model answered: no summary", extra=ctx)
+        return None
