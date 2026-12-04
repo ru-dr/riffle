@@ -6,6 +6,8 @@
 Fail open: a PR is always stored and published, ranked or unranked with a reason. Unranked reasons:
   invalid_input            the row breaks its contract, or was made by a miner version the model was not trained with
   not_outside_contributor  a bot or a confirmed maintainer: the model is trained and evaluated on outside contributors
+  plan_limit               the tenant's plan ranks fewer repos than it installed on, and this repo is not among them
+                           (plans.py; the free plan ranks the 5 earliest added)
   model_unavailable        no model loaded (none registered yet, or MLflow never answered)
   scoring_failed           scoring raised on MAX_ATTEMPTS deliveries in a row (until then the message is retried)
 The message is stored before it is published, so a crash in between republishes the stored row on redelivery, never
@@ -78,8 +80,9 @@ def same_major(a: str | None, b: str | None) -> bool:
 
 class Scorer:
     def __init__(self, models, history, store, publisher, contracts: Contracts, now=utcnow,
-                 max_attempts: int = MAX_ATTEMPTS):
+                 max_attempts: int = MAX_ATTEMPTS, plans=None):
         self.models, self.history, self.store, self.publisher = models, history, store, publisher
+        self.plans = plans          # plans.PlanStore; None (tests) gives every tenant every entitlement
         self.contracts, self.now, self.max_attempts = contracts, now, max_attempts
 
     def handle(self, data: bytes, delivery_attempt: int | None = None) -> str:
@@ -123,7 +126,13 @@ class Scorer:
         row = msg["row"]
         if not predict.is_outside_contributor(row):
             return unranked(record, "not_outside_contributor")
-        model = self.models.for_repo(msg["repo"])      # the repo's own model, else the global one
+        plan = self.plans.get(msg["tenant_id"]) if self.plans is not None else None
+        if plan is not None and not plan.ranks(msg["repo"]):
+            return unranked(record, "plan_limit")
+        if plan is None or plan.repo_model:
+            model = self.models.for_repo(msg["repo"])  # the repo's own model, else the global one
+        else:
+            model = self.models.current                # free plan: the global model only
         if model is None:
             return unranked(record, "model_unavailable")
         record["model_version"] = model.model_version

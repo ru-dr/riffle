@@ -1,5 +1,6 @@
 import { Shell } from "@/components/shell";
 import { requireInstallation } from "@/lib/auth";
+import { tenantPlan, type Plan } from "@/lib/queries";
 
 export default async function InstallationLayout({
   children,
@@ -10,8 +11,15 @@ export default async function InstallationLayout({
 }) {
   const { installation } = await params;
   const { session, installation: current } = await requireInstallation(installation);
+  let plan: Plan | null = null;
+  try {
+    plan = await tenantPlan(installation);
+  } catch (e) {
+    // The badge is decoration: a failed read leaves it out, and the page reports its own errors.
+    console.error(JSON.stringify({ level: "error", msg: "plan read failed", tenant_id: installation, error: String(e) }));
+  }
   return (
-    <Shell session={session} current={current}>
+    <Shell session={session} current={current} plan={plan?.plan}>
       {children}
     </Shell>
   );

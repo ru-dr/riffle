@@ -121,3 +121,34 @@ def test_a_pr_is_scored_with_its_history_from_postgres(db, message, mined, tiny_
     assert s.handle(json.dumps(msg).encode()) == "ranked"
     features = pub.sent[1][1]["features"]
     assert features["ah_n"] == 3 and features["ah_merged"] == 2      # PRs 10, 11 (tenant) and 12 (corpus)
+
+
+# ---- plans (migration 20261204000001): read as the tenant through plan_entitlements
+
+def test_a_tenants_plan_and_its_ranked_repos_come_from_postgres(db):
+    import psycopg
+    from scorer import plans
+    with psycopg.connect(URL, autocommit=True) as admin:
+        for i in range(7):
+            admin.execute("INSERT INTO repos (tenant_id, repo_id, full_name, added_at) "
+                          "VALUES ('99', %s, %s, now() - make_interval(days => %s))", (i, f"other/r{i}", 10 - i))
+    free = plans.PlanStore(db, cache_seconds=0).get("99")
+    assert free.plan == "free" and not free.repo_model and free.max_repos == 5
+    assert free.ranked_repos == tuple(f"other/r{i}" for i in range(5))           # the 5 earliest added
+    assert free.ranks("other/r4") and not free.ranks("other/r5")
+    with psycopg.connect(URL, autocommit=True) as admin:
+        admin.execute("UPDATE tenants SET plan = 'pro' WHERE tenant_id = '99'")
+        with pytest.raises(psycopg.errors.CheckViolation):
+            admin.execute("UPDATE tenants SET plan = 'enterprise' WHERE tenant_id = '99'")
+    try:
+        pro = plans.PlanStore(db, cache_seconds=0).get("99")
+        assert pro.plan == "pro" and pro.repo_model and pro.max_repos is None and pro.ranks("other/r6")
+    finally:
+        with psycopg.connect(URL, autocommit=True) as admin:
+            admin.execute("UPDATE tenants SET plan = 'free' WHERE tenant_id = '99'")
+
+
+def test_a_tenant_with_no_row_is_on_free(db):
+    from scorer import plans
+    p = plans.PlanStore(db, cache_seconds=0).get("123456")
+    assert p.plan == "free" and p.max_repos == 5 and p.ranked_repos == ()

@@ -34,7 +34,7 @@ Invariants:
 
 The same rule as the trainer (`services/trainer`), which resolves it through `riffle_scorer.registry`:
 
-1. The repo's own model, `riffle-outcome-<owner>-<repo>@champion` (paid plans): the global model
+1. The repo's own model, `riffle-outcome-<owner>-<repo>@champion` (pro plan only): the global model
    continued on that repo's PRs by the trainer, scored with its `seen_repos` bundle. `layer_weight`
    is 1.
 2. Otherwise the global model, `riffle-outcome-setup-g@champion`, with its `new_repos` bundle.
@@ -46,6 +46,26 @@ the loaded model stays; a repo with none loaded is scored by the global model. A
 found by their `meta.json`, so a repo version holding only `seen_repos/` loads too. What becomes
 `@champion` is decided by the daily promoter (ADR 0030): a version serves only if it is not worse
 than the one it replaces, and a repo model only if it beats the global model on the same rows.
+
+## Plans
+
+Each tenant is on `free` or `pro` (`tenants.plan`, default `free`). What a plan gets is defined once, in
+the view `plan_entitlements` (`infra/db/migrations/20261204000001_tenant_plan.sql`); `scorer/plans.py`
+reads it with the tenant's row and caches it per tenant for `PLAN_CACHE_SECONDS`.
+
+| Plan | Model | Repositories ranked |
+| --- | --- | --- |
+| `free` | the global model only, even when the repo has its own | the 5 earliest added in `repos`; the others are unranked with `plan_limit` |
+| `pro` | the repo's own model when one is registered, else the global one | all |
+
+Fail open: a tenant with no row is on `free`; if the plan cannot be read, the PR is scored with the
+global model and no repository is held back. There is no billing yet: an admin sets a plan by hand,
+
+```sql
+UPDATE tenants SET plan = 'pro' WHERE tenant_id = '<installation id>';
+```
+
+and the scorer picks it up within `PLAN_CACHE_SECONDS`. Billing (Stripe) will own the column later.
 
 On a model the trainer produced (both bundle kinds), this scorer and `riffle_scorer.bundle` give identical
 probabilities (checked on 60 PRs, difference 0).
@@ -62,6 +82,7 @@ probabilities (checked on 60 PRs, difference 0).
 | --- | --- |
 | An outside contributor's PR, with a model loaded | Ranked: `rank_score`, `rank_band`, the probabilities, and the 161 inputs in the score log |
 | A bot or a confirmed maintainer | Unranked, `not_outside_contributor`. The model is trained and evaluated on outside contributors only |
+| A repo outside the tenant's plan limit (free: the 6th repo added and later) | Unranked, `plan_limit`. Still stored and shown |
 | No model yet (none uploaded, or MLflow never answered) | Unranked, `model_unavailable` |
 | The row breaks its contract, or comes from a miner MAJOR version other than the model's `miner_version` tag | Unranked, `invalid_input` |
 | Scoring raises (for example, Postgres cannot be read for the history) | Retried. On the 3rd delivery: unranked, `scoring_failed` |
@@ -115,6 +136,7 @@ the Application (`infra/k8s/apps/staging/21-scorer.yaml`).
 | `MODEL_FIRST_WAIT_SECONDS` | — | `300` (how long the first model check may take before messages are pulled) |
 | `WORKERS`, `TENANT_MAX_IN_FLIGHT` | Application | `16`, `WORKERS / 4` |
 | `HISTORY_CACHE_SECONDS` | — | `300` |
+| `PLAN_CACHE_SECONDS` | — | `300` (how soon a plan change by hand takes effect) |
 | `HEALTH_PORT`, `METRICS_PORT` | — | `8080`, `9090` |
 
 Google credentials come from Workload Identity: the pod runs as the `scorer` service account. It may
@@ -164,6 +186,7 @@ kubectl -n riffle-serving logs deploy/scorer -c scorer | grep '"scored"'
 | `scorer/scoring.py` | One message: checks, fail open, store then publish, the outgoing messages |
 | `scorer/predict.py` | The training notebook's model code, and scoring one PR with its history |
 | `scorer/models.py` | The repo's own champion or the global one from MLflow, in memory, swapped whole |
+| `scorer/plans.py` | The tenant's plan and its entitlements (`plan_entitlements`), cached |
 | `scorer/history.py` | The repo's earlier rows from `mined_prs` (tenant rows and the public corpus) |
 | `scorer/ranking.py` | `rank_score` and bands |
 | `scorer/store.py` | `score_results`, with row-level security |

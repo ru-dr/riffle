@@ -1,16 +1,19 @@
 import Link from "next/link";
 import { Mark } from "./mark";
 import { BASE_PATH } from "@/lib/auth";
+import { PLAN_LABEL, type Plan } from "@/lib/queries";
 import type { Installation, Session } from "@/lib/session";
 
-/** The page frame: brand, org switcher, the signed-in user. */
+/** The page frame: brand, org switcher with the current account's plan, the signed-in user. */
 export function Shell({
   session,
   current,
+  plan,
   children,
 }: {
   session?: Session | null;
   current?: Installation;
+  plan?: Plan["plan"];
   children: React.ReactNode;
 }) {
   return (
@@ -27,6 +30,7 @@ export function Shell({
                 /
               </span>
               <OrgSwitcher installations={session.installations} current={current} />
+              {current && plan && <PlanBadge plan={plan} />}
             </>
           )}
           <div className="ml-auto flex items-center gap-3 text-sm">
@@ -92,6 +96,19 @@ function OrgSwitcher({ installations, current }: { installations: Installation[]
         </div>
       </div>
     </details>
+  );
+}
+
+function PlanBadge({ plan }: { plan: Plan["plan"] }) {
+  return (
+    <span
+      title={`This account is on the ${PLAN_LABEL[plan]} plan`}
+      className={`rounded-sm border px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wider ${
+        plan === "pro" ? "border-accent text-accent" : "text-grey"
+      }`}
+    >
+      {PLAN_LABEL[plan]}
+    </span>
   );
 }
 

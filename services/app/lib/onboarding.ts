@@ -13,7 +13,7 @@ export type Stage =
   | "waiting"
   | "ready";
 
-export function stage(o: Overview): Stage {
+export function stage(o: Pick<Overview, "tenant" | "repos" | "scores">): Stage {
   if (!o.tenant) return "registering";
   if (o.tenant.status === "suspended") return "suspended";
   if (o.tenant.status === "deleting") return "deleting";

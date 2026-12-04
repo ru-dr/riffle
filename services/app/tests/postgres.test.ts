@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client, Pool } from "pg";
 import { withTenant, type Connector } from "../lib/db";
-import { openQueue, overview, prHistory } from "../lib/queries";
+import { openQueue, overview, prHistory, tenantPlan } from "../lib/queries";
 import { applyEvent, type InstallationEvent } from "../worker/installations";
 
 const URL_ = process.env.APP_TEST_DATABASE_URL;
@@ -92,6 +92,26 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect((await prHistory("48213", "acme-corp/web", 1, db)).map((s) => s.delivery_id)).toEqual(["s2", "s1"]);
     expect(await prHistory("48213", "other/web", 1, db)).toEqual([]);
     expect((await openQueue("99", db)).map((s) => s.delivery_id)).toEqual(["s5"]);
+  });
+
+  test("plans: free by default, pro set by hand; the history window follows the plan", async () => {
+    expect(await tenantPlan("48213", db)).toEqual({ plan: "free", max_repos: 5, history_days: 30 });
+    expect((await overview("48213", db)).plan.plan).toBe("free");
+    await admin.query(
+      `INSERT INTO score_results (delivery_id, tenant_id, repo, pr_number, head_sha, unranked_reason, scored_at)
+       VALUES ('old', '48213', 'acme-corp/web', 7, $1, 'plan_limit', now() - interval '40 days')`,
+      ["b".repeat(40)],
+    );
+    expect(await prHistory("48213", "acme-corp/web", 7, db)).toEqual([]); // older than free's 30 days
+    await admin.query("UPDATE tenants SET plan = 'pro' WHERE tenant_id = '48213'");
+    try {
+      expect(await tenantPlan("48213", db)).toEqual({ plan: "pro", max_repos: null, history_days: 365 });
+      expect((await prHistory("48213", "acme-corp/web", 7, db)).map((s) => s.delivery_id)).toEqual(["old"]);
+      await expect(admin.query("UPDATE tenants SET plan = 'gold' WHERE tenant_id = '48213'")).rejects.toThrow(/check/);
+    } finally {
+      await admin.query("UPDATE tenants SET plan = 'free' WHERE tenant_id = '48213'");
+      await admin.query("DELETE FROM score_results WHERE delivery_id = 'old'");
+    }
   });
 
   test("row-level security holds even if a query forgets its WHERE", async () => {

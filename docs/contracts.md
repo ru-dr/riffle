@@ -75,12 +75,14 @@ Earlier drafts (1–4) were never merged and need no migration.
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.1 | 2026-12-04 |  gains : the repo is outside the tenant's plan limit (free ranks the 5 earliest-added repos; migration ). Consumers show it like any other unranked reason |
 | 1.0 | 2026-11-27 | First schema file for what the scorer stores and publishes on `score-results`: the outcome probabilities, reasons and labels of setup G, `rank_score` with its `rank_mode` and band, `model_version` with `miner_version`, and the unranked reasons (`model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`). Replaces the root README's `risk_score` shape; `score_results` follows in migration `20261127000002` |
 
 ## `score_log.schema.json`
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.1 | 2026-12-04 |  gains , as in  1.1 |
 | 1.0 | 2026-11-27 | One row per score with the model's inputs, published on `score-log` after the score is stored (ADR 0024) |
 
 ## `installation_event.schema.json`

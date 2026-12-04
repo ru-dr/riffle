@@ -6,7 +6,7 @@ import { ButtonLink, Band, Notice, Prob, Unranked, When } from "@/components/ui"
 import { BASE_PATH, requireInstallation } from "@/lib/auth";
 import { config, installUrl } from "@/lib/github";
 import { stage } from "@/lib/onboarding";
-import { openQueue, overview, QUEUE_DAYS, type Overview } from "@/lib/queries";
+import { openQueue, overview, PLAN_LABEL, QUEUE_DAYS, rankedRepos, type Overview } from "@/lib/queries";
 import { buildQueue, MODE_LABEL, type Queue, type Score } from "@/lib/ranking";
 
 export async function generateMetadata({ params }: { params: Promise<{ installation: string }> }) {
@@ -40,6 +40,7 @@ export default async function QueuePage({
   }
 
   const s = stage(info);
+  const ranked = rankedRepos(info);
   const total = queue.ranked.reduce((n, g) => n + g.items.length, 0) + queue.unranked.length;
   const github = config().githubUrl;
   const settings = `${github}/${installation.account_type === "User" ? "settings" : `organizations/${installation.account_login}/settings`}/installations/${id}`;
@@ -51,7 +52,10 @@ export default async function QueuePage({
           <h1 className="text-xl font-semibold tracking-tight">Review queue</h1>
           <p className="mt-1 text-sm text-nickel">
             {installation.account_login}
-            {info.repos > 0 && ` · ${info.repos} ${info.repos === 1 ? "repository" : "repositories"}`}
+            {info.repos > 0 &&
+              (ranked < info.repos
+                ? ` · ${ranked} of ${info.repos} repositories ranked on ${PLAN_LABEL[info.plan.plan]}`
+                : ` · ${info.repos} ${info.repos === 1 ? "repository" : "repositories"}`)}
             {s === "ready" && ` · ${total} open ${total === 1 ? "pull request" : "pull requests"}`}
           </p>
         </div>

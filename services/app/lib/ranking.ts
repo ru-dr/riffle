@@ -11,7 +11,8 @@ export type UnrankedReason =
   | "model_unavailable"
   | "not_outside_contributor"
   | "scoring_failed"
-  | "invalid_input";
+  | "invalid_input"
+  | "plan_limit";
 
 /** One row of score_results, the columns the dashboard shows (contracts/score_result.schema.json). */
 export interface Score {
@@ -52,6 +53,7 @@ export const UNRANKED_LABEL: Record<UnrankedReason, string> = {
   not_outside_contributor: "Not scored: author is a maintainer",
   scoring_failed: "Scoring failed",
   invalid_input: "Could not read this PR's features",
+  plan_limit: "Outside the free plan's 5 repositories",
 };
 
 export function isRanked(s: Score): boolean {

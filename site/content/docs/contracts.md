@@ -60,7 +60,7 @@ Written by `scorer` after the score is stored, read by `app`. The full list of k
   "model_version":        "riffle-outcome-setup-g/7/new_repos, pinned for this request",
   "miner_version":        "7.2.2",
   "layer_weight":         0.0,
-  "unranked_reason":      "model_unavailable | not_outside_contributor | scoring_failed | invalid_input | null",
+  "unranked_reason":      "model_unavailable | not_outside_contributor | scoring_failed | invalid_input | plan_limit | null",
   "explanation":          "string or null",
   "scored_at":            "RFC3339 timestamp"
 }

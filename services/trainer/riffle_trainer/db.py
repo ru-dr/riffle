@@ -124,6 +124,15 @@ class Database:
                 log.warning("database read failed (attempt %s/%s): %s", attempt, self.retries, err)
                 time.sleep(wait)
 
+    def repo_model_allowed(self, tenant_id: str) -> bool:
+        """Whether the tenant's plan includes a repo's own model (plan_entitlements.repo_model: pro, not free).
+        The entitlements are defined once, in the view of migration 20261204000001; a tenant with no row is free."""
+        frame, _, _ = self._run(
+            "SELECT e.repo_model FROM plan_entitlements e WHERE e.plan = "
+            "COALESCE((SELECT t.plan FROM tenants t WHERE t.tenant_id = %s), 'free')",
+            [str(tenant_id)], tenant_id=tenant_id)
+        return bool(len(frame) and frame.iloc[0, 0])
+
     def latest(self, rows: int, repo: str | None = None, on_batch=None, tenant_id: str | None = None) -> Fetched:
         """The latest `rows` PRs (of one repo when given), plus the older PRs their history is counted from.
         With `tenant_id`, the tenant's own rows are read as well as the public corpus."""

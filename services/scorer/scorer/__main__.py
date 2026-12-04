@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
-from . import history, models, scoring, store
+from . import history, models, plans, scoring, store
 
 MESSAGES = Counter("riffle_scorer_messages_total", "PrFeatures messages handled", ["tenant", "result"])
 LATENCY = Histogram("riffle_scorer_latency_seconds", "Time to handle one message", ["result"],
@@ -170,7 +170,7 @@ def run():
         models=model_store, history=history.from_env(db), store=db,
         publisher=Publisher(project, {"score-results": env["TOPIC_SCORE_RESULTS"],
                                       "score-log": env["TOPIC_SCORE_LOG"]}),
-        contracts=scoring.Contracts())
+        contracts=scoring.Contracts(), plans=plans.from_env(db))
 
     from google.cloud import pubsub_v1
     from google.cloud.pubsub_v1.subscriber.scheduler import ThreadScheduler

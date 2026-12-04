@@ -56,7 +56,9 @@ class FakeCursor:
             self.state["failures"] += 1
             raise ConnectionError("server closed the connection unexpectedly")
         t = self.table
-        if "ORDER BY" in sql:
+        if "plan_entitlements" in sql:                     # the tenant's plan: free unless the test says pro
+            t = pd.DataFrame({"repo_model": [self.state.get("repo_model", False)]})
+        elif "ORDER BY" in sql:
             if params[0] is not None and len(params) == 2:
                 t = t[t["repo"] == params[0]]
             t = t.sort_values("created_at", ascending=False).head(params[-1])
@@ -228,6 +230,35 @@ def test_a_job_for_a_repo_needs_its_tenant(tmp_path):
 def test_a_global_job_takes_no_tenant(tmp_path):
     with pytest.raises(ValueError, match="tenant_id"):
         a_trainer(tmp_path).submit("global", 100, tenant_id="48213")
+
+
+def test_a_free_tenant_gets_no_repo_model(tmp_path):
+    """Repo models are a pro entitlement (plan_entitlements, migration 20261204000001); the scorer would not use one
+    for a free tenant."""
+    trainer = a_trainer(tmp_path)
+    with pytest.raises(ValueError, match="plan"):
+        trainer.submit("repo", 100, repo="o/a", tenant_id="48213")
+    assert trainer.recent() == []
+    plan_read = [p for sql, p in trainer.db.state["executed"] if "app.tenant_id" in sql]
+    assert plan_read == [("48213",)]                     # read as the tenant, under row-level security
+
+
+def test_a_pro_tenant_gets_a_repo_job(tmp_path):
+    trainer = a_trainer(tmp_path)
+    trainer.db.state["repo_model"] = True
+    job = trainer.submit("repo", 100, repo="o/a", tenant_id="48213")
+    assert job.scope == "repo" and job.tenant_id == "48213"
+    wait_for(job)
+
+
+def test_an_unreadable_plan_is_treated_as_free(tmp_path, monkeypatch):
+    trainer = a_trainer(tmp_path)
+
+    def down(tenant_id):
+        raise ConnectionError("postgres down")
+    monkeypatch.setattr(trainer.db, "repo_model_allowed", down)
+    with pytest.raises(ValueError, match="plan"):
+        trainer.submit("repo", 100, repo="o/a", tenant_id="48213")
 
 
 def test_a_tenant_read_sets_the_tenant_before_every_statement():

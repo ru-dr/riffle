@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://riffle.dev/contracts/score_log.schema.json",
   "title": "Score log row",
-  "x-riffle-version": "1.0",
+  "x-riffle-version": "1.1",
   "description": "One row per score the scorer writes, with the features it saw (ADR 0024): published on score-log after the result is committed, batched into Parquet per tenant and day by the score-log writer, never rewritten. Training reads it beside the miner's rows; a row is used only with the miner version it records.",
   "type": "object",
   "additionalProperties": false,
@@ -110,6 +110,7 @@
         "not_outside_contributor",
         "scoring_failed",
         "invalid_input",
+        "plan_limit",
         null
       ],
       "description": "Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open)"

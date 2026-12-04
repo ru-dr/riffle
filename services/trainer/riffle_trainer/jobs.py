@@ -15,6 +15,7 @@ nothing to fail against.
 """
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
@@ -29,6 +30,7 @@ import outcome_features as OF
 from . import publish, tenant, train as T
 from .db import Database
 
+log = logging.getLogger("riffle.trainer.jobs")
 GLOBAL, REPO = "global", "repo"
 #: A global run fits both bundles from nothing; a repo run continues the champion into one bundle, which the
 #: scorer picks for a tenant model (riffle_scorer.registry.bundle_name).
@@ -96,6 +98,9 @@ class Trainer:
                              "(set RIFFLE_ALLOW_GLOBAL=1 for an experiment)")
         if scope == GLOBAL and tenant_id:
             raise ValueError("a global model reads the public corpus only; tenant_id is for repo models")
+        if scope == REPO and not self._repo_model_allowed(tenant_id):
+            raise ValueError(f"tenant {tenant_id} is not on a plan with repo models (pro); the scorer uses the "
+                             "global model for it")
         job = Job(scope, int(rows), repo=repo, seeds=int(seeds), model=model, tenant_id=tenant_id)
         with self._lock:
             self.jobs[job.id] = job
@@ -105,6 +110,15 @@ class Trainer:
             self.order = self.order[-self.keep:]
         threading.Thread(target=self._run, args=(job,), daemon=True, name=f"train-{job.id}").start()
         return job
+
+    def _repo_model_allowed(self, tenant_id) -> bool:
+        """Only pro tenants get repo models (plan_entitlements). If the plan cannot be read, the tenant is treated as
+        free: no model is trained, which costs nothing, as the scorer would not use it for a free tenant anyway."""
+        try:
+            return self.db.repo_model_allowed(tenant_id)
+        except Exception:  # noqa: BLE001
+            log.warning("plan not read for tenant %s; treated as free", tenant_id, exc_info=True)
+            return False
 
     def get(self, job_id) -> Job | None:
         return self.jobs.get(job_id)

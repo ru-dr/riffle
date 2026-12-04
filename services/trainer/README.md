@@ -26,7 +26,10 @@ curl -XPOST localhost:8081/train -H 'content-type: application/json' \
 # {"job": "7f2a91c0b4d3", "state": "queued", "queued_behind": false, "follow": "/jobs/7f2a91c0b4d3"}
 ```
 
-In service the trainer trains **repo models only**. The global model is trained by the weekly training CronJob
+In service the trainer trains **repo models only**, and only for tenants on the `pro` plan
+(`plan_entitlements.repo_model`, migration `20261204000001`): a repo job for a free tenant, or one whose
+plan cannot be read, is refused with 422, as the scorer would score that tenant with the global model
+anyway. Set a plan by hand as an admin: `UPDATE tenants SET plan = 'pro' WHERE tenant_id = '<installation id>'`. The global model is trained by the weekly training CronJob
 (`infra/k8s/platform/training`), whose versions carry the bias gates `promote.py` waits for (ADR 0030); a global
 run here could register a version but never serve. `RIFFLE_ALLOW_GLOBAL=1` enables `"scope": "global"` for an
 experiment.

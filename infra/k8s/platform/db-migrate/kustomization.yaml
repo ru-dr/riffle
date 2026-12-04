@@ -16,6 +16,7 @@ configMapGenerator:
       - ../../../db/migrations/20261129000001_mined_prs.sql
       - ../../../db/migrations/20261203000001_corpus_loader.sql
       - ../../../db/migrations/20261203000002_outcome_prs.sql
+      - ../../../db/migrations/20261204000001_tenant_plan.sql
   - name: db-grants
     files:
       - grants.sql

@@ -6,7 +6,7 @@ import jsonschema
 import pytest
 
 from conftest import FakeHistory, FakePublisher, FakeStore, contract
-from scorer import models, predict, scoring
+from scorer import models, plans, predict, scoring
 
 
 @pytest.fixture(scope="module")
@@ -142,3 +142,89 @@ def test_a_repo_scored_by_its_own_model_says_so(fakes, loaded, message):
     result, log = check_published(fakes["publisher"], message["delivery_id"])
     assert result["model_version"] == "riffle-outcome-acme-corp-payments/3/seen_repos"
     assert result["layer_weight"] == 1.0 and log["layer_weight"] == 1.0
+
+
+# ---- plans: free gets the global model and 5 repos; pro gets the repo's own model and every repo
+
+class Plans:
+    def __init__(self, plan):
+        self.plan = plan
+
+    def get(self, tenant_id):
+        return self.plan
+
+
+FREE = plans.Plan("free", repo_model=False, max_repos=5,
+                  ranked_repos=("o/a", "o/b", "o/c", "o/d", "acme-corp/payments"))
+PRO = plans.Plan("pro", repo_model=True)
+
+
+def with_plan(fakes, loaded, plan):
+    repo_model = models.Loaded(model_version="riffle-outcome-acme-corp-payments/3/seen_repos", version="3",
+                               variant=loaded.variant, miner_version=None, source="repo")
+    return scoring.Scorer(models=Models(loaded, repo_model), history=fakes["history"], store=fakes["store"],
+                          publisher=fakes["publisher"], contracts=scoring.Contracts(), plans=Plans(plan))
+
+
+def test_a_free_tenant_is_scored_by_the_global_model_even_when_the_repo_has_its_own(fakes, loaded, message):
+    assert with_plan(fakes, loaded, FREE).handle(json.dumps(message).encode()) == "ranked"
+    result, _ = check_published(fakes["publisher"], message["delivery_id"])
+    assert result["model_version"] == "riffle-outcome-setup-g/7/new_repos" and result["layer_weight"] == 0
+
+
+def test_a_pro_tenant_is_scored_by_the_repos_own_model(fakes, loaded, message):
+    assert with_plan(fakes, loaded, PRO).handle(json.dumps(message).encode()) == "ranked"
+    result, _ = check_published(fakes["publisher"], message["delivery_id"])
+    assert result["model_version"] == "riffle-outcome-acme-corp-payments/3/seen_repos"
+
+
+def test_a_repo_past_the_free_limit_is_unranked_not_hidden(fakes, loaded, message):
+    full = plans.Plan("free", repo_model=False, max_repos=5, ranked_repos=("o/a", "o/b", "o/c", "o/d", "o/e"))
+    assert with_plan(fakes, loaded, full).handle(json.dumps(message).encode()) == "plan_limit"
+    result, _ = check_published(fakes["publisher"], message["delivery_id"])
+    assert result["unranked_reason"] == "plan_limit" and result["model_version"] is None
+    assert message["delivery_id"] in fakes["store"].rows        # fail open: stored and shown
+
+
+def test_pro_ranks_every_repo_and_free_under_its_limit_ranks_any():
+    assert PRO.ranks("o/z")
+    assert plans.Plan("free", False, 5, ("o/a", "o/b")).ranks("o/z")      # 2 of 5 used: room left
+    assert FREE.ranks("ACME-corp/Payments") and not FREE.ranks("o/z")
+
+
+class PlanRows:
+    """Store.query for the plan: raises while answer is None (Postgres down)."""
+
+    def __init__(self, answer=None):
+        self.calls, self.answer = 0, answer
+
+    def query(self, tenant_id, sql, params):
+        self.calls += 1
+        if self.answer is None:
+            raise RuntimeError("postgres down")
+        return ["plan", "repo_model", "max_repos", "ranked_repos"], [self.answer]
+
+
+def test_an_unreadable_plan_scores_as_free_with_no_limit_and_is_read_again():
+    s = PlanRows()
+    ps = plans.PlanStore(s)
+    assert ps.get("48213") == plans.UNKNOWN and ps.get("48213") == plans.UNKNOWN
+    assert plans.UNKNOWN.ranks("any/repo") and not plans.UNKNOWN.repo_model
+    assert s.calls == 2                                         # a failure is not cached
+
+
+def test_an_unreadable_plan_still_scores_with_the_global_model(fakes, loaded, message):
+    s = with_plan(fakes, loaded, None)
+    s.plans = plans.PlanStore(PlanRows())
+    assert s.handle(json.dumps(message).encode()) == "ranked"
+    assert fakes["publisher"].sent[0][1]["model_version"] == "riffle-outcome-setup-g/7/new_repos"
+
+
+def test_a_plan_is_cached_per_tenant():
+    t = [0.0]
+    s = PlanRows(answer=("pro", True, None, None))
+    ps = plans.PlanStore(s, cache_seconds=60, now=lambda: t[0])
+    assert ps.get("48213") == PRO and ps.get("48213") == PRO and s.calls == 1
+    t[0] = 61
+    ps.get("48213")
+    assert s.calls == 2

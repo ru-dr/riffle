@@ -42,6 +42,14 @@ All under the base path `/app` (the Gateway routes `/app` here unchanged).
 "Open" PR: nothing records PR state yet (`outcome-events` are not published), so the queue shows PRs
 scored in the last 60 days that have no `closed_at` in the tenant's own `mined_prs` row.
 
+Plans (`tenants.plan`, entitlements in the view `plan_entitlements`, `infra/db/README.md`): the
+header shows the account's plan ("Free" or "Pro") beside the org switcher. On free, when the
+installation has more repositories than the plan ranks, the queue says "N of M repositories ranked
+on Free"; PRs of the others are still listed, unranked with "Outside the free plan's 5
+repositories". A PR's score history goes back `history_days` (free 30, pro 365). There is no
+billing page; a plan is set by hand as an admin:
+`UPDATE tenants SET plan = 'pro' WHERE tenant_id = '<installation id>'`.
+
 Onboarding states on the queue page (`lib/onboarding.ts`): no `tenants` row yet ("setting up: being
 registered"), a row but no scores ("waiting for the first pull request"), suspended, uninstalled
 (30-day grace, ADR 0032).
@@ -131,7 +139,7 @@ CI: job `app` in `.github/workflows/ci.yml` (the tests on Postgres, then the bui
 ## Not built yet
 
 - Teams and roles inside Riffle: every user who can see an installation on GitHub sees its whole queue.
-- Billing, and per-installation settings (`org_config`): no pages; settings still come from defaults.
+- Billing (plans are set by hand, see above), and per-installation settings (`org_config`): no pages; settings still come from defaults.
 - PR comments.
 - The tenant workflow on Argo Workflows (ADR 0032): deletion after the grace period, data keys, backfill.
 - Metrics (`/metrics`) and traces.
