@@ -33,7 +33,7 @@ All under the base path `/app` (the Gateway routes `/app` here unchanged).
 | Path | |
 | --- | --- |
 | `/app` | Sign in; then the account list (straight to the queue when there is only one), or "install the App" when there is none |
-| `/app/i/<installation id>` | The queue: the latest score of each open PR, highest `rank_score` first, one list per `rank_mode` (scores of different modes are not comparable); title, author, age and size from GitHub (one GraphQL call), band, the three outcome probabilities as one bar, the rank with how it was computed on hover. Filters by repository and band (links, no client script). Unranked PRs follow with their reason (fail open) |
+| `/app/i/<installation id>` | The queue: the latest score of each open PR, highest `rank_score` first, one list per `rank_mode` (scores of different modes are not comparable); title, author, age, size, files and the head commit's CI state from GitHub (one GraphQL call), band, the three outcome probabilities as one bar (with their numbers on wide screens), the rank with how it was computed on hover. Filters by repository and band (links, no client script). Unranked PRs follow with their reason (fail open) |
 | `/app/i/<id>/<owner>/<repo>/pull/<n>` | One PR: title, author, branches and size from GitHub; how its rank and band were computed (the scorer's rule with this score's numbers, the band against the repo's other PRs, the model); the files changed as a highlighted diff; CI on the head commit; the services' activity from Loki; the score history |
 | `/app/i/<id>/repos` | The installation's repositories and how much was scored in each |
 | `/app/i/<id>/settings` | The ranking settings in force (the defaults; not editable yet) |
@@ -85,7 +85,7 @@ Metadata. A missing permission shows in its panel ("cannot read checks here yet"
 | --- | --- |
 | PR header, files changed | `GET /repos/{o}/{r}/pulls/{n}`, `/pulls/{n}/files` (up to 300 files; a file shows at most 400 diff lines and the page 3000, the rest links to GitHub; `lib/diff.ts`) |
 | Checks | `GET /repos/{o}/{r}/commits/{sha}/check-runs` and `/status` on the head commit; Riffle's own check run first (`lib/checks.ts`) |
-| Queue titles | One GraphQL query with an alias per PR (`lib/pulls.ts` `prMeta`) |
+| Queue titles, sizes, CI | One GraphQL query with an alias per PR (`lib/pulls.ts` `prMeta`); the CI column is the head commit's `statusCheckRollup`, null without Checks read |
 | Activity | Loki `query_range`, `{namespace=~"riffle-.*"} \|= "<delivery id>"` for the PR's newest 10 deliveries over 7 days; the services' JSON lines become steps (`lib/activity.ts`). `LOKI_URL` unset or Loki down: "activity unavailable" |
 | How the score was computed | The scorer's rule restated in `lib/explain.ts` (change it with `services/scorer/scorer/ranking.py`), and the repo's other scores read like the scorer's `RECENT` query |
 
@@ -157,7 +157,7 @@ CI: job `app` in `.github/workflows/ci.yml` (the tests on Postgres, then the bui
 | Folder | |
 | --- | --- |
 | `app/` | Pages and route handlers (App Router) |
-| `components/` | The page frame with the org switcher, small UI pieces, the brand mark (a copy of the site's) |
+| `components/` | The page frame (a sidebar from `lg`, a top bar with tabs below it; the content column is fluid), the org switcher, small UI pieces, the brand mark (a copy of the site's; the brand gradient is used only for the mark, the PR header's top rule and the rank tile) |
 | `lib/` | `db.ts` (tenant transactions), `queries.ts`, `ranking.ts` (queue order), `session.ts`, `github.ts`, `auth.ts`, `onboarding.ts` |
 | `worker/` | The installation worker and its Pub/Sub client |
 | `tests/` | `bun test` |

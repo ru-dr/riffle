@@ -34,7 +34,7 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
 
   return (
     <Card title="How this score was computed" aside={s.rank_mode ? MODE_LABEL[s.rank_mode] : undefined} id="explain">
-      <div className="grid gap-px bg-stroke md:grid-cols-3">
+      <div className="grid gap-px bg-stroke @4xl:grid-cols-3">
         {/* 1. The model's three probabilities */}
         <Step n={1} title="The model predicts three outcomes">
           {s.p_lands_clean !== null && s.p_lands_after_rework !== null && s.p_goes_nowhere !== null ? (
@@ -111,7 +111,7 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
         </Step>
       </div>
 
-      <div className="grid gap-4 border-t px-4 py-4 text-[13px] leading-6 text-nickel md:grid-cols-2">
+      <div className="grid gap-4 border-t px-4 py-4 text-[13px] leading-6 text-nickel @2xl:grid-cols-2">
         <div>
           <h3 className="mb-1 text-[12px] font-medium uppercase tracking-wider text-grey">Model</h3>
           {model ? (

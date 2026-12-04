@@ -1,16 +1,68 @@
 "use client";
-// The installation's sections. A client component only to mark the current one.
+// The installation's sections: tabs under the top bar on small screens, a vertical list in the
+// sidebar from lg. A client component only to mark the current one.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export function NavTabs({ id }: { id: string }) {
-  const path = usePathname();
+const ICON: Record<string, React.ReactNode> = {
+  Queue: <path d="M3 4.5h10M3 8h10M3 11.5h6" />,
+  Repositories: (
+    <>
+      <path d="M4 2.5h7.5a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1v-9a1 1 0 011-1z" />
+      <path d="M3 10.5h9.5M6 2.5v8" />
+    </>
+  ),
+  Settings: (
+    <>
+      <path d="M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6" />
+      <circle cx="10" cy="5" r="1.5" />
+      <circle cx="6" cy="11" r="1.5" />
+    </>
+  ),
+};
+
+function sections(id: string, path: string) {
   const base = `/i/${id}`;
-  const tabs = [
+  return [
     { href: base, label: "Queue", current: path === base || /\/pull\/\d+$/.test(path) },
     { href: `${base}/repos`, label: "Repositories", current: path.startsWith(`${base}/repos`) },
     { href: `${base}/settings`, label: "Settings", current: path.startsWith(`${base}/settings`) },
   ];
+}
+
+export function NavTabs({ id, variant = "tabs" }: { id: string; variant?: "tabs" | "side" }) {
+  const tabs = sections(id, usePathname());
+  if (variant === "side") {
+    return (
+      <nav aria-label="Sections">
+        <ul className="space-y-0.5">
+          {tabs.map((t) => (
+            <li key={t.href}>
+              <Link
+                href={t.href}
+                aria-current={t.current ? "page" : undefined}
+                className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-nickel hover:bg-wash hover:text-ink aria-[current=page]:bg-wash aria-[current=page]:font-medium aria-[current=page]:text-ink"
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  className="h-4 w-4 shrink-0 text-grey"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden
+                >
+                  {ICON[t.label]}
+                </svg>
+                {t.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    );
+  }
   return (
     <nav aria-label="Sections" className="-mb-px flex gap-1 overflow-x-auto">
       {tabs.map((t) => (

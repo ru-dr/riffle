@@ -3,13 +3,14 @@
 // user's own token; if GitHub does not answer, the rows show Riffle's data alone. Read-only: Riffle
 // never merges, approves or hides a PR, so this page offers no such action.
 import Link from "next/link";
+import { StateIcon } from "@/components/pr/ci-panel";
 import { Avatar, Band, ButtonLink, LineDelta, Notice, OutcomeBar, ScoreChip, Unranked, When } from "@/components/ui";
 import { BASE_PATH, requireInstallation } from "@/lib/auth";
 import { config, installUrl } from "@/lib/github";
 import { stage } from "@/lib/onboarding";
-import { prMeta, type PrMeta } from "@/lib/pulls";
+import { prMeta, type CiRollup, type PrMeta } from "@/lib/pulls";
 import { openQueue, overview, PLAN_LABEL, QUEUE_DAYS, rankedRepos, type Overview } from "@/lib/queries";
-import { BAND_LABEL, buildQueue, MODE_LABEL, type Queue, type RankBand, type Score } from "@/lib/ranking";
+import { BAND_LABEL, buildQueue, MODE_LABEL, pct, type Queue, type RankBand, type Score } from "@/lib/ranking";
 
 export async function generateMetadata() {
   return { title: "Queue" };
@@ -171,15 +172,18 @@ export default async function QueuePage({
         <section key={g.mode} aria-labelledby={`mode-${g.mode}`} className="space-y-2">
           <div className="flex items-baseline justify-between gap-3">
             <h2 id={`mode-${g.mode}`} className="text-sm font-semibold text-nickel">
-              {MODE_LABEL[g.mode]}
+              {MODE_LABEL[g.mode]} <span className="tabular font-normal text-grey">{g.items.length}</span>
             </h2>
             <OutcomeKey />
           </div>
-          <ol className="divide-y rounded-lg border bg-surface">
-            {g.items.map((x, i) => (
-              <PrRow key={x.delivery_id} id={id} s={x} meta={meta.get(`${x.repo}#${x.pr_number}`)} position={i + 1} />
-            ))}
-          </ol>
+          <div className="rounded-lg border bg-surface">
+            <ColumnHeads />
+            <ol className="divide-y">
+              {g.items.map((x, i) => (
+                <PrRow key={x.delivery_id} id={id} s={x} meta={meta.get(`${x.repo}#${x.pr_number}`)} position={i + 1} />
+              ))}
+            </ol>
+          </div>
         </section>
       ))}
 
@@ -187,15 +191,18 @@ export default async function QueuePage({
         <section aria-labelledby="unranked" className="space-y-2">
           <div>
             <h2 id="unranked" className="text-sm font-semibold text-nickel">
-              Not ranked
+              Not ranked <span className="tabular font-normal text-grey">{unranked.length}</span>
             </h2>
             <p className="text-sm text-grey">Still in the queue; review them as you normally would.</p>
           </div>
-          <ul className="divide-y rounded-lg border bg-surface">
-            {unranked.map((x) => (
-              <PrRow key={x.delivery_id} id={id} s={x} meta={meta.get(`${x.repo}#${x.pr_number}`)} />
-            ))}
-          </ul>
+          <div className="rounded-lg border bg-surface">
+            <ColumnHeads />
+            <ul className="divide-y">
+              {unranked.map((x) => (
+                <PrRow key={x.delivery_id} id={id} s={x} meta={meta.get(`${x.repo}#${x.pr_number}`)} />
+              ))}
+            </ul>
+          </div>
         </section>
       )}
 
@@ -245,58 +252,154 @@ function OutcomeKey() {
   );
 }
 
+/**
+ * The queue's columns. Below xl a row is a card (title, then band, outcome and rank). From xl it is
+ * a table row on this grid (position, PR, band, outcome, rank, scored); from 3xl (1792px) size and
+ * CI get their own columns and the outcome its numbers. The column heads use the same grid.
+ */
+const COLS =
+  "xl:grid xl:items-center xl:gap-x-4 xl:grid-cols-[1.5rem_minmax(0,1fr)_8.75rem_9rem_4.25rem_4.75rem] " +
+  "3xl:gap-x-5 3xl:grid-cols-[1.75rem_minmax(0,1fr)_7rem_6.5rem_9rem_minmax(12rem,16rem)_4.5rem_5.5rem]";
+
+function ColumnHeads() {
+  return (
+    <div className={`eyebrow hidden border-b px-4 py-2 text-grey xl:grid ${COLS}`} aria-hidden>
+      <span className="text-right">#</span>
+      <span>Pull request</span>
+      <span className="hidden 3xl:block">Size</span>
+      <span className="hidden 3xl:block">CI</span>
+      <span>Band</span>
+      <span>Outcome</span>
+      <span className="text-right">Rank</span>
+      <span className="text-right">Scored</span>
+    </div>
+  );
+}
+
 function PrRow({ id, s, meta, position }: { id: string; s: Score; meta?: PrMeta; position?: number }) {
   const now = new Date();
   const ranked = position !== undefined;
   const href = `/i/${id}/${s.repo}/pull/${s.pr_number}`;
   return (
-    <li className="group relative flex flex-col gap-3 px-4 py-3.5 hover:bg-wash sm:flex-row sm:items-center sm:gap-4">
-      <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
-      {ranked && (
-        <span className="tabular hidden w-6 shrink-0 text-right text-sm text-grey sm:block" aria-label={`Position ${position}`}>
-          {position}
-        </span>
-      )}
-      <Avatar src={meta?.avatar} alt="" size={28} />
-      <div className="min-w-0 flex-1">
-        <Link href={href} className="block truncate text-[15px] font-medium text-ink after:absolute after:inset-0 group-hover:underline">
-          {meta?.title ?? (
-            <span className="whitespace-nowrap">
-              {s.repo}#{s.pr_number}
+    <li className={`group relative flex flex-col gap-3 px-4 py-3.5 hover:bg-wash sm:flex-row sm:items-center sm:gap-4 xl:py-3 ${COLS}`}>
+      <span
+        className="tabular hidden w-6 shrink-0 text-right text-sm text-grey sm:block xl:w-auto"
+        aria-label={ranked ? `Position ${position}` : undefined}
+      >
+        {position ?? ""}
+      </span>
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <Avatar src={meta?.avatar} alt="" size={28} />
+        <div className="min-w-0 flex-1">
+          <Link href={href} className="block truncate text-[15px] font-medium text-ink after:absolute after:inset-0 group-hover:underline">
+            {meta?.title ?? (
+              <span className="whitespace-nowrap">
+                {s.repo}#{s.pr_number}
+              </span>
+            )}
+            {meta?.draft && <span className="ml-2 rounded-full border px-1.5 py-px align-middle text-[11px] font-normal text-grey">Draft</span>}
+          </Link>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-grey">
+            <span className="whitespace-nowrap text-nickel">
+              {s.repo}
+              <span className="text-grey">#{s.pr_number}</span>
             </span>
-          )}
-          {meta?.draft && <span className="ml-2 rounded-full border px-1.5 py-px align-middle text-[11px] font-normal text-grey">Draft</span>}
-        </Link>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-grey">
-          <span className="whitespace-nowrap text-nickel">
-            {s.repo}
-            <span className="text-grey">#{s.pr_number}</span>
-          </span>
-          {meta?.author && <span className="whitespace-nowrap">by {meta.author}</span>}
-          {meta && (
-            <span className="whitespace-nowrap">
-              opened <When at={meta.createdAt} now={now} />
-            </span>
-          )}
-          {meta && <LineDelta add={meta.additions} del={meta.deletions} />}
-          {s.explanation && <span className="block w-full truncate">{s.explanation}</span>}
-        </p>
+            {meta?.author && <span className="whitespace-nowrap">by {meta.author}</span>}
+            {meta && (
+              <span className="whitespace-nowrap">
+                opened <When at={meta.createdAt} now={now} />
+              </span>
+            )}
+            {meta && (
+              <span className="3xl:hidden">
+                <LineDelta add={meta.additions} del={meta.deletions} />
+              </span>
+            )}
+            {meta?.ci && (
+              <span className="3xl:hidden">
+                <CiBadge ci={meta.ci} />
+              </span>
+            )}
+            {s.explanation && <span className="block w-full truncate">{s.explanation}</span>}
+          </p>
+        </div>
       </div>
-      </div>
-      <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-3 pl-10 sm:justify-end sm:pl-0">
-        {ranked ? (
+      <div className="hidden text-[12px] text-grey 3xl:block">
+        {meta ? (
           <>
-            <Band band={s.rank_band} />
-            <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-24" />
-            <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} />
+            <LineDelta add={meta.additions} del={meta.deletions} />
+            <p className="tabular mt-0.5">
+              {meta.files} {meta.files === 1 ? "file" : "files"}
+            </p>
           </>
         ) : (
-          <Unranked reason={s.unranked_reason} />
+          "–"
         )}
-        <span className="whitespace-nowrap text-[12px] text-grey sm:w-20 sm:text-right" title="Scored">
+      </div>
+      <div className="hidden 3xl:block">{meta?.ci ? <CiBadge ci={meta.ci} /> : <span className="text-[12px] text-grey">–</span>}</div>
+      <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-2 pl-10 sm:justify-end sm:gap-3 sm:pl-0 xl:contents">
+        {ranked ? (
+          <>
+            <span className="relative z-10">
+              <Band band={s.rank_band} />
+            </span>
+            <div className="relative z-10 xl:flex xl:flex-col xl:gap-1.5">
+              <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-16 sm:w-24 xl:w-full" />
+              <OutcomeNumbers s={s} />
+            </div>
+            <span className="relative z-10 xl:text-right">
+              <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} />
+            </span>
+          </>
+        ) : (
+          <span className="relative z-10 xl:col-span-3">
+            <Unranked reason={s.unranked_reason} />
+          </span>
+        )}
+        <span className="hidden whitespace-nowrap text-[12px] text-grey sm:inline sm:w-20 sm:text-right xl:w-auto" title="Scored">
           <When at={s.scored_at} now={now} />
         </span>
       </div>
     </li>
+  );
+}
+
+/** The three probabilities under the bar, from 3xl where the column has room for them. */
+function OutcomeNumbers({ s }: { s: Score }) {
+  if (s.p_lands_clean === null || s.p_lands_after_rework === null || s.p_goes_nowhere === null) return null;
+  const n = (dot: string, label: string, p: number) => (
+    <span className="flex items-center gap-1" title={label}>
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />
+      {pct(p)}
+    </span>
+  );
+  return (
+    <span className="tabular hidden justify-between gap-2 text-[11.5px] text-nickel 3xl:flex" aria-hidden>
+      {n("bg-clean", "Lands clean", s.p_lands_clean)}
+      {n("bg-rework", "Lands after rework", s.p_lands_after_rework)}
+      {n("bg-nowhere", "Goes nowhere", s.p_goes_nowhere)}
+    </span>
+  );
+}
+
+const CI: Record<CiRollup, { state: "success" | "failure" | "pending"; label: string }> = {
+  SUCCESS: { state: "success", label: "Passing" },
+  FAILURE: { state: "failure", label: "Failing" },
+  ERROR: { state: "failure", label: "Failing" },
+  PENDING: { state: "pending", label: "Running" },
+  EXPECTED: { state: "pending", label: "Waiting" },
+};
+
+/** The head commit's CI from the queue's one GraphQL call; the PR page has the full list. */
+function CiBadge({ ci }: { ci: CiRollup }) {
+  const c = CI[ci];
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] text-nickel">
+      <span className="sr-only">CI:</span>
+      <span aria-hidden className="flex">
+        <StateIcon state={c.state} />
+      </span>
+      <span>{c.label}</span>
+    </span>
   );
 }

@@ -1,11 +1,15 @@
 @import "tailwindcss";
 
 /* The marketing site's tokens (site/app/globals.css): ink on a warm off-white, hairline strokes,
-   one green accent; its dark palette when the system asks for dark. Flat and sharp: no gradients,
-   small radii. Every colour below is a variable, so the dark block only swaps values. */
+   one green accent; its dark palette when the system asks for dark. Flat and sharp, small radii.
+   The brand gradient (site/public/brand/lockup-gradient.svg) is kept for brand moments only: the
+   mark, the PR header's top rule, the rank tile. Data stays flat. Every colour below is a
+   variable, so the dark block only swaps values. */
 @theme {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  /* Wide monitors: the queue gains its size and CI columns here. */
+  --breakpoint-3xl: 112rem;
   --color-bg: var(--rf-bg);
   --color-surface: var(--rf-surface);
   --color-raised: var(--rf-raised);
@@ -29,6 +33,9 @@
   --color-add-wash: var(--rf-add-wash);
   --color-del: var(--rf-del);
   --color-del-wash: var(--rf-del-wash);
+  --color-brand-1: var(--rf-brand-1);
+  --color-brand-2: var(--rf-brand-2);
+  --color-brand-3: var(--rf-brand-3);
 }
 
 :root {
@@ -55,6 +62,10 @@
   --rf-del: #a3262e;
   --rf-del-wash: rgba(163, 38, 46, 0.08);
   --rf-shadow: 0 4px 16px rgba(22, 23, 29, 0.08), 0 1px 2px rgba(22, 23, 29, 0.06);
+  --rf-brand-1: #27187e;
+  --rf-brand-2: #758bfd;
+  --rf-brand-3: #aeb8fe;
+  --rf-focus: #758bfd;
   color-scheme: light;
 }
 
@@ -83,6 +94,11 @@
     --rf-del: #f4a2a8;
     --rf-del-wash: rgba(244, 162, 168, 0.1);
     --rf-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    /* #27187e disappears on the dark background: the dark gradient starts at its middle stop. */
+    --rf-brand-1: #5a6cf0;
+    --rf-brand-2: #758bfd;
+    --rf-brand-3: #aeb8fe;
+    --rf-focus: #aeb8fe;
     color-scheme: dark;
   }
 }
@@ -101,6 +117,39 @@ body {
 
 ::selection {
   background-color: rgba(15, 122, 79, 0.22);
+}
+
+/* One visible focus ring for every control, in the brand's periwinkle. */
+:where(a, button, summary, select, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--rf-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Brand moments: a gradient rule, gradient text and a gradient-ringed tile. */
+.brand-rule {
+  background: linear-gradient(90deg, var(--rf-brand-1), var(--rf-brand-2) 50%, var(--rf-brand-3));
+}
+.brand-text {
+  /* Two stops only: the pale third stop is below 3:1 on the light background. */
+  background: linear-gradient(100deg, var(--rf-brand-1), var(--rf-brand-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.brand-ring {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
+    linear-gradient(120deg, var(--rf-brand-1), var(--rf-brand-2) 55%, var(--rf-brand-3)) border-box;
+}
+
+/* The site's small mono label (the "Docs" tag next to its logo). */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .tabular {

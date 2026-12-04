@@ -13,7 +13,7 @@ import { requireInstallation } from "@/lib/auth";
 import { config } from "@/lib/github";
 import { getPull, type GhResult, type Pull } from "@/lib/pulls";
 import { prHistory } from "@/lib/queries";
-import { isRanked, type Score } from "@/lib/ranking";
+import { isRanked, pct, type RankBand, type Score } from "@/lib/ranking";
 
 type Params = { installation: string; owner: string; repo: string; number: string };
 
@@ -67,28 +67,48 @@ export default async function PrPage({ params }: { params: Promise<Params> }) {
 
       <Header pull={pull} fullName={fullName} pr={pr} prUrl={prUrl} latest={latest} now={now} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-6">
-          <Suspense fallback={<Card title="How this score was computed"><PanelSkeleton rows={3} label="Loading the explanation" /></Card>}>
-            <ExplainPanel tenantId={id} s={latest} />
-          </Suspense>
-          <Suspense fallback={<Card title="Files changed"><PanelSkeleton rows={6} label="Loading the files" /></Card>}>
-            <DiffPanel token={session.token} repo={fullName} number={pr} prUrl={prUrl} />
-          </Suspense>
+      {/* One column below xl, in reading order (explanation, checks, files, activity, history): the
+          two column wrappers are `display: contents` there and each panel carries its order. From xl
+          the wrappers are the main column and the right rail. */}
+      <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="contents xl:block xl:min-w-0 xl:space-y-6">
+          <div className="@container order-1 min-w-0">
+            <Suspense fallback={<Card title="How this score was computed"><PanelSkeleton rows={3} label="Loading the explanation" /></Card>}>
+              <ExplainPanel tenantId={id} s={latest} />
+            </Suspense>
+          </div>
+          <div className="order-3 min-w-0">
+            <Suspense fallback={<Card title="Files changed"><PanelSkeleton rows={6} label="Loading the files" /></Card>}>
+              <DiffPanel token={session.token} repo={fullName} number={pr} prUrl={prUrl} />
+            </Suspense>
+          </div>
         </div>
-        <aside className="min-w-0 space-y-6">
-          <Suspense fallback={<Card title="Checks"><PanelSkeleton rows={4} label="Loading the checks" /></Card>}>
-            <CiPanel token={session.token} repo={fullName} sha={headSha} prUrl={prUrl} />
-          </Suspense>
-          <Suspense fallback={<Card title="Activity"><PanelSkeleton rows={4} label="Loading the activity" /></Card>}>
-            <ActivityPanel deliveryIds={history.map((s) => s.delivery_id)} prNumber={pr} />
-          </Suspense>
-          <History history={history} now={now} />
+        <aside className="contents xl:block xl:min-w-0 xl:space-y-6" aria-label="Checks, activity and history">
+          <div className="order-2 min-w-0">
+            <Suspense fallback={<Card title="Checks"><PanelSkeleton rows={4} label="Loading the checks" /></Card>}>
+              <CiPanel token={session.token} repo={fullName} sha={headSha} prUrl={prUrl} />
+            </Suspense>
+          </div>
+          <div className="order-4 min-w-0">
+            <Suspense fallback={<Card title="Activity"><PanelSkeleton rows={4} label="Loading the activity" /></Card>}>
+              <ActivityPanel deliveryIds={history.map((s) => s.delivery_id)} prNumber={pr} />
+            </Suspense>
+          </div>
+          <div className="order-5 min-w-0">
+            <History history={history} now={now} />
+          </div>
         </aside>
       </div>
     </div>
   );
 }
+
+/** What each band means, short enough for a tile. */
+const BAND_SHORT: Record<RankBand, string> = {
+  senior_recommended: "Top 5% of this repository",
+  review_first: "Top 20% of this repository",
+  standard: "The rest of the queue",
+};
 
 function Header({
   pull,
@@ -113,9 +133,11 @@ function Header({
     merged: "border-info/30 bg-wash text-info",
     closed: "border-alert/30 bg-alert-wash text-alert",
   };
+  const ranked = isRanked(latest);
   return (
-    <header className="rounded-lg border bg-surface">
-      <div className="flex flex-col gap-5 p-5 md:flex-row md:items-start md:justify-between">
+    <header className="overflow-hidden rounded-lg border bg-surface">
+      <div className="brand-rule h-[2px]" aria-hidden />
+      <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
             {p?.title ?? (
@@ -134,7 +156,7 @@ function Header({
               </a>
             )}
             {p && (
-              <span className="flex min-w-0 items-center gap-1 font-mono text-[12px]">
+              <span className="flex min-w-0 max-w-full items-center gap-1 font-mono text-[12px]">
                 <span className="truncate rounded bg-wash px-1.5 py-0.5 text-nickel">{p.base.ref}</span>
                 <span aria-label="from">←</span>
                 <span className="truncate rounded bg-wash px-1.5 py-0.5 text-nickel">{p.head.ref}</span>
@@ -160,22 +182,62 @@ function Header({
             )}
           </div>
         </div>
-        <div className="flex shrink-0 flex-col items-start gap-2 md:items-end">
-          <div className="flex items-center gap-3">
-            {isRanked(latest) ? <Band band={latest.rank_band} /> : <Unranked reason={latest.unranked_reason} />}
-            <ScoreChip score={latest.rank_score} clean={latest.p_lands_clean} rework={latest.p_lands_after_rework} size="lg" />
-          </div>
-          <OutcomeBar clean={latest.p_lands_clean} rework={latest.p_lands_after_rework} nowhere={latest.p_goes_nowhere} className="w-44" />
-          <p className="text-[12px] text-grey">
-            scored <When at={latest.scored_at} now={now} /> on <code className="font-mono">{latest.head_sha.slice(0, 7)}</code>
-            {p && p.head.sha !== latest.head_sha && <span className="text-warn"> · newer commits since</span>}
-          </p>
-          <a href={prUrl} className="text-sm font-medium text-accent hover:underline">
-            Open on GitHub ↗
-          </a>
-        </div>
+        <a
+          href={prUrl}
+          className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border bg-surface px-3 py-1.5 text-sm font-medium text-ink hover:border-nickel"
+        >
+          Open on GitHub <span aria-hidden>↗</span>
+        </a>
       </div>
+      <dl className="grid grid-cols-2 gap-px border-t bg-stroke sm:grid-cols-3 xl:grid-cols-6">
+        <Tile label="Rank">
+          <ScoreChip score={latest.rank_score} clean={latest.p_lands_clean} rework={latest.p_lands_after_rework} size="lg" />
+        </Tile>
+        <Tile label="Band" hint={ranked && latest.rank_band ? BAND_SHORT[latest.rank_band] : "Shown unranked: Riffle fails open"}>
+          {ranked ? <Band band={latest.rank_band} /> : <Unranked reason={latest.unranked_reason} />}
+        </Tile>
+        <ProbTile label="Lands clean" p={latest.p_lands_clean} fill="bg-clean" />
+        <ProbTile label="After rework" p={latest.p_lands_after_rework} fill="bg-rework" />
+        <ProbTile label="Goes nowhere" p={latest.p_goes_nowhere} fill="bg-nowhere" />
+        <Tile
+          label="Scored"
+          hint={
+            <>
+              on <code className="font-mono">{latest.head_sha.slice(0, 7)}</code>
+              {p && p.head.sha !== latest.head_sha && <span className="text-warn"> · newer commits since</span>}
+            </>
+          }
+        >
+          <span className="text-[15px] font-medium">
+            <When at={latest.scored_at} now={now} />
+          </span>
+        </Tile>
+      </dl>
     </header>
+  );
+}
+
+function Tile({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 bg-surface px-4 py-3">
+      <dt className="eyebrow text-grey">{label}</dt>
+      <dd className="flex min-h-8 items-center">{children}</dd>
+      {hint && <dd className="truncate text-[12px] text-grey">{hint}</dd>}
+    </div>
+  );
+}
+
+/** One outcome probability: the number, and a bar of it in the outcome's colour. */
+function ProbTile({ label, p, fill }: { label: string; p: number | null; fill: string }) {
+  return (
+    <Tile label={label}>
+      <span className="flex w-full flex-col gap-1.5">
+        <span className="tabular text-xl font-semibold">{pct(p)}</span>
+        <span className="block h-1 w-full rounded-full bg-wash" aria-hidden>
+          {p !== null && <span className={`block h-1 rounded-full ${fill}`} style={{ width: `${Math.round(p * 100)}%` }} />}
+        </span>
+      </span>
+    </Tile>
   );
 }
 
@@ -197,7 +259,7 @@ function History({ history, now }: { history: Score[]; now: Date }) {
                 {s.model_version ?? "no model"}
               </p>
             </div>
-            <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-16" />
+            <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-16" align="end" />
           </li>
         ))}
       </ol>

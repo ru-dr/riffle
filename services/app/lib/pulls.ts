@@ -108,15 +108,24 @@ export interface PrMeta {
   createdAt: Date;
   additions: number;
   deletions: number;
+  /** Files changed. */
+  files: number;
+  /** The head commit's combined CI state (checks and statuses); null when none or unreadable. */
+  ci: CiRollup | null;
   draft: boolean;
   state: "OPEN" | "CLOSED" | "MERGED";
 }
+
+/** GitHub's StatusState for a commit's statusCheckRollup. */
+export type CiRollup = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED";
 
 const NAME = /^[A-Za-z0-9._-]+$/;
 export const META_LIMIT = 100;
 
 /**
- * Title, author, size and age of many PRs in one GraphQL call (aliases per repo and PR). Keys are
+ * Title, author, size, files, CI and age of many PRs in one GraphQL call (aliases per repo and PR).
+ * The CI rollup needs the App's Checks and Commit statuses read; without them GitHub answers null
+ * for that field (with an error beside the data) and the rest still shows. Keys are
  * "owner/repo#n". Names are checked against NAME before they are put in the query. Missing PRs
  * (no access, deleted) are simply absent; on any failure the map is empty.
  */
@@ -130,7 +139,9 @@ export async function prMeta(token: string, prs: { repo: string; pr_number: numb
   }
   if (byRepo.size === 0) return out;
   const repos = [...byRepo.entries()];
-  const fields = "title additions deletions isDraft state createdAt headRefName author { login avatarUrl(size: 48) }";
+  const fields =
+    "title additions deletions changedFiles isDraft state createdAt headRefName author { login avatarUrl(size: 48) } " +
+    "commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }";
   const query = `query { ${repos
     .map(([repo, nums], i) => {
       const [owner, name] = repo.split("/");
@@ -141,11 +152,13 @@ export async function prMeta(token: string, prs: { repo: string; pr_number: numb
     title: string;
     additions: number;
     deletions: number;
+    changedFiles?: number;
     isDraft: boolean;
     state: PrMeta["state"];
     createdAt: string;
     headRefName: string;
     author: { login: string; avatarUrl: string } | null;
+    commits?: { nodes: ({ commit: { statusCheckRollup: { state: CiRollup } | null } } | null)[] } | null;
   } | null;
   const r = await gh<{ data?: Record<string, Record<string, Node> | null> }>(token, "/graphql", {
     method: "POST",
@@ -167,6 +180,8 @@ export async function prMeta(token: string, prs: { repo: string; pr_number: numb
         createdAt: new Date(p.createdAt),
         additions: p.additions,
         deletions: p.deletions,
+        files: p.changedFiles ?? 0,
+        ci: p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
         draft: p.isDraft,
         state: p.state,
       });

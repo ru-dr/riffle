@@ -58,11 +58,14 @@ export function OutcomeBar({
   rework,
   nowhere,
   className = "w-28",
+  align = "center",
 }: {
   clean: number | null;
   rework: number | null;
   nowhere: number | null;
   className?: string;
+  /** Where the hover card hangs: centred under the bar, or flush with its right end (at a panel's edge). */
+  align?: "center" | "end";
 }) {
   if (clean === null || rework === null || nowhere === null) return <span className="text-grey">–</span>;
   const label = `Lands clean ${pct(clean)}, after rework ${pct(rework)}, goes nowhere ${pct(nowhere)}`;
@@ -76,7 +79,7 @@ export function OutcomeBar({
       </span>
       <span
         role="tooltip"
-        className="pop-body shadow-pop absolute left-1/2 top-full z-20 mt-2 w-52 -translate-x-1/2 rounded-md border bg-raised p-3 text-[12px]"
+        className={`pop-body shadow-pop absolute top-full z-20 mt-2 w-52 rounded-md border bg-raised p-3 text-[12px] ${align === "end" ? "right-0" : "left-1/2 -translate-x-1/2"}`}
       >
         <Legend clean={clean} rework={rework} nowhere={nowhere} />
       </span>
@@ -123,7 +126,7 @@ export function ScoreChip({
   return (
     <span className="pop inline-flex" tabIndex={0} aria-label={`Rank score ${score.toFixed(2)}`}>
       <span
-        className={`tabular inline-flex items-center rounded-md border bg-surface font-semibold ${big ? "px-2.5 py-1 text-xl" : "px-1.5 py-0.5 text-[13px]"}`}
+        className={`tabular inline-flex items-center rounded-md font-semibold ${big ? "brand-ring px-2.5 py-1 text-xl" : "border bg-surface px-1.5 py-0.5 text-[13px]"}`}
       >
         {score.toFixed(2)}
       </span>

@@ -73,7 +73,7 @@ function FileDiff({ p, tokens, prUrl, open }: { p: PlannedFile; tokens: Token[][
   const link = f.blob_url ?? `${prUrl}/files`;
   return (
     <details open={open} className="group/file">
-      <summary className="sticky top-[6.5rem] z-10 flex cursor-pointer list-none items-center gap-2 bg-surface px-4 py-2.5 text-[13px] hover:bg-wash">
+      <summary className="sticky top-[6.5rem] z-10 lg:top-0 flex cursor-pointer list-none items-center gap-2 bg-surface px-4 py-2.5 text-[13px] hover:bg-wash">
         <svg viewBox="0 0 6 10" className="chev h-2.5 w-1.5 shrink-0 text-grey transition-transform" aria-hidden>
           <path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" />
         </svg>
