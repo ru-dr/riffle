@@ -46,33 +46,84 @@ export async function ExplanationSlot({
 
   return (
     <>
-      {a && (
-        <div className="border-t px-4 py-4">
-          <h3 className="mb-3 text-[12px] font-medium uppercase tracking-wider text-grey">Attribution</h3>
-          <AttributionGraph a={a} modelVersion={explanation.model_version} />
-        </div>
-      )}
-
       {(a || explanation.ai) && (
-        <div className="px-4 pb-4">
+        <div className="border-t px-4 pt-4">
           <Summary explanation={explanation} />
         </div>
       )}
 
-      <div className="border-t px-4 py-4">
-        <h3 className="mb-2 text-[12px] font-medium uppercase tracking-wider text-grey">Top reasons for this PR</h3>
-        <ul className="space-y-2">
-          {explanation.reasons.map((r) => (
-            <ReasonLine key={r.feature} reason={r} />
-          ))}
-        </ul>
-        <p className="mt-3 text-[12px] leading-5 text-grey">
-          The inputs that moved this score most, from the model that made it (
-          <code className="font-mono text-[11px]">{explanation.model_version}</code>). Measured on the model&apos;s
-          LightGBM part, so they approximate the whole model.
-        </p>
+      <div className="px-4 py-4">
+        <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-[12px] font-medium uppercase tracking-wider text-grey">What moved the score</h3>
+          {a && (
+            <p className="tabular text-[12px] text-grey">
+              typical PR <span className="text-nickel">{a.base.rank.toFixed(2)}</span> → this PR{" "}
+              <span className="font-semibold text-ink">{a.final.rank.toFixed(2)}</span>
+            </p>
+          )}
+        </div>
+        {a ? (
+          <Drivers a={a} />
+        ) : (
+          <ul className="space-y-2">
+            {explanation.reasons.map((r) => (
+              <ReasonLine key={r.feature} reason={r} />
+            ))}
+          </ul>
+        )}
       </div>
+
+      {a && (
+        <details className="group border-t">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[12px] font-medium uppercase tracking-wider text-grey hover:text-ink">
+            All {a.n_features} inputs, as a graph
+            <span className="text-[14px] transition-transform group-open:rotate-90" aria-hidden>›</span>
+          </summary>
+          <div className="px-4 pb-4">
+            <AttributionGraph a={a} modelVersion={explanation.model_version} />
+          </div>
+        </details>
+      )}
     </>
+  );
+}
+
+/** The inputs with the biggest parts of the rank: name, this PR's value, and a signed bar of the part. */
+function Drivers({ a }: { a: NonNullable<Explanation["attribution"]> }) {
+  const rows = a.features.slice(0, 8);
+  const restRank = a.other.rank + a.blend.rank + a.features.slice(8).reduce((t, f) => t + f.rank, 0);
+  const max = Math.max(1e-6, ...rows.map((f) => Math.abs(f.rank)), Math.abs(restRank));
+  const Row = ({ label, value, rank, muted }: { label: string; value?: string; rank: number; muted?: boolean }) => {
+    const up = rank >= 0;
+    return (
+      <li className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(8rem,1.4fr)_3.5rem] items-center gap-3 py-1.5 text-[13px]">
+        <span className={`truncate ${muted ? "text-grey" : "text-ink"}`} title={label}>
+          {label}
+        </span>
+        <span className="tabular truncate font-mono text-[12px] text-nickel" title={value}>
+          {value ?? ""}
+        </span>
+        <span className="relative h-2" aria-hidden>
+          <span className="absolute -inset-y-[3px] left-1/2 w-px bg-stroke" />
+          <span
+            className={`absolute inset-y-0 rounded-sm ${up ? "left-1/2 bg-clean" : "right-1/2 bg-alert"} ${muted ? "opacity-40" : ""}`}
+            style={{ width: `${(Math.abs(rank) / max) * 50}%` }}
+          />
+        </span>
+        <span className={`tabular text-right font-mono text-[12px] ${up ? "text-clean" : "text-alert"} ${muted ? "opacity-60" : ""}`}>
+          {up ? "+" : "−"}
+          {Math.abs(rank).toFixed(3)}
+        </span>
+      </li>
+    );
+  };
+  return (
+    <ul className="divide-y divide-stroke/60" aria-label="Inputs that moved the rank, largest first">
+      {rows.map((f) => (
+        <Row key={f.feature} label={f.label} value={f.display} rank={f.rank} />
+      ))}
+      <Row label={`${a.n_features - rows.length} other inputs`} rank={restRank} muted />
+    </ul>
   );
 }
 
