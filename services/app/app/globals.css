@@ -235,3 +235,52 @@ summary::-webkit-details-marker {
     transition: none;
   }
 }
+
+/* Settings controls (components/settings): a slider whose track fills to the value (--p, 0 to 100%),
+   with a round thumb that grows on hover and shows the focus ring from the keyboard. */
+.rf-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+.rf-range:disabled { cursor: default; opacity: 0.6; }
+.rf-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--rf-ink) var(--p, 0%), var(--rf-stroke) var(--p, 0%));
+}
+.rf-range::-moz-range-track { height: 6px; border-radius: 999px; background: var(--rf-stroke); }
+.rf-range::-moz-range-progress { height: 6px; border-radius: 999px; background: var(--rf-ink); }
+.rf-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 999px;
+  background: var(--rf-surface);
+  border: 1.5px solid var(--rf-ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 120ms ease;
+}
+.rf-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--rf-surface);
+  border: 1.5px solid var(--rf-ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.rf-range:hover:not(:disabled)::-webkit-slider-thumb { transform: scale(1.12); }
+.rf-range:focus-visible { outline: none; }
+.rf-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--rf-focus); }
+.rf-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--rf-focus); }
+@media (prefers-reduced-motion: reduce) {
+  .rf-range::-webkit-slider-thumb { transition: none; }
+}
+/* Number inputs inside a field box: no native spinners (the box has its own steppers). */
+.rf-num::-webkit-outer-spin-button,
+.rf-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.rf-num { -moz-appearance: textfield; appearance: textfield; }

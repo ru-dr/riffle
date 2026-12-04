@@ -25,7 +25,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "settings read failed", tenant_id: id, error: String(e) }));
     return (
-      <div className="mx-auto max-w-[62rem] space-y-6">
+      <div className="w-full space-y-6">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <Notice title="The settings could not be loaded" tone="alert">
           <p>Riffle could not reach its database. Nothing has changed; try again in a minute.</p>
@@ -60,7 +60,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
   ) : undefined;
 
   return (
-    <div className="mx-auto max-w-[62rem]">
+    <div className="w-full">
       <SettingsForm
         action={saveSettings.bind(null, id)}
         canEdit={canEdit}
