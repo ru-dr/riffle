@@ -35,7 +35,7 @@ spec:
         name: explainer
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/explainer
-          tag: sha-559497d11413
+          tag: sha-366f6d9b5d5f
         priorityClassName: riffle-serving
         port: 8080
         metricsPort: 9090
