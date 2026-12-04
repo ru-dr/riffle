@@ -1,0 +1,32 @@
+{
+  "name": "riffle-app",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build && bun run build:worker",
+    "build:worker": "bun build worker/main.ts --target=node --outfile=dist/worker.mjs",
+    "start": "next start",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "geist": "^1.9.2",
+    "next": "16.4.6",
+    "pg": "^8.16.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/bun": "^1.3.0",
+    "@types/node": "^26.6.6",
+    "@types/pg": "^8.15.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": "22.x"
+  },
+  "packageManager": "bun@1.3.14"
+}

@@ -91,10 +91,10 @@ Steps in `infra/terraform/README.md`, Applying:
 
 | Item | Notes |
 | --- | --- |
-| `app-github` | Built (`services/app-github`, `infra/k8s/apps/staging/26-app-github.yaml`): reads `score-results`, posts a neutral check run with the band. Before it starts: put its first image tag and `GITHUB_APP_ID` in `26-app-github.yaml`, add the App key to Secret Manager, and give the App the "Checks: Read and write" permission. Installation events are not consumed yet |
-| `app-dashboard` | Reads `score_results`. Routes and secrets exist (`infra/k8s/platform/gateway`, `secrets`) |
+| `app-github` | Built (`services/app-github`, `infra/k8s/apps/staging/26-app-github.yaml`): reads `score-results`, posts a neutral check run with the band. Before it starts: put its first image tag and `GITHUB_APP_ID` in `26-app-github.yaml`, add the App key to Secret Manager, and give the App the "Checks: Read and write" permission. Installation events are consumed by `app-installations` (`services/app`) |
+| `app-dashboard` and `app-installations` | Built in `services/app` (one image, `app`): the dashboard (`25-app-dashboard.yaml`) and the installation worker (`28-app-installations.yaml`, which writes `tenants` and `repos` from `installation-events`). To deploy: put the first `app` tag in both, add the client secret to `riffle-staging-github-app-client-secret`, and set the App's callback and setup URLs (`services/app/README.md`) |
 | `outcome-events` | Nobody publishes them yet (closed or merged PRs, pushes), so there are no new labels for retraining (`services/intake/README.md`, Known limits) |
-| Tenant rows | The scorer and writer need a `tenants` row per installation (the tenant workflow, ADR 0025). Until then, add it by hand to test |
+| Tenant rows | The `app-installations` worker (`services/app/worker`) writes `tenants` and `repos` from `installation-events` until the tenant workflow (Argo Workflows, ADR 0032) exists. Deletion after the grace period, data keys and backfill are still not run |
 
 ### Trainer and inference branch (`scorer/inference-and-trainer`)
 

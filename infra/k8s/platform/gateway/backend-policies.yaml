@@ -54,7 +54,7 @@ spec:
     config:
       type: HTTP
       httpHealthCheck:
-        requestPath: /healthz
+        requestPath: /app/healthz   # Next.js serves everything under its base path /app
         port: 3000
   targetRef:
     group: ""

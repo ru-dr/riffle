@@ -24,6 +24,7 @@ on:
   push:
     branches: [main]
     paths:
+      - services/app/**
       - services/trainer/**
       - infra/docker/outcome-trainer/**
       - services/scorelog-writer/**
@@ -42,6 +43,7 @@ on:
       - .github/workflows/images.yml
   pull_request:
     paths:
+      - services/app/**
       - services/trainer/**
       - infra/docker/outcome-trainer/**
       - services/scorelog-writer/**
@@ -104,6 +106,11 @@ jobs:
           - image: outcome-trainer
             context: .
             dockerfile: infra/docker/outcome-trainer/Dockerfile
+          # The dashboard and the installation worker, one image (infra/k8s/apps/staging/25-app-dashboard.yaml
+          # and 26-app-github.yaml).
+          - image: app
+            context: services/app
+            dockerfile: services/app/Dockerfile
     env:
       PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
     steps:

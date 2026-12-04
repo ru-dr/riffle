@@ -32,7 +32,7 @@ spec:
       # Made in infra/k8s/platform/identity and linked to the Google account
       # riffle-staging-<name> (Workload Identity). Its token is not mounted: GKE's metadata
       # server gives Google credentials without it.
-      serviceAccountName: {{ include "riffle.name" . }}
+      serviceAccountName: {{ include "riffle.serviceAccount" . }}
       automountServiceAccountToken: false
       priorityClassName: {{ .Values.priorityClassName }}
       terminationGracePeriodSeconds: 30
@@ -113,7 +113,7 @@ spec:
             - name: DB_PORT
               value: "5432"
             - name: DB_USER
-              value: riffle-staging-{{ include "riffle.name" . }}@riffle-infra-platform.iam
+              value: riffle-staging-{{ include "riffle.serviceAccount" . }}@riffle-infra-platform.iam
             {{- end }}
             {{- range $k, $v := .Values.env }}
             - name: {{ $k }}

@@ -3,6 +3,11 @@
 {{- required "name is required" .Values.name -}}
 {{- end -}}
 
+{{/* The Kubernetes service account, and the Google account and Postgres user linked to it. */}}
+{{- define "riffle.serviceAccount" -}}
+{{- .Values.serviceAccount | default (include "riffle.name" .) -}}
+{{- end -}}
+
 {{/* Labels on every object. app.kubernetes.io/name is what the network rules match on. */}}
 {{- define "riffle.labels" -}}
 app.kubernetes.io/name: {{ include "riffle.name" . }}

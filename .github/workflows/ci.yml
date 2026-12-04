@@ -36,6 +36,7 @@ jobs:
       trainer: ${{ steps.f.outputs.trainer }}
       scorelog_writer: ${{ steps.f.outputs.scorelog_writer }}
       app_github: ${{ steps.f.outputs.app_github }}
+      app: ${{ steps.f.outputs.app }}
       terraform: ${{ steps.f.outputs.terraform }}
     steps:
       - uses: actions/checkout@v7
@@ -68,6 +69,7 @@ jobs:
           match scorelog_writer '^(services/scorelog-writer/|contracts/|infra/db/migrations/)'
           match app_github '^(services/app-github/|contracts/score_result\.schema\.json)'
           match terraform '^(infra/terraform/|infra/pubsub/)'
+          match app '^(services/app/|contracts/score_result\.schema\.json|contracts/installation_event\.schema\.json|infra/db/migrations/)'
           cat "$GITHUB_OUTPUT"
 
   build:
@@ -397,6 +399,46 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
 
       - run: python -m pytest tests -q
+
+  # app (TypeScript, Bun): the dashboard and the installation worker. Unit tests for the tenant-scoped query
+  # helper, the queue's order, the session cookie and the installation events; the same on a real Postgres with
+  # the real migrations as a riffle_app login (row-level security on); then the Next.js build (typecheck included).
+  app:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    name: app
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_PASSWORD: pw
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: services/app
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: services/app/package.json
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-app-${{ runner.os }}-${{ hashFiles('services/app/bun.lock') }}
+          restore-keys: bun-app-${{ runner.os }}-
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun test
+        env:
+          APP_TEST_DATABASE_URL: postgresql://postgres:pw@localhost:5432/postgres
+
+      - run: bun run build
 
   # Terraform for the team store VM (ADR 0018): format and validity only; nothing is planned or applied here.
   terraform:

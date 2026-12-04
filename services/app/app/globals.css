@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+/* The marketing site's tokens (site/app/globals.css), light only: ink on a warm off-white,
+   hairline strokes, one green accent. Flat and sharp: no gradients, small radii. */
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --color-bg: #fbfaf7;
+  --color-surface: #ffffff;
+  --color-ink: #16171d;
+  --color-nickel: #3b3440;
+  --color-grey: #6f6877; /* the site's #867e8e, darkened to pass 4.5:1 on the background */
+  --color-stroke: #e5e4e7;
+  --color-wash: rgba(22, 23, 29, 0.045);
+  --color-accent: #0f7a4f;
+  --color-accent-wash: rgba(15, 122, 79, 0.08);
+  --color-warn: #8a5a00;
+  --color-warn-wash: rgba(176, 116, 0, 0.1);
+  --color-alert: #a3262e;
+  --color-alert-wash: rgba(163, 38, 46, 0.08);
+}
+
+html {
+  color-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+}
+
+/* Tailwind 4 borders default to currentColor; here every line is a hairline. */
+:where(*) {
+  border-color: var(--color-stroke);
+}
+
+::selection {
+  background-color: rgba(15, 122, 79, 0.18);
+  color: #16171d;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

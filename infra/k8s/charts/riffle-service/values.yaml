@@ -6,6 +6,10 @@
 # the Secret <name>-secrets it reads.
 name: ""
 
+# Run as another service's Kubernetes (and so Google and Postgres) account instead of <name>'s, for a
+# second deployment of the same service (app-installations runs as app-github). Empty: <name>.
+serviceAccount: ""
+
 image:
   repository: ""   # e.g. us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/intake
   tag: ""          # sha-<commit>, from the images workflow; tags are immutable

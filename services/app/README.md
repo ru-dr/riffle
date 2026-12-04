@@ -1,14 +1,137 @@
 # app (TypeScript)
 
-The GitHub App and the Next.js dashboard: installation callbacks, PR comments,
-and the queue UI. The check run with each PR's band is posted by
+The Next.js dashboard and the installation worker of the GitHub App: sign-in, the queue UI and
+installation events. The check run with each PR's band is posted by
 [`services/app-github`](../app-github) (Python), which reads `score-results`.
 
-Reads `ScoreResult` (`contracts/score_result.schema.json`). A result with a
-null `explanation` renders without one — it is still a valid rank.
+Reads `ScoreResult` (`contracts/score_result.schema.json`). A result with a null `explanation`
+renders without one; it is still a valid rank.
 
-Riffle reorders the queue. This service never merges a PR and never removes
-one from review.
+Riffle reorders the queue. This service never merges a PR, never approves one and never removes one
+from review: no page offers such an action, and every dashboard query runs in a read-only
+transaction.
 
-> Not scaffolded yet. `next` conventions in this repo differ from upstream
-> defaults — read `node_modules/next/dist/docs/` before adding code here.
+Next.js 16 (App Router), React 19, Tailwind 4, Bun. This Next.js differs from older versions: read
+`node_modules/next/dist/docs/` before adding code (for example, `params` and `cookies()` are
+promises, and `middleware` is now `proxy`).
+
+## What runs from this folder
+
+One image, two deployments in `riffle-serving`:
+
+| Deployment | Command | What it does |
+| --- | --- | --- |
+| `app-dashboard` (`infra/k8s/apps/staging/25-app-dashboard.yaml`) | `node server.js` (port 3000) | The dashboard under `/app`: GitHub sign-in, org switcher, ranked queue, PR history, onboarding |
+| `app-installations` (`infra/k8s/apps/staging/28-app-installations.yaml`, service account `app-github`) | `node worker.mjs` | Reads `installation-events` and keeps the `tenants` and `repos` rows in step with GitHub |
+
+Check runs come from `services/app-github`; PR comments are not built yet.
+
+## Pages
+
+All under the base path `/app` (the Gateway routes `/app` here unchanged).
+
+| Path | |
+| --- | --- |
+| `/app` | Sign in; then the account list (straight to the queue when there is only one), or "install the App" when there is none |
+| `/app/i/<installation id>` | The queue: the latest score of each open PR, highest `rank_score` first, one list per `rank_mode` (scores of different modes are not comparable); band, the three outcome probabilities, model version. Unranked PRs follow with their reason (fail open) |
+| `/app/i/<id>/<owner>/<repo>/pull/<n>` | One PR's score history, newest first |
+| `/app/setup` | The GitHub App's Setup URL: after an install, refreshes the user's installations and opens the new one |
+| `/app/auth/login`, `/callback`, `/refresh`, `/logout` | GitHub sign-in (OAuth of the GitHub App), listing installations again, sign-out (POST) |
+| `/app/healthz`, `/app/readyz` | Probes and the load balancer's health check; never touch the database |
+
+"Open" PR: nothing records PR state yet (`outcome-events` are not published), so the queue shows PRs
+scored in the last 60 days that have no `closed_at` in the tenant's own `mined_prs` row.
+
+Onboarding states on the queue page (`lib/onboarding.ts`): no `tenants` row yet ("setting up: being
+registered"), a row but no scores ("waiting for the first pull request"), suspended, uninstalled
+(30-day grace, ADR 0032).
+
+## Who may see what
+
+- Sign-in is the GitHub App's own OAuth (user-to-server token). `GET /user/installations` with that
+  token lists exactly the installations of this App the user can access; those ids are the tenants
+  they may open. Any other id is a 404.
+- The session is one cookie, `riffle_session`, httpOnly, `SameSite=Lax`, path `/app`, `Secure` when
+  `APP_BASE_URL` is https, sealed with AES-256-GCM under a key derived from `SESSION_KEY` (it holds the
+  user's GitHub token, so it is encrypted, not only signed). It lasts 8 hours, like the token. The
+  OAuth `state` is checked against a 10-minute cookie.
+- Postgres access goes only through `withTenant` (`lib/db.ts`): a transaction that first runs
+  `SELECT set_config('app.tenant_id', $1, true)`, the bind-parameter form of
+  `SET LOCAL app.tenant_id = ...`, so row-level security (ADR 0025) limits every query to that tenant
+  and the setting ends with the transaction. A malformed tenant id is refused before a connection is
+  taken.
+
+## Install and uninstall
+
+GitHub sends `installation` and `installation_repositories` webhooks to intake, which verifies them
+and publishes an `InstallationEvent` on `installation-events` (`contracts/installation_event.schema.json`).
+The `app-installations` worker (`worker/`) reads subscription `app-installation-events`:
+
+| Event | Rows |
+| --- | --- |
+| `created` | tenant `active`; `repos` exactly the listed repositories (a reinstall inside the grace period makes a `deleting` tenant active again) |
+| `deleted` | tenant `deleting`; nothing is destroyed |
+| `suspend` / `unsuspend` | tenant `suspended` / `active` |
+| `new_permissions_accepted` | tenant made if missing, status unchanged |
+| `added` / `removed` | repos added / removed |
+
+ADR 0032 puts these steps in Argo Workflows (`tenant-install`, `tenant-uninstall`), started by this
+service. That engine is not installed yet, so for now the worker applies the tenant-row step itself.
+Each step is idempotent and keyed on the installation id; when the workflow lands, `applyEvent`
+becomes its first step and the worker submits the workflow instead. Until then nothing deletes a
+tenant's data after the 30-day grace period, makes its data key, or starts the backfill.
+
+The worker talks to Pub/Sub over the REST API (metadata-server token, Workload Identity), so it
+bundles to one file. Messages of one installation share an ordering key; after a failure the rest of
+that installation's batch is handed back, so its events never apply out of order. A message that
+keeps failing goes to the dead-letter topic after 5 attempts (`infra/pubsub/topics.json`).
+
+## Configuration
+
+| Variable | Used by | Source in the cluster |
+| --- | --- | --- |
+| `GITHUB_CLIENT_ID` | dashboard | `25-app-dashboard.yaml` env (not secret; the GitHub App's Client ID) |
+| `GITHUB_CLIENT_SECRET` | dashboard | `app-dashboard-secrets` ← Secret Manager `riffle-staging-github-app-client-secret` |
+| `SESSION_KEY` (32+ characters) | dashboard | `app-dashboard-secrets` ← `riffle-staging-dashboard-session-key` |
+| `APP_BASE_URL` | dashboard | env: public address of `/app`, e.g. `http://<load balancer IP>/app`. Required in production; the OAuth callback is `<APP_BASE_URL>/auth/callback` |
+| `GITHUB_APP_SLUG` | dashboard | env: the App's public link name, for "Install the App" |
+| `GITHUB_URL`, `GITHUB_API_URL` | dashboard | default `https://github.com`, `https://api.github.com` |
+| `DB_HOST`, `DB_PORT`, `DB_USER` | both | the chart (`cloudSql.enabled`): `127.0.0.1:5432`, `riffle-staging-<name>@riffle-infra-platform.iam` |
+| `DB_NAME` | both | `riffle-platform-settings` |
+| `DB_PASSWORD`, `DB_SSLMODE`, `DB_POOL_MAX` | both | empty in the cluster (IAM login); `require` for TLS; default 5 |
+| `PUBSUB_PROJECT_ID`, `SUBSCRIPTION_APP_INSTALLATION_EVENTS` | worker | `riffle-platform-settings` |
+| `PUBSUB_EMULATOR_HOST` | worker | unset (set it to use the emulator) |
+
+The GitHub App's settings must have: Callback URL `<APP_BASE_URL>/auth/callback`, Setup URL
+`<APP_BASE_URL>/setup` ("Redirect on update" on), and "Expire user authorization tokens" on.
+
+## Develop, test, build
+
+```bash
+bun install --frozen-lockfile
+bun test                                   # unit tests; the Postgres tests skip themselves
+docker run -d --name pg -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres:17
+APP_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:5432/postgres bun test   # also on Postgres (drops its public schema)
+bun run build                              # next build (typecheck included) and the worker bundle, dist/worker.mjs
+bun dev                                    # http://localhost:3000/app; set the variables above (DB_* to a riffle_app login)
+```
+
+CI: job `app` in `.github/workflows/ci.yml` (the tests on Postgres, then the build). Image:
+`.github/workflows/images.yml` builds `app` from this folder and, on `main`, pushes
+`…/app:sha-<commit>`; put that tag in both Argo CD applications.
+
+| Folder | |
+| --- | --- |
+| `app/` | Pages and route handlers (App Router) |
+| `components/` | The page frame with the org switcher, small UI pieces, the brand mark (a copy of the site's) |
+| `lib/` | `db.ts` (tenant transactions), `queries.ts`, `ranking.ts` (queue order), `session.ts`, `github.ts`, `auth.ts`, `onboarding.ts` |
+| `worker/` | The installation worker and its Pub/Sub client |
+| `tests/` | `bun test` |
+
+## Not built yet
+
+- Teams and roles inside Riffle: every user who can see an installation on GitHub sees its whole queue.
+- Billing, and per-installation settings (`org_config`): no pages; settings still come from defaults.
+- PR comments.
+- The tenant workflow on Argo Workflows (ADR 0032): deletion after the grace period, data keys, backfill.
+- Metrics (`/metrics`) and traces.
