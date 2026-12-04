@@ -1,18 +1,19 @@
-# Wave 4. The explainer (services/explainer), from the shared chart: reads score-results and, for
-# installations that opted in (tenants.ai_review), adds an optional AI summary and review checklist
-# to the reasons the scorer already wrote in explanations (ADR 0034). Never on the scoring path:
-# the scorer never waits for it, and the dashboard shows the template reasons without it.
+# Wave 4. The explainer (services/explainer), from the shared chart: on request from the dashboard's
+# "Ask AI" button (POST /explain on 8080, ADR 0038), writes an AI summary and review checklist for one
+# score from the reasons the scorer already wrote in explanations (ADR 0034). Nothing calls the LLM
+# automatically. Never on the scoring path: the scorer never waits for it, and the dashboard shows the
+# plain sentence from the numbers without it. app-dashboard reaches it at
+# http://explainer.riffle-serving.svc.cluster.local:8080 (EXPLAINER_URL; network policy
+# allow-dashboard-to-explainer).
 #
-# Off by default, twice over: replicas 0, and LLM_ENABLED 'false' (it then acknowledges every
-# message and sends nothing). To turn it on:
-#   - image.tag is a placeholder until the images workflow pushes the first explainer image; put
-#     the tag from its summary here.
-#   - add the Anthropic API key to Secret Manager as riffle-staging-anthropic-api-key (set by hand);
-#     it reaches the pod as ANTHROPIC_API_KEY through explainer-secrets (infra/k8s/platform/secrets).
-#   - set LLM_ENABLED to 'true' and replicas to 1.
-#   - an installation opts in with UPDATE tenants SET ai_review = true WHERE tenant_id = '<id>'.
-# While replicas is 0, the explainer-score-results subscription keeps a backlog until its messages
-# expire; the first pod then works through it (each message is cheap unless the tenant opted in).
+# Three switches: this pod (replicas), LLM_ENABLED with a provider, and per installation
+# tenants.ai_review (the Settings page's "AI summary"), which now only shows the button.
+#   - image.tag: the tag from the images workflow's summary (image "explainer").
+#   - the provider's key in Secret Manager (riffle-staging-anthropic-api-key or
+#     riffle-staging-llm-api-key), through explainer-secrets (infra/k8s/platform/secrets).
+# SUBSCRIPTION_EXPLAINER_SCORE_RESULTS is optional: when riffle-platform-settings has it, the pod
+# acknowledges score-results unread so the subscription keeps no backlog; without it the pod serves
+# HTTP only.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -64,7 +65,6 @@ spec:
           LLM_MAX_CALLS_PER_HOUR: '60'
           # The staging GitHub App's numeric App ID, for the PR's title and diff. Not a secret.
           GITHUB_APP_ID: '6017381'
-          WORKERS: '4'
         # Small: it waits on GitHub and the Messages API. The cluster's CPU is tight.
         resources:
           requests:

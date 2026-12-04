@@ -20,7 +20,7 @@ graph LR
 | --- | --- | --- | --- |
 | 1 | `intake` | Verifies the webhook signature, deduplicates by delivery ID, publishes a `PrEvent` | 10 s, GitHub's limit |
 | 2 | `scorer` | Extracts features, runs the global model plus the repository layer, writes a `ScoreResult` | Never lost |
-| 3 | `scorer`, then `explainer` | After the score is out: the top SHAP reasons in plain words; an AI summary only if the installation opted in | May fail; the rank stands |
+| 3 | `scorer`, then `explainer` | After the score is out: the top SHAP reasons in plain words; an AI summary only when someone clicks "Ask AI" on the PR page of an installation that opted in | May fail; the rank stands |
 | 4 | `app` | Places the PR in its band and posts the explanation | The only human surface |
 
 ## Why the boundaries fall where they do
@@ -36,8 +36,8 @@ so scoring is idempotent: the same delivery ID can never produce two scores.
 the scorer writes its top SHAP reasons as template sentences and an
 attribution, time-boxed; the dashboard draws the attribution as one radial
 graph from every input through its group and the three outcomes to the rank,
-whose parts add up exactly to the score (ADR 0035). The optional AI summary is added later by the explainer, only for installations
-that opted in. Either can be missing and the rank is still valid. Reasons are
+whose parts add up exactly to the score (ADR 0035). The optional AI summary is written by the explainer only when someone clicks
+"Ask AI" on the PR page, for installations that opted in (ADR 0038). Either can be missing and the rank is still valid. Reasons are
 shown only on the dashboard, never on GitHub (ADR 0020).
 
 ## What each pull request produces

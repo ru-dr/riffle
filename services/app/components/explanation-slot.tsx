@@ -1,12 +1,14 @@
 // Why this PR ranks where it does, for the PR page: the attribution graph (ADR 0035) with a summary in
-// plain words under it, then the score's top reasons (SHAP, written by the scorer). The summary is the
-// optional AI one (ADR 0034) when the installation opted in and the explainer wrote it, else one
-// sentence built from the numbers alone. Dashboard only, never on GitHub (ADR 0020). A server
+// plain words under it, then the score's top reasons (SHAP, written by the scorer). The summary is
+// one sentence built from the numbers alone; when the installation opted in (tenants.ai_review), an
+// "Ask AI" button asks the explainer for the optional AI summary (ADR 0034, on demand since ADR 0038),
+// which then shows instead, with "Regenerate". Nothing is sent to an LLM unless someone clicks. Dashboard only, never on GitHub (ADR 0020). A server
 // component: it reads explanations through withTenant.
 // It renders the lower sections of "How this score was computed" (components/pr/explain-panel.tsx).
 // If there is no explanation, or it cannot be read, it renders `fallback` (nothing by default): the
 // rank stands without it. A score from before the attribution existed shows its reasons only.
 import type { ReactNode } from "react";
+import { AskAi } from "@/components/pr/ask-ai";
 import { AttributionGraph } from "@/components/pr/attribution";
 import { getSession } from "@/lib/auth";
 import { plainSentence } from "@/lib/attribution";
@@ -46,7 +48,7 @@ export async function ExplanationSlot({
 
   return (
     <>
-      {(a || explanation.ai) && (
+      {(a || explanation.ai_review) && (
         <div className="border-t px-4 pt-4">
           <Summary explanation={explanation} />
         </div>
@@ -127,9 +129,13 @@ function Drivers({ a }: { a: NonNullable<Explanation["attribution"]> }) {
   );
 }
 
-/** The plain-words summary under the graph: the AI one when written, else a sentence from the numbers. */
+/**
+ * The plain-words summary under the graph: the AI one when someone asked for it, else a sentence from
+ * the numbers. With ai_review off there is no button, and a summary stored earlier is not shown.
+ */
 function Summary({ explanation }: { explanation: Explanation }) {
-  const ai = explanation.ai;
+  const offered = explanation.ai_review && explanation.tenant_id !== "";
+  const ai = offered ? explanation.ai : null;
   const a = explanation.attribution;
   return (
     <section
@@ -143,7 +149,7 @@ function Summary({ explanation }: { explanation: Explanation }) {
       <h4 className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#3f4fcf] dark:text-[#AEB8FE]">
         <span aria-hidden>✦</span> In plain words
         <span className="rounded-full border px-2 py-px text-[10.5px] font-medium normal-case tracking-normal text-grey">
-          {ai ? "AI summary · optional, off by default" : "From the numbers above · no AI"}
+          {ai ? "AI summary · on request" : "From the numbers above · no AI"}
         </span>
       </h4>
       {ai ? (
@@ -163,9 +169,13 @@ function Summary({ explanation }: { explanation: Explanation }) {
             Written by <code className="font-mono text-[11px]">{ai.model}</code> from the attribution and the PR&apos;s diff.
             It can be wrong; the numbers are what the rank is made of.
           </p>
+          <AskAi tenantId={explanation.tenant_id} deliveryId={explanation.delivery_id} regenerate />
         </>
       ) : (
-        a && <p className="mt-1.5 max-w-[75ch] text-[14.5px] leading-7 text-ink">{plainSentence(a)}</p>
+        <>
+          {a && <p className="mt-1.5 max-w-[75ch] text-[14.5px] leading-7 text-ink">{plainSentence(a)}</p>}
+          {offered && <AskAi tenantId={explanation.tenant_id} deliveryId={explanation.delivery_id} />}
+        </>
       )}
     </section>
   );

@@ -19,8 +19,9 @@ GitHub, can save them; everyone else sees them read-only.
 | AI summary | opt-in per installation | off |
 
 A repository turned off is still scored and its pull requests are still
-listed, without a rank, so nothing is hidden. The AI summary, when on and when
-the optional explainer is running, sends a pull request's title and diff
+listed, without a rank, so nothing is hidden. The AI summary is on demand: when
+it is on, the pull request page shows an "Ask AI" button, and only a click
+sends that pull request's title and diff
 (capped, with secrets redacted) to the configured LLM provider; nothing is sent
 while it is off. None of these change what the model sees.
 

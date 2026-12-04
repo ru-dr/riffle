@@ -1,15 +1,16 @@
-"""One ScoreResult through the explainer with fakes: every gate that keeps the LLM off, and the one path that writes."""
+"""One "Ask AI" request through the explainer with fakes: every gate that keeps the LLM off, the one path that writes,
+idempotency and regenerate (ADR 0038)."""
 import copy
-import json
+import threading
+import time
 
-import pytest
-
+from conftest import fake_client
 from explainer import llm, worker
 
 
 class FakeStore:
-    def __init__(self, opted_in=True, record=None):
-        self.opted, self.record, self.saved = opted_in, record, []
+    def __init__(self, opted_in=True, record=None, conflict=False):
+        self.opted, self.record, self.saved, self.conflict = opted_in, record, [], conflict
 
     def opted_in(self, tenant_id):
         return self.opted
@@ -17,17 +18,26 @@ class FakeStore:
     def explanation(self, tenant_id, delivery_id):
         return copy.deepcopy(self.record)
 
-    def save_summary(self, *a):
-        self.saved.append(a)
-        return True
+    def save_summary(self, tenant, delivery, summary, checklist, model, overwrite=False):
+        if self.conflict:                         # another pod wrote first
+            self.record = {**self.record, "llm_summary": "theirs", "llm_checklist": [], "llm_model": "m",
+                           "llm_at": "2026-12-03T10:00:00+00:00"}
+            return None
+        if self.record["llm_summary"] is not None and not overwrite:
+            return None
+        self.saved.append((tenant, delivery, summary, checklist, model, overwrite))
+        self.record = {**self.record, "llm_summary": summary, "llm_checklist": checklist, "llm_model": model,
+                       "llm_at": "2026-12-03T11:00:00+00:00"}
+        return "2026-12-03T11:00:00+00:00"
 
 
 class FakeLLM:
-    def __init__(self, out=llm.Summary("Lands rarely here.", ["Check tests"], "claude-sonnet-5-5")):
-        self.out, self.calls = out, []
+    def __init__(self, out=llm.Summary("Lands rarely here.", ["Check tests"], "claude-sonnet-5-5"), delay=0.0):
+        self.out, self.calls, self.delay = out, [], delay
 
     def summarise(self, record, facts):
         self.calls.append((record, facts))
+        time.sleep(self.delay)
         return self.out
 
 
@@ -41,60 +51,102 @@ class FakeGitHub:
         return {"title": "t", "changed_files": 1, "additions": 1, "deletions": 0, "diff": "a.py"}
 
 
-def test_off_by_default_nothing_is_read_or_sent(score_result):
-    w = worker.Worker(store=None, llm=None)
-    assert w.handle(score_result) == "disabled"
+def on(record, **kw):
+    store, model = FakeStore(record=record, **{k: v for k, v in kw.items() if k in ("opted_in", "conflict")}), \
+        kw.get("llm", FakeLLM())
+    return worker.Worker(store=store, llm=model, github=kw.get("github"), enabled=True,
+                         limit=kw.get("limit")), store, model
 
 
-def test_an_installation_that_did_not_opt_in_sends_nothing(score_result, record):
-    model = FakeLLM()
-    w = worker.Worker(store=FakeStore(opted_in=False, record=record), llm=model, enabled=True)
-    assert w.handle(score_result) == "not_opted_in" and model.calls == []
+def test_off_by_default_nothing_is_read_or_sent():
+    assert worker.Worker(store=None, llm=None).explain("48213", "d-1").result == "disabled"
 
 
-def test_an_opted_in_ranked_score_gets_a_summary(score_result, record):
-    store, model = FakeStore(record=record), FakeLLM()
-    w = worker.Worker(store=store, llm=model, github=FakeGitHub(), enabled=True)
-    assert w.handle(score_result) == "summarised"
-    assert store.saved == [("48213", "d-1", "Lands rarely here.", ["Check tests"], "claude-sonnet-5-5")]
+def test_an_installation_that_did_not_opt_in_sends_nothing(record):
+    w, store, model = on(record, opted_in=False)
+    assert w.explain("48213", "d-1").result == "not_opted_in"
+    assert model.calls == [] and store.saved == []
+
+
+def test_ask_ai_writes_and_returns_a_summary(record):
+    w, store, model = on(record, github=FakeGitHub())
+    out = w.explain("48213", "d-1")
+    assert out.result == "summarised"
+    assert out.summary == {"delivery_id": "d-1", "summary": "Lands rarely here.", "checklist": ["Check tests"],
+                           "model": "claude-sonnet-5-5", "at": "2026-12-03T11:00:00+00:00", "cached": False}
+    assert store.saved == [("48213", "d-1", "Lands rarely here.", ["Check tests"], "claude-sonnet-5-5", False)]
     assert model.calls[0][1]["title"] == "t"
 
 
-def test_github_down_still_summarises_the_reasons(score_result, record):
-    store, model = FakeStore(record=record), FakeLLM()
-    w = worker.Worker(store=store, llm=model, github=FakeGitHub(fail=True), enabled=True)
-    assert w.handle(score_result) == "summarised" and model.calls[0][1] is None
+def test_a_second_ask_returns_the_stored_summary_without_calling_the_llm(record):
+    w, store, model = on(record)
+    first = w.explain("48213", "d-1")
+    second = w.explain("48213", "d-1")
+    assert second.result == "cached" and second.summary["summary"] == first.summary["summary"]
+    assert second.summary["cached"] is True and len(model.calls) == 1
 
 
-def test_unranked_duplicate_and_failed_calls_write_nothing(score_result, record):
-    unranked = json.dumps({**json.loads(score_result), "rank_score": None}).encode()
-    assert worker.Worker(store=FakeStore(record=record), llm=FakeLLM(), enabled=True).handle(unranked) == "unranked"
-    done = FakeStore(record={**record, "llm_summary": "already"})
-    assert worker.Worker(store=done, llm=FakeLLM(), enabled=True).handle(score_result) == "duplicate"
-    store = FakeStore(record=record)
-    assert worker.Worker(store=store, llm=FakeLLM(out=None), enabled=True).handle(score_result) == "no_summary"
-    assert store.saved == []
+def test_regenerate_calls_again_and_replaces_it(record):
+    w, store, model = on({**record, "llm_summary": "old", "llm_checklist": [], "llm_model": "m", "llm_at": None})
+    out = w.explain("48213", "d-1", regenerate=True)
+    assert out.result == "summarised" and out.summary["summary"] == "Lands rarely here."
+    assert store.saved[0][-1] is True and len(model.calls) == 1
 
 
-def test_reasons_not_stored_yet_are_waited_for_a_few_times(score_result):
-    w = worker.Worker(store=FakeStore(record=None), llm=FakeLLM(), enabled=True)
-    with pytest.raises(worker.Retry):
-        w.handle(score_result, delivery_attempt=1)
-    assert w.handle(score_result, delivery_attempt=worker.MAX_ATTEMPTS) == "no_reasons"
+def test_two_clicks_at_once_make_one_llm_call(record):
+    w, store, model = on(record, llm=FakeLLM(delay=0.2))
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(w.explain("48213", "d-1").result)) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == ["cached", "summarised"] and len(model.calls) == 1
 
 
-def test_the_hourly_limit_per_installation(score_result, record):
+def test_written_by_another_pod_meanwhile_returns_theirs(record):
+    w, store, model = on(record, conflict=True)
+    out = w.explain("48213", "d-1")
+    assert out.result == "cached" and out.summary["summary"] == "theirs"
+
+
+def test_github_down_still_summarises_the_reasons(record):
+    w, store, model = on(record, github=FakeGitHub(fail=True))
+    assert w.explain("48213", "d-1").result == "summarised" and model.calls[0][1] is None
+
+
+def test_no_reasons_and_failed_calls_write_nothing(record):
+    w, store, model = on(None)
+    assert w.explain("48213", "d-1").result == "no_reasons" and model.calls == []
+    w, store, model = on(record, llm=FakeLLM(out=None))
+    assert w.explain("48213", "d-1").result == "no_summary" and store.saved == []
+
+
+def test_a_number_not_in_the_input_is_not_stored(record):
+    """ADR 0020's numbers_grounded check, through the real Claude client with a fake API."""
+    client, _ = fake_client(answer={"summary": "It lands 97% of the time.", "checklist": []})
+    w, store, model = on(record, llm=llm.Claude(client=client))
+    out = w.explain("48213", "d-1")
+    assert out.result == "no_summary" and out.summary is None and store.saved == []
+
+
+def test_a_grounded_answer_from_the_real_client_is_stored(record):
+    client, _ = fake_client(answer={"summary": "Only 25% of the author's earlier PRs landed clean.",
+                                    "checklist": ["Check the 3 files"]})
+    w, store, model = on(record, llm=llm.Claude(client=client))
+    assert w.explain("48213", "d-1").result == "summarised" and len(store.saved) == 1
+
+
+def test_the_hourly_limit_per_installation(record):
     clock = [0.0]
     limit = worker.HourlyLimit(2, clock=lambda: clock[0])
-    w = worker.Worker(store=FakeStore(record=record), llm=FakeLLM(), enabled=True, limit=limit)
-    assert [w.handle(score_result) for _ in range(3)] == ["summarised", "summarised", "rate_limited"]
+    w, store, model = on(record, limit=limit)
+    results = [w.explain("48213", "d-1", regenerate=True).result for _ in range(3)]
+    assert results == ["summarised", "summarised", "rate_limited"]
+    assert w.explain("48213", "d-1").result == "cached"         # a stored summary needs no call, so no limit
+    assert w.explain("99", "d-1", regenerate=True).result == "summarised"   # per installation
     clock[0] = 3600
-    assert w.handle(score_result) == "summarised"
-
-
-def test_bad_messages_are_dropped():
-    w = worker.Worker(store=None, llm=None)
-    assert w.handle(b"not json") == "dropped" and w.handle(b"[]") == "dropped"
+    assert w.explain("48213", "d-1", regenerate=True).result == "summarised"
 
 
 def test_build_worker_is_off_without_the_flag_and_the_key(monkeypatch):

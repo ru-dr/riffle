@@ -1,53 +1,81 @@
 # explainer (Python)
 
-The optional AI summary of a score's reasons (ADR 0034). **Off by default.**
+The optional AI summary of a score's reasons (ADR 0034), **written only when someone asks for it**
+(ADR 0038). **Off by default.**
 
 The reasons themselves are not made here: the scorer writes each ranked score's top SHAP reasons,
 in plain words, to the `explanations` table right after the score is out
 (`services/scorer/scorer/explain.py`). The dashboard shows them whether or not this service runs.
-For installations that opted in, this service adds a 3-4 sentence summary of how the PR's rank was
-built and a short review checklist, written by Claude. When the score has an attribution (ADR 0035),
-the prompt also holds it: the starting point, the group totals, the top 12 inputs and the rest, in
-points (rank x 100).
+For installations that opted in, the PR page shows an "Ask AI" button; a click calls this service,
+which writes a 3-4 sentence summary of how the PR's rank was built and a short review checklist.
+When the score has an attribution (ADR 0035), the prompt also holds it: the starting point, the
+group totals, the top 12 inputs and the rest, in points (rank x 100).
 
 ```
-score-results ─► explainer ─┬─ tenants.ai_review (opted in?)        Postgres, row-level security
-                            ├─ explanations (the scorer's reasons)
-                            ├─ GitHub: PR title + diff (App token, capped, redacted)
-                            ├─ Claude (Messages API)
-                            └─ explanations.llm_summary, llm_checklist, llm_model, llm_at
+dashboard "Ask AI" ─► POST /explain ─┬─ tenants.ai_review (opted in?)        Postgres, row-level security
+  (server action,                    ├─ explanations (the scorer's reasons; a stored summary is returned as is)
+   session + canSee)                 ├─ GitHub: PR title + diff (App token, capped, redacted)
+                                     ├─ the LLM (Claude, or an OpenAI-compatible API)
+                                     └─ explanations.llm_summary, llm_checklist, llm_model, llm_at
 ```
 
 Invariants:
 - **Never on the scoring path.** The scorer never calls or waits for this service. A failure here
   means a missing AI summary, nothing more.
+- **Nothing is sent unless a person asks.** No LLM call happens per score: only a click on "Ask AI"
+  or "Regenerate" on the PR page.
 - **Nothing leaves the installation by default.** Three switches, all off by default: the pod
-  (replicas 0), `LLM_ENABLED=true` with an `ANTHROPIC_API_KEY`, and the installation's own opt-in,
-  `tenants.ai_review` (default false). Until the config compiler reads `org_config`, that column is
-  the installation's `llm.provider: hosted` with `send: diff_hunks`.
+  (replicas), `LLM_ENABLED=true` with a provider configured, and the installation's own opt-in,
+  `tenants.ai_review` (default false), which now only shows the button. Until the config compiler
+  reads `org_config`, that column is the installation's `llm.provider: hosted` with `send: diff_hunks`.
 - **Only the dashboard sees it** (ADR 0020): never posted to GitHub.
 - **ADR 0020's narration rules:** the prompt holds only the reasons, the attribution and the PR's facts and asks
   only for a rephrasing; every number in the answer must appear in that input, or nothing is
-  stored; a timeout, refusal or cut-off answer stores nothing. Written once per score
-  (`WHERE llm_summary IS NULL`), never overwritten.
+  stored; a timeout, refusal or cut-off answer stores nothing. A stored summary is returned as is
+  on the next ask; only `regenerate: true` replaces it.
 - **What of the PR is sent:** its title, file list with +/- counts, and patches up to 12,000
   characters. Files matching `org_config`'s default `llm.excluded_paths` (`**/.env*`, `**/*.pem`,
   `**/*.key`, `**/*secret*`) are left out whole, and lines that look like secrets (private keys,
   GitHub and cloud tokens, `password=`/`token=`/`api_key=` assignments) are redacted. If GitHub
   cannot be read, only the reasons are sent.
 
-## What happens to a message
+## `POST /explain`
 
-| Case | Result |
-| --- | --- |
-| Unranked score | Acknowledged, nothing done |
-| `LLM_ENABLED` not `true`, or the provider not configured (no key, no base URL) | Acknowledged, nothing read or sent |
-| Installation not opted in | Acknowledged, nothing sent |
-| No reasons stored yet (the scorer writes them just after publishing) | Redelivered, up to the 4th delivery; then left |
-| Already summarised | Acknowledged |
-| Over `LLM_MAX_CALLS_PER_HOUR` for the installation (per pod) | Acknowledged, no summary |
-| The LLM times out, refuses, errs, or uses a number not in its input | Acknowledged, no summary |
-| Postgres down | Redelivered |
+On the service port (8080, with `/healthz` and `/readyz`), inside the cluster only: the network
+policy `allow-dashboard-to-explainer` lets only `app-dashboard` in. There is no other
+authentication; the dashboard checks the user's session and access before it calls.
+
+```
+POST /explain
+{"tenant_id": "48213", "delivery_id": "8f2c...", "regenerate": false}
+```
+
+`tenant_id` is the installation id (digits), `delivery_id` the score's, `regenerate` optional
+(default false). Synchronous: the answer comes when the LLM has answered, up to
+`LLM_TIMEOUT_SECONDS` per model tried plus GitHub. A caller that gives up early loses nothing: the
+summary is still stored, and asking again returns it. Two asks for the same score at once make one
+LLM call (the second waits for the first, per pod).
+
+| Case | Status | Body |
+| --- | --- | --- |
+| A summary was already stored, `regenerate` false | 200 | the summary, `"cached": true`; no LLM call, not counted |
+| Written now | 200 | the summary, `"cached": false` |
+| Body is not the JSON above | 400 | `{"error": "bad_request", ...}` |
+| Installation not opted in (`tenants.ai_review` false or no row) | 403 | `not_opted_in` |
+| No explanation row for that delivery in that installation | 404 | `no_reasons` |
+| Over `LLM_MAX_CALLS_PER_HOUR` for the installation (per pod) | 429 | `rate_limited` |
+| Postgres down | 500 | `error` |
+| The LLM times out, refuses, errs, or uses a number not in its input | 502 | `no_summary`; nothing stored |
+| `LLM_ENABLED` not `true`, or the provider not configured | 503 | `disabled`; nothing read or sent |
+
+A summary is `{"delivery_id", "summary", "checklist": [...], "model", "at" (ISO time), "cached"}`;
+an error is `{"error": "<case>", "message": "<one sentence for the page>"}`.
+
+`score-results`: the `explainer-score-results` subscription still exists (Terraform). When
+`SUBSCRIPTION_EXPLAINER_SCORE_RESULTS` and `PUBSUB_PROJECT_ID` are set (from
+`riffle-platform-settings`), the service acknowledges each message unread, so the subscription
+keeps no backlog; without them it serves HTTP only. Removing the subscription is left for later
+(ADR 0038).
 
 ## Settings
 
@@ -63,11 +91,14 @@ Invariants:
 | `LLM_TIMEOUT_SECONDS` | `30` | Per request; `anthropic`: one retry by the SDK; `openai_compatible`: per model tried |
 | `LLM_MAX_CALLS_PER_HOUR` | `60` | Per installation per pod (`org_config` `llm.max_calls_per_hour` default) |
 | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` | | For the PR's title and diff; without them only the reasons are sent |
-| `SUBSCRIPTION_EXPLAINER_SCORE_RESULTS`, `PUBSUB_PROJECT_ID` | | From `riffle-platform-settings` |
+| `SUBSCRIPTION_EXPLAINER_SCORE_RESULTS`, `PUBSUB_PROJECT_ID` | | Optional, from `riffle-platform-settings`: score-results is acknowledged unread when both are set |
+| `HEALTH_PORT`, `METRICS_PORT` | `8080`, `9090` | `POST /explain` and the probes; metrics |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME` | | Cloud SQL Proxy sidecar, IAM login (a `riffle_app` member) |
-| `WORKERS` | `4` | Messages handled at once |
 
-Metrics on 9090: `riffle_explainer_messages_total{result}`, `riffle_explainer_latency_seconds`.
+Metrics on 9090: `riffle_explainer_requests_total{result}` and `riffle_explainer_latency_seconds{result}`
+for `POST /explain` (result: `cached`, `summarised`, `bad_request`, `not_opted_in`, `no_reasons`,
+`rate_limited`, `error`, `no_summary`, `disabled`); `riffle_explainer_messages_total{result="ignored"}`
+for score-results messages acknowledged unread.
 
 ## Turning it on (staging)
 
@@ -76,10 +107,12 @@ Metrics on 9090: `riffle_explainer_messages_total{result}`, `riffle_explainer_la
 2. Apply Terraform for the `explainer-score-results` subscription and the explainer's identity
    (`09-identity.tf`: subscriber, the two secrets, database login).
 3. In `infra/k8s/apps/staging/29-explainer.yaml`: the image tag from the images workflow,
-   `LLM_ENABLED: 'true'`, `replicas: 1`.
+   `LLM_ENABLED: 'true'`, `replicas: 1`. The dashboard finds it at `EXPLAINER_URL`
+   (`25-app-dashboard.yaml`).
 4. Per installation: an admin turns on "AI summary" on the dashboard's Settings page (ADR 0036), which sets
-   `tenants.ai_review`; by hand: `UPDATE tenants SET ai_review = true WHERE tenant_id = '<installation id>';`
-   (as the database admin through `db-proxy`; there is no dashboard switch for it yet).
+   `tenants.ai_review` and shows the "Ask AI" button on PR pages; by hand:
+   `UPDATE tenants SET ai_review = true WHERE tenant_id = '<installation id>';`
+   (as the database admin through `db-proxy`).
 
 ## Free models for testing
 
@@ -94,7 +127,9 @@ Models are tried in order, `LLM_MODEL` then `LLM_FALLBACK_MODELS`. A 429, a 5xx,
 unreachable server or an empty answer moves on to the next model; a 429 whose `Retry-After` is 10
 seconds or less is waited out first. Anything else (another 4xx, an answer cut off at its token
 limit, an answer that does not parse, a number not in the input) means no summary, as with Claude.
-Free reasoning models can be slow; raise `LLM_TIMEOUT_SECONDS` to 60 or more.
+Free reasoning models can be slow; raise `LLM_TIMEOUT_SECONDS` to 60 or more. "Ask AI" waits for the
+whole chain; past the dashboard's `EXPLAINER_TIMEOUT_SECONDS` (120) the page asks the user to
+reload, and the summary appears once stored.
 
 > **Privacy.** Free providers may log or train on prompts, and the prompt holds the PR's title and
 > diff (redacted as above). Use this only on repositories where that is acceptable. It stays opt-in:

@@ -33,7 +33,7 @@ spec:
         name: app-dashboard
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/app
-          tag: sha-f3c92231ab73
+          tag: sha-d3303dc0afa9
         runAsUser: 65532            # the image's user nonroot
         priorityClassName: riffle-serving
         secrets: true
@@ -54,6 +54,11 @@ spec:
           # The PR page's activity log reads the services' lines from Loki (no default-deny
           # NetworkPolicy in observability, so nothing else is needed). Unset: "activity unavailable".
           LOKI_URL: http://loki.observability.svc:3100
+          # "Ask AI" on the PR page calls the explainer's POST /explain in the cluster (ADR 0038;
+          # network policy allow-dashboard-to-explainer). The call waits for the LLM; the Gateway's
+          # timeout for this backend (platform/gateway/backend-policies.yaml) is longer than this.
+          EXPLAINER_URL: http://explainer.riffle-serving.svc.cluster.local:8080
+          EXPLAINER_TIMEOUT_SECONDS: '120'
         # Cluster CPU is tight: the smallest requests that run Next.js comfortably.
         resources:
           requests:

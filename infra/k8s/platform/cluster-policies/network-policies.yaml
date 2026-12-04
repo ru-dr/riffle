@@ -30,10 +30,12 @@ spec:
         - ipBlock: { cidr: 35.191.0.0/16 }
         - ipBlock: { cidr: 130.211.0.0/22 }
 ---
+# "Ask AI" on the PR page: the dashboard calls the explainer's POST /explain (ADR 0038). The scorer
+# never calls it (ADR 0034), so no other pod may.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-scorer-to-explainer
+  name: allow-dashboard-to-explainer
   namespace: riffle-serving
 spec:
   podSelector:
@@ -42,7 +44,9 @@ spec:
   ingress:
     - from:
         - podSelector:
-            matchLabels: { app.kubernetes.io/name: scorer }
+            matchLabels: { app.kubernetes.io/name: app-dashboard }
+      ports:
+        - { port: http }
 ---
 # ---- riffle-workers ----
 apiVersion: networking.k8s.io/v1

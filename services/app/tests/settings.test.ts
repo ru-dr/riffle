@@ -10,6 +10,7 @@ import {
   BOUNDS,
   DEFAULTS,
   fromOrgConfig,
+  mergeOrgConfig,
   ORG_CONFIG_VERSION,
   parseForm,
   preview,
@@ -226,6 +227,34 @@ describe("saving", () => {
     expect(repos.values).toEqual(["48213", [11, 12], [12]]);
     for (const r of pool.log.filter((r) => /UPDATE tenants|UPDATE repos/.test(r.text)))
       expect(r.text).toContain("tenant_id = $1");
+  });
+
+  test("a save merges into the stored document: monitoring and unknown keys survive", async () => {
+    const stored = {
+      schema_version: "5.0",
+      ranking: { mode: "merge_first" },
+      rank_bands: { percentile: { senior_recommended_top_fraction: 0.05, review_first_top_fraction: 0.2 }, min_scored_prs: 20, later_key: 7 },
+      monitoring: { drift: { enabled: true, threshold: 0.2 } },
+      added_later: ["x"],
+    };
+    const pool = new FakePool((t) =>
+      t.includes("FROM tenants") ? [{ "?column?": 1 }] : t.includes("SELECT config FROM tenant_settings") ? [{ config: stored }] : [],
+    );
+    expect(await writeSettings("48213", input, "octocat", pool)).toBe("saved");
+    const upsert = pool.log.find((r) => r.text.includes("INSERT INTO tenant_settings"))!;
+    const written = JSON.parse(upsert.values?.[1] as string);
+    const edited = toOrgConfig(input.settings);
+    expect(written).toEqual({
+      ...stored,
+      ...edited,
+      rank_bands: { ...edited.rank_bands, later_key: 7 },
+    });
+    expect(written.monitoring).toEqual(stored.monitoring);
+    for (const r of pool.log) expect(r.text).not.toMatch(/\brules\b/);
+  });
+
+  test("mergeOrgConfig starts from an empty document when nothing usable is stored", () => {
+    for (const bad of [null, undefined, [], "x", 3]) expect(mergeOrgConfig(bad, DEFAULTS)).toEqual(toOrgConfig(DEFAULTS) as never);
   });
 
   test("nothing is written before the installation is registered", async () => {
