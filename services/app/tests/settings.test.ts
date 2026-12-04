@@ -222,7 +222,8 @@ describe("saving", () => {
     const upsert = pool.log.find((r) => r.text.includes("INSERT INTO tenant_settings"))!;
     expect(upsert.values?.[0]).toBe("48213");
     expect(JSON.parse(upsert.values?.[1] as string)).toEqual(toOrgConfig(input.settings));
-    expect(upsert.values?.[2]).toBe("octocat");
+    expect(upsert.values?.[2]).toBeNull(); // no rules stored, none edited: still none
+    expect(upsert.values?.[3]).toBe("octocat");
     const repos = pool.log.find((r) => r.text.includes("UPDATE repos"))!;
     expect(repos.values).toEqual(["48213", [11, 12], [12]]);
     for (const r of pool.log.filter((r) => /UPDATE tenants|UPDATE repos/.test(r.text)))
@@ -238,7 +239,7 @@ describe("saving", () => {
       added_later: ["x"],
     };
     const pool = new FakePool((t) =>
-      t.includes("FROM tenants") ? [{ "?column?": 1 }] : t.includes("SELECT config FROM tenant_settings") ? [{ config: stored }] : [],
+      t.includes("FROM tenants") ? [{ "?column?": 1 }] : t.includes("SELECT config, rules FROM tenant_settings") ? [{ config: stored, rules: { model: { per_repo_layer: {} } } }] : [],
     );
     expect(await writeSettings("48213", input, "octocat", pool)).toBe("saved");
     const upsert = pool.log.find((r) => r.text.includes("INSERT INTO tenant_settings"))!;
@@ -250,7 +251,8 @@ describe("saving", () => {
       rank_bands: { ...edited.rank_bands, later_key: 7 },
     });
     expect(written.monitoring).toEqual(stored.monitoring);
-    for (const r of pool.log) expect(r.text).not.toMatch(/\brules\b/);
+    // The Model section was not sent: the stored org_rules document is written back as it was.
+    expect(JSON.parse(upsert.values?.[2] as string)).toEqual({ model: { per_repo_layer: {} } });
   });
 
   test("mergeOrgConfig starts from an empty document when nothing usable is stored", () => {

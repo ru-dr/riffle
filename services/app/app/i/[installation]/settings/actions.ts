@@ -8,6 +8,8 @@ import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { isTenantId } from "@/lib/db";
 import { config } from "@/lib/github";
+import { parseModelForm, type ModelErrors } from "@/lib/model-settings";
+import { tenantPlan } from "@/lib/queries";
 import { canSee } from "@/lib/session";
 import { canAdminister, writeSettings } from "@/lib/settings";
 import { parseForm, type FieldErrors } from "@/lib/settings-model";
@@ -15,12 +17,12 @@ import { parseForm, type FieldErrors } from "@/lib/settings-model";
 export interface SaveState {
   status: "idle" | "saved" | "error";
   message: string;
-  errors?: FieldErrors;
+  errors?: FieldErrors & ModelErrors;
   /** Changes on every answer, so the page can tell two identical answers apart (one toast each). */
   at: number;
 }
 
-const fail = (message: string, errors?: FieldErrors): SaveState => ({ status: "error", message, errors, at: Date.now() });
+const fail = (message: string, errors?: FieldErrors & ModelErrors): SaveState => ({ status: "error", message, errors, at: Date.now() });
 
 export async function saveSettings(tenantId: string, _prev: SaveState, form: FormData): Promise<SaveState> {
   const session = await getSession();
@@ -35,9 +37,18 @@ export async function saveSettings(tenantId: string, _prev: SaveState, form: For
         : `Only ${installation.account_type === "User" ? "the account's owner" : "an owner of the organisation"} can change these settings.`,
     );
   const parsed = parseForm(form);
-  if (!parsed.ok) return fail("Some values need fixing. Nothing was saved.", parsed.errors);
+  const model = parseModelForm(form);
+  if (!parsed.ok || !model.ok)
+    return fail("Some values need fixing. Nothing was saved.", {
+      ...(parsed.ok ? {} : parsed.errors),
+      ...(model.ok ? {} : model.errors),
+    });
   try {
-    const outcome = await writeSettings(tenantId, parsed.value, session.user.login);
+    // model.lifecycle only changes repo models, which a plan without them does not have (plan_entitlements):
+    // the form does not offer it there, and a post that sends it anyway is not stored.
+    const { repo_model } = model.value.lifecycle ? await tenantPlan(tenantId) : { repo_model: false };
+    const modelInput = { ...model.value, lifecycle: repo_model ? model.value.lifecycle : undefined };
+    const outcome = await writeSettings(tenantId, { ...parsed.value, model: modelInput }, session.user.login);
     if (outcome === "not_registered")
       return fail("This account is still being registered. Try again in a minute.");
   } catch (e) {

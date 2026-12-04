@@ -5,6 +5,7 @@
 import { withTenant, type Connector } from "./db";
 import type { Config } from "./github";
 import type { Installation, Session } from "./session";
+import { mergeOrgRules, toDriftPatch, type ModelInput } from "./model-settings";
 import {
   DEFAULTS,
   fromOrgConfig,
@@ -128,7 +129,7 @@ export type SaveOutcome = "saved" | "not_registered";
  */
 export function writeSettings(
   tenantId: string,
-  input: SettingsInput,
+  input: SettingsInput & { model?: ModelInput },
   login: string,
   connector?: Connector,
 ): Promise<SaveOutcome> {
@@ -137,13 +138,21 @@ export function writeSettings(
     async (q) => {
       const [tenant] = await q("SELECT 1 FROM tenants WHERE tenant_id = $1 FOR UPDATE", [tenantId]);
       if (!tenant) return "not_registered";
-      // Merge into the stored document: only the keys this page edits change, so anything else
-      // (monitoring, keys added later) survives a save. The rules column is never written here.
-      const [stored] = await q<{ config: unknown }>("SELECT config FROM tenant_settings WHERE tenant_id = $1 FOR UPDATE", [tenantId]);
+      // Merge into the stored documents: only the keys this page edits change, so anything else
+      // (monitoring.drift's other keys, other org_rules, keys added later) survives a save. The rules
+      // column (org_rules, ADR 0037) is written only when the Model section offered model.lifecycle;
+      // otherwise it is kept as stored.
+      const [stored] = await q<{ config: unknown; rules: unknown }>(
+        "SELECT config, rules FROM tenant_settings WHERE tenant_id = $1 FOR UPDATE",
+        [tenantId],
+      );
+      const config = mergeOrgConfig(stored?.config, input.settings, input.model?.drift ? toDriftPatch(input.model.drift) : undefined);
+      const rules = input.model?.lifecycle ? mergeOrgRules(stored?.rules, input.model.lifecycle) : (stored?.rules ?? null);
       await q(
-        `INSERT INTO tenant_settings (tenant_id, config, updated_at, updated_by) VALUES ($1, $2::jsonb, now(), $3)
-         ON CONFLICT (tenant_id) DO UPDATE SET config = EXCLUDED.config, updated_at = now(), updated_by = EXCLUDED.updated_by`,
-        [tenantId, JSON.stringify(mergeOrgConfig(stored?.config, input.settings)), login],
+        `INSERT INTO tenant_settings (tenant_id, config, rules, updated_at, updated_by) VALUES ($1, $2::jsonb, $3::jsonb, now(), $4)
+         ON CONFLICT (tenant_id) DO UPDATE SET config = EXCLUDED.config, rules = EXCLUDED.rules, updated_at = now(),
+           updated_by = EXCLUDED.updated_by`,
+        [tenantId, JSON.stringify(config), rules === null ? null : JSON.stringify(rules), login],
       );
       await q("UPDATE tenants SET ai_review = $2, updated_at = now() WHERE tenant_id = $1 AND ai_review IS DISTINCT FROM $2", [
         tenantId,

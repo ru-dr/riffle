@@ -71,8 +71,9 @@ export function toOrgConfig(s: RankingSettings): OrgConfigDoc {
  * The stored org_config document with this page's keys set: every key the page edits is overwritten
  * (objects merged key by key), every other key is kept as stored (monitoring, keys added later).
  */
-export function mergeOrgConfig(stored: unknown, s: RankingSettings): Record<string, unknown> {
-  return mergeInto(isPlainObject(stored) ? stored : {}, toOrgConfig(s) as unknown as Record<string, unknown>);
+export function mergeOrgConfig(stored: unknown, s: RankingSettings, extra?: Record<string, unknown>): Record<string, unknown> {
+  const doc = mergeInto(isPlainObject(stored) ? stored : {}, toOrgConfig(s) as unknown as Record<string, unknown>);
+  return extra ? mergeInto(doc, extra) : doc;
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);

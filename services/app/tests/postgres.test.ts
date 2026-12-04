@@ -13,6 +13,8 @@ import { openQueue, overview, prHistory, tenantPlan } from "../lib/queries";
 import { applyEvent, type InstallationEvent } from "../worker/installations";
 import { readSettingsPage, writeSettings } from "../lib/settings";
 import { toOrgConfig, type SettingsInput } from "../lib/settings-model";
+import { MODEL_DEFAULTS } from "../lib/model-settings";
+import { readModelPage } from "../lib/model-status";
 
 const URL_ = process.env.APP_TEST_DATABASE_URL;
 const MIGRATIONS = join(import.meta.dir, "..", "..", "..", "infra", "db", "migrations");
@@ -97,7 +99,7 @@ describe.skipIf(!URL_)("on Postgres", () => {
   });
 
   test("plans: free by default, pro set by hand; the history window follows the plan", async () => {
-    expect(await tenantPlan("48213", db)).toEqual({ plan: "free", max_repos: 5, history_days: 30 });
+    expect(await tenantPlan("48213", db)).toEqual({ plan: "free", max_repos: 5, history_days: 30, repo_model: false });
     expect((await overview("48213", db)).plan.plan).toBe("free");
     await admin.query(
       `INSERT INTO score_results (delivery_id, tenant_id, repo, pr_number, head_sha, unranked_reason, scored_at)
@@ -107,7 +109,7 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect(await prHistory("48213", "acme-corp/web", 7, db)).toEqual([]); // older than free's 30 days
     await admin.query("UPDATE tenants SET plan = 'pro' WHERE tenant_id = '48213'");
     try {
-      expect(await tenantPlan("48213", db)).toEqual({ plan: "pro", max_repos: null, history_days: 365 });
+      expect(await tenantPlan("48213", db)).toEqual({ plan: "pro", max_repos: null, history_days: 365, repo_model: true });
       expect((await prHistory("48213", "acme-corp/web", 7, db)).map((s) => s.delivery_id)).toEqual(["old"]);
       await expect(admin.query("UPDATE tenants SET plan = 'gold' WHERE tenant_id = '48213'")).rejects.toThrow(/check/);
     } finally {
@@ -235,5 +237,47 @@ describe.skipIf(!URL_)("on Postgres", () => {
     );
     const pr = (await readSettingsPage("48213", db)).prs.find((p) => p.pr_number === 40);
     expect(pr).toEqual({ repo: "acme-corp/web", pr_number: 40, p_lands_clean: 0.4, p_lands_after_rework: 0.2, p_label_bad: 0.03, open: true });
+  });
+
+  // ---- the Model section (migration 20261208000001, ADR 0037 and 0039)
+
+  test("model settings: lifecycle into rules, drift into config, merged; read back with the health rows", async () => {
+    await admin.query("UPDATE tenant_settings SET rules = $1::jsonb WHERE tenant_id = '48213'", [
+      JSON.stringify({ level: "org", model: { per_repo_layer: { kept: true } } }),
+    ]);
+    const lifecycle = { ...MODEL_DEFAULTS.lifecycle, retrain: { ...MODEL_DEFAULTS.lifecycle.retrain, schedule: "daily" as const }, calibration: "platt" as const };
+    const drift = { enabled: true, threshold: 0.3, windowDays: 14 };
+    expect(await writeSettings("48213", { ...input(), model: { lifecycle, drift } }, "octocat", db)).toBe("saved");
+    const row = (await admin.query("SELECT config, rules FROM tenant_settings WHERE tenant_id = '48213'")).rows[0];
+    expect(row.rules.level).toBe("org");
+    expect(row.rules.model.per_repo_layer).toEqual({ kept: true });
+    expect(row.rules.model.lifecycle.retrain.schedule).toBe("daily");
+    expect(row.config.monitoring.drift).toEqual({ enabled: true, threshold: 0.3, window_days: 14 });
+    expect(row.config.ranking.mode).toBe("risk_first");
+
+    // what serves and how it is doing, as health.py and the scorer write it
+    await admin.query(
+      `INSERT INTO score_results (delivery_id, tenant_id, repo, pr_number, head_sha, rank_score, rank_band, model_version, rank_mode, scored_at)
+       VALUES ('m1', '48213', 'acme-corp/web', 50, $1, 0.5, 'standard', 'riffle-outcome-setup-g/7/new_repos', 'merge_first', now())`,
+      ["d".repeat(40)],
+    );
+    await admin.query(
+      `INSERT INTO model_health (tenant_id, day, repo, model_name, model_version, status, n_outcomes, validation_skill, retrain_reason)
+       VALUES ('48213', current_date - 1, 'acme-corp/web', 'riffle-outcome-setup-g', 'riffle-outcome-setup-g/7/new_repos', 'ok', 0, 0.1, 'schedule'),
+              ('48213', current_date, 'acme-corp/web', 'riffle-outcome-setup-g', 'riffle-outcome-setup-g/7/new_repos', 'insufficient_data', 0, 0.1, NULL),
+              ('99', current_date, 'other/web', 'riffle-outcome-setup-g', 'riffle-outcome-setup-g/7/new_repos', 'drift', 0, NULL, 'drift')`,
+    );
+    const page = await readModelPage("48213", db);
+    expect(page.settings.lifecycle).toEqual(lifecycle);
+    expect(page.settings.drift).toEqual(drift);
+    expect(page.repos.map((r) => r.repo)).toEqual(["acme-corp/web"]); // not the other tenant's
+    const web = page.repos[0];
+    expect(web.model_version).toBe("riffle-outcome-setup-g/7/new_repos");
+    expect(web.own_model).toBe(false);
+    expect(web.health?.status).toBe("insufficient_data");
+    expect(web.health?.live_skill).toBeNull();
+    expect(web.health?.validation_skill).toBe(0.1);
+    expect(web.last_retrain?.reason).toBe("schedule");
+    expect(page.global).toMatchObject({ version: "7", statuses: { ok: 0, warn: 0, drift: 0, insufficient_data: 1 } });
   });
 });

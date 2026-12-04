@@ -37,13 +37,15 @@ export interface Plan {
   max_repos: number | null;
   /** How far back a PR's score history is shown. */
   history_days: number;
+  /** A repository may have its own model (trained on its PRs); false: the global model only. */
+  repo_model: boolean;
 }
 
 export const PLAN_LABEL: Record<Plan["plan"], string> = { free: "Free", pro: "Pro" };
 
 // The tenant's plan, or free when it has no row yet. $1 is the tenant id.
 const PLAN_OF_TENANT = "COALESCE((SELECT t.plan FROM tenants t WHERE t.tenant_id = $1), 'free')";
-const PLAN_SQL = `SELECT e.plan, e.max_repos, e.history_days FROM plan_entitlements e WHERE e.plan = ${PLAN_OF_TENANT}`;
+const PLAN_SQL = `SELECT e.plan, e.max_repos, e.history_days, e.repo_model FROM plan_entitlements e WHERE e.plan = ${PLAN_OF_TENANT}`;
 
 export function overview(tenantId: string, connector?: Connector): Promise<Overview> {
   return withTenant(
@@ -94,6 +96,7 @@ function normalisePlan(p: Plan | undefined): Plan {
     plan: p.plan,
     max_repos: p.max_repos === null ? null : Number(p.max_repos),
     history_days: Number(p.history_days),
+    repo_model: p.repo_model === true,
   };
 }
 

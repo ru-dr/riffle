@@ -57,8 +57,8 @@ describe("withTenant", () => {
   });
 });
 
-const FREE = { plan: "free", max_repos: 5, history_days: 30 };
-const PRO = { plan: "pro", max_repos: null, history_days: 365 };
+const FREE = { plan: "free", max_repos: 5, history_days: 30, repo_model: false };
+const PRO = { plan: "pro", max_repos: null, history_days: 365, repo_model: true };
 
 /** Answers the overview's counts and the plan; every other statement gets no rows. */
 function answers(counts: { repos: string; scores: string }, plan: object = FREE) {

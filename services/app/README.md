@@ -36,7 +36,7 @@ All under the base path `/app` (the Gateway routes `/app` here unchanged).
 | `/app/i/<installation id>` | The queue: the latest score of each open PR, highest `rank_score` first, one list per `rank_mode` (scores of different modes are not comparable); title, author, age, size, files and the head commit's CI state from GitHub (one GraphQL call), band, the three outcome probabilities as one bar (with their numbers on wide screens), the rank with how it was computed on hover. Filters by repository and band (links, no client script). Unranked PRs follow with their reason (fail open) |
 | `/app/i/<id>/<owner>/<repo>/pull/<n>` | One PR: title, author, branches and size from GitHub; how its rank and band were computed (the scorer's rule with this score's numbers, the band against the repo's other PRs, the model); the files changed as a highlighted diff; CI on the head commit; the services' activity from Loki; the score history |
 | `/app/i/<id>/repos` | The installation's repositories and how much was scored in each |
-| `/app/i/<id>/settings` | The installation's settings (ADR 0036): ranking mode, band cut-offs, scored PRs before bands start, each repository on or off (searchable), the AI summary opt-in, the plan (read-only) and the installation. A live preview recomputes the open PRs' bands under the form's values. Admins save; everyone else sees it read-only (see "Who may change settings") |
+| `/app/i/<id>/settings` | The installation's settings (ADR 0036): ranking mode, band cut-offs, scored PRs before bands start, each repository on or off (searchable), the AI summary opt-in, the plan (read-only) and the installation. A live preview recomputes the open PRs' bands under the form's values. The Model section (ADR 0039) shows which model ranks each repository and its daily health (`model_health`), and edits the repo models' lifecycle (`org_rules` `model.lifecycle`, Pro only) and drift monitoring (`org_config` `monitoring.drift`). Admins save; everyone else sees it read-only (see "Who may change settings") |
 | `/app/setup` | The GitHub App's Setup URL: after an install, refreshes the user's installations and opens the new one |
 | `/app/auth/login`, `/callback`, `/refresh`, `/logout` | GitHub sign-in (OAuth of the GitHub App), listing installations again, sign-out (POST) |
 | `/app/healthz`, `/app/readyz` | Probes and the load balancer's health check; never touch the database |
@@ -93,6 +93,13 @@ value (`lib/settings-model.ts`, whose bounds and defaults a test compares with
 `repos.enabled` of the repositories the form listed. The scorer applies them within
 `SETTINGS_CACHE_SECONDS` (60). Settings never change what the model sees; a repository turned off is
 still scored and listed, unranked with `repo_disabled`.
+
+The Model section (ADR 0039) is saved by the same action. `lib/model-settings.ts` checks its values
+(a test compares them with `contracts/org_rules.schema.json` and `org_config.schema.json`).
+`model.lifecycle` is merged into `tenant_settings.rules` and `monitoring.drift` into `config`;
+keys the page does not edit are kept. On Free (`plan_entitlements.repo_model` false) the lifecycle
+controls are disabled and a posted lifecycle block is dropped. The jobs that act on them are
+`model-health`, `promote-models` and `retrain-models` (`infra/k8s/platform/training`, ADR 0037).
 
 Behind a proxy that rewrites the `Host` header, set `serverActions.allowedOrigins` in
 `next.config.mjs`. The Gateway passes it through unchanged, so nothing is needed in staging.
@@ -200,7 +207,7 @@ CI: job `app` in `.github/workflows/ci.yml` (the tests on Postgres, then the bui
 | --- | --- |
 | `app/` | Pages and route handlers (App Router) |
 | `components/` | The page frame (a sidebar from `lg`, a top bar with tabs below it; the content column is fluid), the org switcher, small UI pieces, the brand mark (a copy of the site's; the brand gradient is used only for the mark, the PR header's top rule and the rank tile) |
-| `lib/` | `db.ts` (tenant transactions), `queries.ts`, `ranking.ts` (queue order), `settings.ts` and `settings-model.ts` (Settings: storage, admin check, checks, preview), `session.ts`, `github.ts`, `auth.ts`, `onboarding.ts` |
+| `lib/` | `db.ts` (tenant transactions), `queries.ts`, `ranking.ts` (queue order), `settings.ts` and `settings-model.ts` (Settings: storage, admin check, checks, preview), `model-settings.ts` and `model-status.ts` (the Model section), `session.ts`, `github.ts`, `auth.ts`, `onboarding.ts` |
 | `worker/` | The installation worker and its Pub/Sub client |
 | `tests/` | `bun test` |
 
@@ -210,6 +217,7 @@ CI: job `app` in `.github/workflows/ci.yml` (the tests on Postgres, then the bui
 - Billing (plans are set by hand, see above). Of `org_config`, only the keys on the Settings page are
   per-installation; the rest still come from defaults (no config compiler reads `.github/riffle.yml`).
 - An audit log of settings changes: only the last save is kept (`updated_by`, `updated_at`).
+- "Retrain now" on the Model section (ADR 0039, Open): the retrain job reads only the health check's rows.
 - PR comments.
 - The tenant workflow on Argo Workflows (ADR 0032): deletion after the grace period, data keys, backfill.
 - Metrics (`/metrics`) and traces.
