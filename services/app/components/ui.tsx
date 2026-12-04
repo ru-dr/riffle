@@ -133,7 +133,7 @@ export function ScoreChip({
       {clean !== null && rework !== null && (
         <span
           role="tooltip"
-          className="pop-body shadow-pop absolute right-0 top-full z-20 mt-2 w-64 rounded-md border bg-raised p-3 text-left text-[12px] font-normal leading-5"
+          className={`pop-body shadow-pop absolute ${big ? "left-0" : "right-0"} top-full z-30 mt-2 w-64 rounded-md border bg-raised p-3 text-left text-[12px] font-normal leading-5`}
         >
           <span className="block font-medium text-ink">How this rank was computed</span>
           <span className="mt-1.5 block font-mono text-[11.5px] text-nickel">
