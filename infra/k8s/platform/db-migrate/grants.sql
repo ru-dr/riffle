@@ -14,7 +14,15 @@ GRANT riffle_app TO "riffle-staging-tenant-workflow@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-scorelog-writer@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-retrain@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-trainer@riffle-infra-platform.iam";
-GRANT riffle_app TO "riffle-staging-explainer@riffle-infra-platform.iam";
+-- The explainer is optional (ADR 0034): its user exists only once Terraform has created it, so the
+-- grant waits for it instead of failing the whole job.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'riffle-staging-explainer@riffle-infra-platform.iam') THEN
+    GRANT riffle_app TO "riffle-staging-explainer@riffle-infra-platform.iam";
+  END IF;
+END
+$$;
 
 -- MLflow keeps the model registry in its own database and creates its own tables there.
 \connect mlflow
