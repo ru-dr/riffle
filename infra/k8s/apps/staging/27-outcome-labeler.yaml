@@ -4,7 +4,7 @@
 #
 # Off (0 replicas) until it can run. To turn it on:
 #   1. put the tag from the images workflow's summary (sha-<commit>) in image.tag;
-#   2. set GITHUB_APP_ID below (the App's numeric id; not a secret). The private key comes from
+#   2. GITHUB_APP_ID is set below (the App's numeric id; not a secret). The private key comes from
 #      outcome-labeler-secrets (infra/k8s/platform/secrets), already wired;
 #   3. set autoscaling.keda.enabled to true and pdb.enabled to true (KEDA then keeps one replica up).
 # The intake that publishes outcome-events must be deployed, and the GitHub App subscribed to push events.
@@ -41,7 +41,7 @@ spec:
         cloudSql:
           enabled: true
         env:
-          GITHUB_APP_ID: ''         # set before turning it on (step 2)
+          GITHUB_APP_ID: '6017381'  # the App's numeric id (not a secret)
           SETTLE_SECONDS: '3600'    # a tenant's unsettled PRs are rewritten at most once an hour
           MAX_HELD_MESSAGES: '20'
         # Mostly waiting on GitHub and Postgres; the cluster's CPU is tight.

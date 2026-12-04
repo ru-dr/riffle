@@ -61,7 +61,7 @@ Invariants:
 
 | Variable | Source in the cluster | Default |
 | --- | --- | --- |
-| `GITHUB_APP_ID` | the Application's `env` | required |
+| `GITHUB_APP_ID` | the Application's `env` (`6017381`) | required |
 | `GITHUB_APP_PRIVATE_KEY` | `outcome-labeler-secrets` (External Secrets) | required |
 | `PUBSUB_PROJECT_ID`, `SUBSCRIPTION_OUTCOME_LABELER_OUTCOME_EVENTS` | `riffle-platform-settings` | required |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME` | the chart (Cloud SQL Proxy sidecar, IAM login) | `127.0.0.1`, `5432` |
@@ -87,5 +87,5 @@ LABELER_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:5432/postgres pytho
 | --- | --- |
 | Image | `.github/workflows/images.yml` (`outcome-labeler`, built from the repo root) |
 | Database | Migration `infra/db/migrations/20261203000002_outcome_prs.sql`; the login is granted `riffle_app` in `infra/k8s/platform/db-migrate/grants.sql` |
-| Deploy | `infra/k8s/apps/staging/27-outcome-labeler.yaml`, 0 replicas until its image tag and `GITHUB_APP_ID` are set (the file says how) |
+| Deploy | `infra/k8s/apps/staging/27-outcome-labeler.yaml`, 0 replicas until its image tag is set and KEDA enabled (the file says how) |
 | Identity | `outcome-labeler` in `infra/terraform/envs/staging/09-identity.tf` (subscription, App key, database) |
