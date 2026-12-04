@@ -8,6 +8,7 @@ import { ago, Notice } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
 import { config } from "@/lib/github";
 import { PLAN_LABEL, tenantPlan, type Plan } from "@/lib/queries";
+import { readModelPage, type ModelPage } from "@/lib/model-status";
 import { canAdminister, readSettingsPage, type AdminCheck, type SettingsPage as Data } from "@/lib/settings";
 import { saveSettings } from "./actions";
 
@@ -20,8 +21,19 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
   let data: Data;
   let plan: Plan;
   let check: AdminCheck;
+  let model: ModelPage | null;
   try {
-    [data, plan, check] = await Promise.all([readSettingsPage(id), tenantPlan(id), canAdminister(c, session, installation)]);
+    [data, plan, check, model] = await Promise.all([
+      readSettingsPage(id),
+      tenantPlan(id),
+      canAdminister(c, session, installation),
+      // The Model section fails on its own: without it the page still loads, and its settings are
+      // neither shown nor posted, so the stored ones stay as they are (ADR 0039).
+      readModelPage(id).catch((e) => {
+        console.error(JSON.stringify({ level: "error", msg: "model status read failed", tenant_id: id, error: String(e) }));
+        return null;
+      }),
+    ]);
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "settings read failed", tenant_id: id, error: String(e) }));
     return (
@@ -68,10 +80,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
         savedMode={stored.settings.mode}
         repos={data.repos}
         prs={data.prs}
-        plan={{ label: PLAN_LABEL[plan.plan], maxRepos: plan.max_repos }}
+        plan={{ label: PLAN_LABEL[plan.plan], maxRepos: plan.max_repos, repoModels: plan.repo_model }}
         savedLabel={savedLabel}
         readOnlyNote={readOnlyNote}
         githubUrl={githubSettings}
+        model={model ? { ...model, today: new Date().toISOString().slice(0, 10) } : null}
       />
     </div>
   );

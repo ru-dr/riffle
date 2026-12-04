@@ -22,6 +22,7 @@ import {
   type Schedule,
 } from "@/lib/model-settings";
 import type { GlobalModelStatus } from "@/lib/model-status";
+import { TAG } from "@/components/ui";
 import { Dot, NumberBox, RadioCard, Row, Section, Switch } from "./settings-form";
 
 /** The section's values as typed (numbers as strings), like the rest of the form. */
@@ -67,7 +68,7 @@ export function toModelValues(s: ModelSettings): ModelValues {
 export const sameModelValues = (a: ModelValues, b: ModelValues) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The server's checks (parseModelForm), run on the values as the form would post them. */
-export function modelLocalErrors(v: ModelValues, repoModels: boolean): ModelErrors {
+export function parseModelValues(v: ModelValues, repoModels: boolean): ReturnType<typeof parseModelForm> {
   const fields: Record<string, string> = {
     [F.driftShown]: "1",
     [F.driftThreshold]: v.driftThreshold,
@@ -86,8 +87,7 @@ export function modelLocalErrors(v: ModelValues, repoModels: boolean): ModelErro
       [F.rollbackMaxDrop]: v.rollbackMaxDrop,
       ...(v.calibrationCheck ? { [F.calibrationCheck]: "on" } : {}),
     });
-  const r = parseModelForm({ get: (k: string) => fields[k] ?? null });
-  return r.ok ? {} : r.errors;
+  return parseModelForm({ get: (k: string) => fields[k] ?? null });
 }
 
 const SCHEDULE_TEXT: Record<Schedule, string> = {
@@ -101,12 +101,22 @@ const CALIBRATION_TEXT: Record<CalibrationMethod, { title: string; line: string 
   platt: { title: "Platt", line: "A fitted curve per outcome; steadier on small repos." },
 };
 
-const STATUS_DOT: Record<HealthStatus, string> = {
-  ok: "bg-accent",
-  warn: "bg-warn",
-  drift: "bg-alert",
-  insufficient_data: "bg-grey",
+/** Status tags, tinted like the bands (components/ui.tsx TAG). */
+const STATUS_TAG: Record<HealthStatus, string> = {
+  ok: "bg-accent/15 text-accent",
+  warn: "bg-warn/15 text-warn",
+  drift: "bg-alert/15 text-alert",
+  insufficient_data: "bg-wash font-normal text-grey",
 };
+
+function StatusTag({ status, n, title }: { status: HealthStatus; n?: number; title?: string }) {
+  return (
+    <span className={`${TAG} ${STATUS_TAG[status]}`} title={title}>
+      {n !== undefined && <span className="mr-1">{n}</span>}
+      {STATUS_TEXT[status]}
+    </span>
+  );
+}
 
 export function ModelStatus({
   global,
@@ -148,13 +158,7 @@ export function ModelStatus({
           {counted.length === 0 ? (
             <span className="text-grey">not checked yet</span>
           ) : (
-            counted.map((k, i) => (
-              <span key={k} className="inline-flex items-center gap-1.5">
-                {i > 0 && <Dot />}
-                <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[k]}`} aria-hidden />
-                <span className="font-medium text-ink">{global.statuses[k]}</span> {STATUS_TEXT[k]}
-              </span>
-            ))
+            counted.map((k) => <StatusTag key={k} status={k} n={global.statuses[k]} />)
           )}
           {global.checked && <span className="text-grey">(checked {global.checked})</span>}
         </p>
@@ -224,10 +228,7 @@ export function ModelStatus({
                   <td className="px-2 py-2 text-right text-nickel">{h ? fmt(h.live_calibration_error) : "—"}</td>
                   <td className="px-2 py-2">
                     {h ? (
-                      <span className="inline-flex items-center gap-1.5 text-nickel" title={h.reasons.join("; ") || undefined}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[h.status]}`} aria-hidden />
-                        {STATUS_TEXT[h.status]}
-                      </span>
+                      <StatusTag status={h.status} title={h.reasons.join("; ") || undefined} />
                     ) : (
                       <span className="text-grey">not checked yet</span>
                     )}
@@ -414,7 +415,7 @@ function ThresholdField({ value, onChange, error }: { value: string; onChange: (
 
 function ProTag() {
   return (
-    <span className="rounded-full border px-2 py-0.5 text-[11px] font-medium text-nickel" title="Per-repo models come with the Pro plan; Free ranks every repo with the global model.">
+    <span className={`${TAG} bg-[#758BFD]/20 text-[#3f4fcf] dark:text-[#AEB8FE]`} title="Per-repo models come with the Pro plan; Free ranks every repo with the global model.">
       Pro
     </span>
   );

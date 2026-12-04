@@ -63,7 +63,7 @@ describe("the contracts are the source of truth", () => {
     expect(toLifecycleDoc(MODEL_DEFAULTS.lifecycle)).toEqual(defaults(LC) as never);
     expect(SCHEDULES).toEqual(LC.properties.retrain.properties.schedule.enum);
     expect(CALIBRATION_METHODS).toEqual(LC.properties.calibration.properties.method.enum);
-    const b = (s: any) => ({ min: s.minimum, max: s.maximum, integer: s.type === "integer" });
+    const b = (s: any): any => ({ min: s.minimum, max: s.maximum, integer: s.type === "integer" });
     const r = LC.properties;
     expect(MODEL_BOUNDS.minNewOutcomes).toEqual(b(r.retrain.properties.min_new_outcomes));
     expect(MODEL_BOUNDS.promotionMaxSkillDrop).toEqual(b(r.promotion.properties.max_skill_drop));

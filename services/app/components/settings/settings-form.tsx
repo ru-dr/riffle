@@ -5,8 +5,19 @@
 //
 // Layout: a left in-page nav (tabs on small screens) and four sections, each a card of rows: a
 // label, one help line, the control on the right. The save bar shows only while there are changes.
+// The Model sections (ADR 0039) are in ./model-section.tsx, built from the pieces exported below.
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { SaveState } from "@/app/i/[installation]/settings/actions";
+import { MODEL_DEFAULTS, type ModelErrors, type ModelSettings, type RepoModelStatus } from "@/lib/model-settings";
+import type { GlobalModelStatus } from "@/lib/model-status";
+import {
+  ModelSettingsSections,
+  ModelStatus,
+  parseModelValues,
+  sameModelValues,
+  toModelValues,
+  type ModelValues,
+} from "./model-section";
 import {
   asPct,
   BOUNDS,
@@ -27,6 +38,17 @@ import {
 export interface PlanInfo {
   label: string;
   maxRepos: number | null;
+  /** plan_entitlements.repo_model: repositories may have their own model (Pro). */
+  repoModels: boolean;
+}
+
+/** The Model section's data (lib/model-status.ts); null when it could not be read, and then it is not shown. */
+export interface ModelInfo {
+  settings: ModelSettings;
+  global: GlobalModelStatus;
+  repos: RepoModelStatus[];
+  /** Today as YYYY-MM-DD (UTC), from the server. */
+  today: string;
 }
 
 interface Props {
@@ -44,6 +66,7 @@ interface Props {
   readOnlyNote?: React.ReactNode;
   /** The installation's settings page on GitHub (repository access, uninstalling). */
   githubUrl: string;
+  model: ModelInfo | null;
 }
 
 interface Values {
@@ -53,15 +76,18 @@ interface Values {
   minScored: string;
   aiReview: boolean;
   on: Set<number>;
+  /** null: the Model section is not shown, and nothing of it is posted. */
+  model: ModelValues | null;
 }
 
-const toValues = (s: RankingSettings, aiReview: boolean, on: Set<number>): Values => ({
+const toValues = (s: RankingSettings, aiReview: boolean, on: Set<number>, model: ModelSettings | null): Values => ({
   mode: s.mode,
   senior: asPct(s.seniorTop),
   review: asPct(s.reviewTop),
   minScored: String(s.minScored),
   aiReview,
   on: new Set(on),
+  model: model ? toModelValues(model) : null,
 });
 
 /** The values as settings when they are valid, else null (the preview then keeps its last answer). */
@@ -80,12 +106,14 @@ function sameValues(a: Values, b: Values): boolean {
     return false;
   if (a.on.size !== b.on.size) return false;
   for (const id of a.on) if (!b.on.has(id)) return false;
-  return true;
+  if (a.model && b.model) return sameModelValues(a.model, b.model);
+  return a.model === b.model;
 }
 
-/** Client-side checks, the same as the server's (lib/settings-model.ts parseForm), shown as you type. */
-function localErrors(v: Values): FieldErrors {
-  const e: FieldErrors = {};
+/** Client-side checks, the same as the server's (parseForm, parseModelForm), shown as you type. */
+function localErrors(v: Values, repoModels: boolean): FieldErrors & ModelErrors {
+  const model = v.model ? parseModelValues(v.model, repoModels) : null;
+  const e: FieldErrors & ModelErrors = model && !model.ok ? { ...model.errors } : {};
   const pct = (raw: string) => raw.trim() !== "" && Number.isFinite(Number(raw)) && Number(raw) >= 0 && Number(raw) <= 100;
   if (!pct(v.senior)) e.senior_top = "Enter a share from 0 to 100%.";
   if (!pct(v.review)) e.review_top = "Enter a share from 0 to 100%.";
@@ -110,17 +138,29 @@ const SECTIONS = [
   { id: "bands", title: "Bands" },
   { id: "repositories", title: "Repositories" },
   { id: "ai-review", title: "AI review" },
+  { id: "model", title: "Model" },
+  { id: "retraining", title: "Retraining" },
+  { id: "promotion", title: "Promotion" },
+  { id: "drift", title: "Drift" },
 ] as const;
+/** Without the Model data only its notice is shown. */
+const SECTIONS_WITHOUT_MODEL = SECTIONS.filter((s) => !["retraining", "promotion", "drift"].includes(s.id));
+const IDS = SECTIONS.map((s) => s.id);
+const IDS_WITHOUT_MODEL = SECTIONS_WITHOUT_MODEL.map((s) => s.id);
 
 export function SettingsForm(p: Props) {
   const initialOn = useMemo(() => new Set(p.repos.filter((r) => r.enabled).map((r) => r.repo_id)), [p.repos]);
-  const [baseline, setBaseline] = useState<Values>(() => toValues(p.initial.settings, p.initial.aiReview, initialOn));
+  const [baseline, setBaseline] = useState<Values>(() =>
+    toValues(p.initial.settings, p.initial.aiReview, initialOn, p.model?.settings ?? null),
+  );
   const [v, setV] = useState<Values>(baseline);
   const [state, formAction, pending] = useActionState(p.action, INITIAL_STATE);
   const [toast, setToast] = useState<SaveState | null>(null);
   const [savedLabel, setSavedLabel] = useState(p.savedLabel);
   const [savedMode, setSavedMode] = useState(p.savedMode);
+  const [savedModel, setSavedModel] = useState<ModelSettings | null>(p.model?.settings ?? null);
   const lastAt = useRef(0);
+  const sections = p.model ? SECTIONS : SECTIONS_WITHOUT_MODEL;
 
   useEffect(() => {
     if (!state.at || state.at === lastAt.current) return;
@@ -130,6 +170,10 @@ export function SettingsForm(p: Props) {
       setBaseline(v);
       setSavedLabel("Saved just now");
       setSavedMode(v.mode);
+      if (v.model && savedModel) {
+        const m = parseModelValues(v.model, p.plan.repoModels);
+        if (m.ok) setSavedModel({ lifecycle: m.value.lifecycle ?? savedModel.lifecycle, drift: m.value.drift ?? savedModel.drift });
+      }
     }
     // Only a new answer from the server moves the baseline; v is read as it was when it came.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -142,8 +186,9 @@ export function SettingsForm(p: Props) {
   }, [toast]);
 
   const dirty = !sameValues(v, baseline);
-  const errors: FieldErrors = { ...(state.status === "error" && !dirty ? state.errors : {}), ...localErrors(v) };
-  const valid = Object.keys(localErrors(v)).length === 0;
+  const local = localErrors(v, p.plan.repoModels);
+  const errors: FieldErrors & ModelErrors = { ...(state.status === "error" && !dirty ? state.errors : {}), ...local };
+  const valid = Object.keys(local).length === 0;
 
   // Warn before leaving with unsaved changes.
   useEffect(() => {
@@ -163,9 +208,19 @@ export function SettingsForm(p: Props) {
     [p.prs, p.repos, p.plan.maxRepos, v.on, settings?.mode, settings?.seniorTop, settings?.reviewTop, settings?.minScored],
   );
   const restoreDefaults = () =>
-    setV((x) => ({ ...x, mode: DEFAULTS.mode, senior: asPct(DEFAULTS.seniorTop), review: asPct(DEFAULTS.reviewTop), minScored: String(DEFAULTS.minScored) }));
-  const atDefaults = settings !== null && sameSettings(settings, DEFAULTS);
-  const active = useScrollSpy(SECTIONS.map((s) => s.id));
+    setV((x) => ({
+      ...x,
+      mode: DEFAULTS.mode,
+      senior: asPct(DEFAULTS.seniorTop),
+      review: asPct(DEFAULTS.reviewTop),
+      minScored: String(DEFAULTS.minScored),
+      model: x.model ? toModelValues(MODEL_DEFAULTS) : null,
+    }));
+  const atDefaults =
+    settings !== null && sameSettings(settings, DEFAULTS) && (!v.model || sameModelValues(v.model, toModelValues(MODEL_DEFAULTS)));
+  const setModel = <K extends keyof ModelValues>(k: K, val: ModelValues[K]) =>
+    setV((x) => (x.model ? { ...x, model: { ...x.model, [k]: val } } : x));
+  const active = useScrollSpy(p.model ? IDS : IDS_WITHOUT_MODEL);
 
   const rankedCount = rankedByPlan(p.repos, v.on, p.plan.maxRepos).size;
   const onCount = p.repos.filter((r) => v.on.has(r.repo_id)).length;
@@ -196,7 +251,7 @@ export function SettingsForm(p: Props) {
       <div className="grid items-start gap-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-12">
         <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto lg:sticky lg:top-8 lg:mx-0 lg:overflow-visible">
           <ul className="flex gap-1 px-1 lg:flex-col lg:px-0">
-            {SECTIONS.map((s) => (
+            {sections.map((s) => (
               <li key={s.id}>
                 <a
                   href={`#${s.id}`}
@@ -223,30 +278,18 @@ export function SettingsForm(p: Props) {
                 </p>
                 <p className="mt-0.5 text-[12.5px] text-grey">Which PRs rise to the top of the queue.</p>
                 <div role="radiogroup" aria-labelledby="mode-label" className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {RANKING_MODES.map((m) => {
-                    const on = v.mode === m;
-                    return (
-                      <label
-                        key={m}
-                        className={`relative flex cursor-pointer items-start gap-3 rounded-md border px-3.5 py-3 transition-colors has-[:disabled]:cursor-default has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--rf-focus)] ${on ? "border-accent bg-accent-wash shadow-[0_0_0_1px_var(--rf-accent)]" : "hover:border-nickel/60 hover:bg-wash"}`}
-                      >
-                        <input type="radio" name="mode" value={m} checked={on} onChange={() => set("mode", m)} className="sr-only" />
-                        <span
-                          aria-hidden
-                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors ${on ? "border-accent" : "border-grey"}`}
-                        >
-                          {on && <span className="h-2 w-2 rounded-full bg-accent" />}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="flex items-center gap-2">
-                            <span className="text-[13.5px] font-medium">{MODE_TEXT[m].title}</span>
-                            <span className="text-[11.5px] text-grey">{MODE_LINE[m].tag}</span>
-                          </span>
-                          <span className="mt-0.5 block text-[12.5px] leading-5 text-nickel">{MODE_LINE[m].line}</span>
-                        </span>
-                      </label>
-                    );
-                  })}
+                  {RANKING_MODES.map((m) => (
+                    <RadioCard
+                      key={m}
+                      name="mode"
+                      value={m}
+                      checked={v.mode === m}
+                      onChange={() => set("mode", m)}
+                      title={MODE_TEXT[m].title}
+                      tag={MODE_LINE[m].tag}
+                      line={MODE_LINE[m].line}
+                    />
+                  ))}
                 </div>
                 {v.mode !== savedMode && (
                   <p className="mt-3 text-[12.5px] leading-5 text-warn" role="status">
@@ -320,6 +363,22 @@ export function SettingsForm(p: Props) {
                 <Switch id="ai_review" name="ai_review" checked={v.aiReview} onChange={(x) => set("aiReview", x)} describedBy="ai_review-hint" />
               </Row>
             </Section>
+
+            {/* Model (ADR 0039): status read-only, then the lifecycle and drift settings. */}
+            <div className="min-w-0 space-y-10 2xl:col-span-2">
+              {p.model && v.model && savedModel ? (
+                <>
+                  <ModelStatus global={p.model.global} repos={p.model.repos} saved={savedModel} repoModels={p.plan.repoModels} today={p.model.today} />
+                  <ModelSettingsSections v={v.model} set={setModel} errors={errors} repoModels={p.plan.repoModels} />
+                </>
+              ) : (
+                <Section id="model" title="Model">
+                  <p className="px-4 py-3.5 text-[12.5px] text-grey sm:px-5">
+                    The model status could not be loaded, so its settings are hidden and kept as they are. Try again in a minute.
+                  </p>
+                </Section>
+              )}
+            </div>
           </fieldset>
 
           {p.canEdit && (
@@ -329,7 +388,7 @@ export function SettingsForm(p: Props) {
                 type="button"
                 onClick={restoreDefaults}
                 disabled={pending || atDefaults}
-                title="Ranking and bands back to Riffle's defaults (not saved until you save)"
+                title="Ranking, bands and model settings back to Riffle's defaults (not saved until you save)"
                 className="rounded-md px-2 py-1 font-medium text-nickel hover:bg-wash hover:text-ink disabled:pointer-events-none disabled:opacity-40"
               >
                 Restore defaults
@@ -393,7 +452,7 @@ function useScrollSpy(ids: readonly string[]) {
   return active;
 }
 
-function Section({ id, title, description, aside, children }: { id: string; title: string; description?: string; aside?: React.ReactNode; children: React.ReactNode }) {
+export function Section({ id, title, description, aside, children }: { id: string; title: string; description?: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-8">
       <div className="mb-3 flex items-end justify-between gap-4">
@@ -411,7 +470,7 @@ function Section({ id, title, description, aside, children }: { id: string; titl
 }
 
 /** One setting: label and one help line on the left, the control on the right (stacked when narrow). */
-function Row({
+export function Row({
   label,
   htmlFor,
   help,
@@ -486,7 +545,7 @@ function PercentField({ id, value, onChange, error }: { id: string; value: strin
 }
 
 /** A number in a field box: the input, its unit, and small steppers. The input is the value. */
-function NumberBox({
+export function NumberBox({
   id,
   value,
   onChange,
@@ -496,6 +555,8 @@ function NumberBox({
   unit,
   error,
   decimal,
+  decimals = 2,
+  wide,
 }: {
   id: string;
   value: string;
@@ -506,11 +567,16 @@ function NumberBox({
   unit: string;
   error?: string;
   decimal?: boolean;
+  /** Decimal places the steppers round to. */
+  decimals?: number;
+  /** A wider input, for values like 100000 or 0.005. */
+  wide?: boolean;
 }) {
   const bump = (d: number) => {
     const n = Number(value);
     const next = Math.min(max, Math.max(min, (Number.isFinite(n) ? n : min) + d));
-    onChange(String(Math.round(next * 100) / 100));
+    const f = 10 ** decimals;
+    onChange(String(Math.round(next * f) / f));
   };
   const btn =
     "flex h-full w-7 items-center justify-center text-grey transition-colors hover:bg-wash hover:text-ink disabled:pointer-events-none disabled:opacity-40";
@@ -533,7 +599,7 @@ function NumberBox({
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={!!error}
         aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
-        className="rf-num tabular w-12 bg-transparent px-1 text-right text-[13.5px] text-ink outline-none disabled:opacity-60"
+        className={`rf-num tabular ${wide ? "w-16" : "w-12"} bg-transparent px-1 text-right text-[13.5px] text-ink outline-none disabled:opacity-60`}
       />
       <span className="flex items-center pl-1 pr-2 text-[12.5px] text-grey" aria-hidden>
         {unit}
@@ -593,7 +659,47 @@ function Count({ dot, n, label }: { dot: string; n: number; label: string }) {
   );
 }
 
-function Dot() {
+/** One choice of a radio group, as a card: a ring, a title with an optional tag, and one line. */
+export function RadioCard({
+  name,
+  value,
+  checked,
+  onChange,
+  title,
+  tag,
+  line,
+}: {
+  name: string;
+  value: string;
+  checked: boolean;
+  onChange: () => void;
+  title: string;
+  tag?: string;
+  line: string;
+}) {
+  return (
+    <label
+      className={`relative flex cursor-pointer items-start gap-3 rounded-md border px-3.5 py-3 transition-colors has-[:disabled]:cursor-default has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--rf-focus)] ${checked ? "border-accent bg-accent-wash shadow-[0_0_0_1px_var(--rf-accent)]" : "hover:border-nickel/60 hover:bg-wash"}`}
+    >
+      <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="sr-only" />
+      <span
+        aria-hidden
+        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors ${checked ? "border-accent" : "border-grey"}`}
+      >
+        {checked && <span className="h-2 w-2 rounded-full bg-accent" />}
+      </span>
+      <span className="min-w-0">
+        <span className="flex items-center gap-2">
+          <span className="text-[13.5px] font-medium">{title}</span>
+          {tag && <span className="text-[11.5px] text-grey">{tag}</span>}
+        </span>
+        <span className="mt-0.5 block text-[12.5px] leading-5 text-nickel">{line}</span>
+      </span>
+    </label>
+  );
+}
+
+export function Dot() {
   return (
     <span className="mx-1.5 text-grey/70" aria-hidden>
       ·
@@ -601,7 +707,7 @@ function Dot() {
   );
 }
 
-function Switch({
+export function Switch({
   id,
   name,
   value,
