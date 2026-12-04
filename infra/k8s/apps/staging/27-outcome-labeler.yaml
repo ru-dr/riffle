@@ -2,7 +2,7 @@
 # from intake, reads the PR and its later commits as the GitHub App, and writes the label columns of the tenant's
 # mined_prs rows with the repo miner's own label code. Background work: riffle-workers.
 #
-# Off (0 replicas) until it can run. To turn it on:
+# On since 2026-12-03. How it was turned on:
 #   1. put the tag from the images workflow's summary (sha-<commit>) in image.tag;
 #   2. GITHUB_APP_ID is set below (the App's numeric id; not a secret). The private key comes from
 #      outcome-labeler-secrets (infra/k8s/platform/secrets), already wired;
@@ -29,7 +29,7 @@ spec:
         name: outcome-labeler
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-labeler
-          tag: sha-000000000000     # placeholder: no image is built until this service merges
+          tag: sha-22a46b044539
         replicas: 0
         priorityClassName: riffle-workers
         port: 8080
@@ -50,10 +50,10 @@ spec:
             cpu: 50m
             memory: 128Mi
         pdb:
-          enabled: false            # 0 replicas until turned on
+          enabled: true
         autoscaling:
           keda:
-            enabled: false
+            enabled: true
             subscriptionEnv: SUBSCRIPTION_OUTCOME_LABELER_OUTCOME_EVENTS
             messagesPerReplica: 200
             minReplicas: 1
