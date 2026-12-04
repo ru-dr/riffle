@@ -138,6 +138,77 @@ export function prHistory(tenantId: string, repo: string, prNumber: number, conn
   ).then((rows) => rows.map(normalise));
 }
 
+export interface RepoSummary {
+  full_name: string;
+  added_at: Date;
+  prs: number;
+  scores: number;
+  last_scored: Date | null;
+  last_model: string | null;
+}
+
+/** The installation's repositories with how much Riffle has scored in each (last 90 days). */
+export function repoSummaries(tenantId: string, connector?: Connector): Promise<RepoSummary[]> {
+  return withTenant(
+    tenantId,
+    (q) =>
+      q<RepoSummary>(
+        `SELECT r.full_name, r.added_at,
+                coalesce(s.prs, 0) AS prs, coalesce(s.scores, 0) AS scores, s.last_scored,
+                (SELECT model_version FROM score_results l
+                  WHERE l.tenant_id = $1 AND l.repo = r.full_name AND l.model_version IS NOT NULL
+                  ORDER BY l.scored_at DESC LIMIT 1) AS last_model
+           FROM repos r
+           LEFT JOIN (
+             SELECT repo, count(DISTINCT pr_number) AS prs, count(*) AS scores, max(scored_at) AS last_scored
+               FROM score_results WHERE tenant_id = $1 AND scored_at > now() - make_interval(days => 90)
+              GROUP BY repo
+           ) s ON s.repo = r.full_name
+          WHERE r.tenant_id = $1
+          ORDER BY s.last_scored DESC NULLS LAST, r.full_name
+          LIMIT 1000`,
+        [tenantId],
+      ),
+    { readOnly: true, connector },
+  ).then((rows) =>
+    rows.map((r) => ({
+      ...r,
+      prs: Number(r.prs),
+      scores: Number(r.scores),
+      added_at: new Date(r.added_at),
+      last_scored: r.last_scored ? new Date(r.last_scored) : null,
+    })),
+  );
+}
+
+/**
+ * The other PRs' rank scores this score's band was cut from, as the scorer saw them
+ * (services/scorer/scorer/store.py RECENT): the latest score of each other PR of the repo in the same
+ * mode, from the `days` days before this score, newest first, at most `limit`.
+ */
+export function bandPeers(
+  tenantId: string,
+  s: Pick<Score, "repo" | "pr_number" | "rank_mode" | "scored_at">,
+  days = 90,
+  limit = 1000,
+  connector?: Connector,
+): Promise<number[]> {
+  return withTenant(
+    tenantId,
+    (q) =>
+      q<{ rank_score: number }>(
+        `SELECT rank_score FROM (
+           SELECT DISTINCT ON (pr_number) pr_number, rank_score, scored_at FROM score_results
+            WHERE tenant_id = $1 AND repo = $2 AND pr_number <> $3 AND rank_score IS NOT NULL AND rank_mode = $4
+              AND scored_at < $5 AND scored_at > $5::timestamptz - make_interval(days => $6)
+            ORDER BY pr_number, scored_at DESC
+         ) latest ORDER BY scored_at DESC LIMIT $7`,
+        [tenantId, s.repo, s.pr_number, s.rank_mode, s.scored_at, days, limit],
+      ),
+    { readOnly: true, connector },
+  ).then((rows) => rows.map((r) => Number(r.rank_score)));
+}
+
 // pg returns double precision as number and timestamptz as Date already; integer is number.
 function normalise(r: Score): Score {
   return { ...r, pr_number: Number(r.pr_number), scored_at: new Date(r.scored_at) };

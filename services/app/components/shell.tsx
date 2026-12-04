@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Mark } from "./mark";
+import { NavTabs } from "./nav-tabs";
+import { Avatar } from "./ui";
 import { BASE_PATH } from "@/lib/auth";
 import { PLAN_LABEL, type Plan } from "@/lib/queries";
 import type { Installation, Session } from "@/lib/session";
 
-/** The page frame: brand, org switcher with the current account's plan, the signed-in user. */
+/** The page frame: brand, org switcher with the current account's plan, the signed-in user, the installation's sections. */
 export function Shell({
   session,
   current,
@@ -18,8 +20,8 @@ export function Shell({
 }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="border-b bg-surface">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2 text-ink" aria-label="Riffle home">
             <Mark aria-hidden className="h-4 w-auto" />
             <span className="text-[15px] font-semibold tracking-tight">Riffle</span>
@@ -36,7 +38,10 @@ export function Shell({
           <div className="ml-auto flex items-center gap-3 text-sm">
             {session && (
               <>
-                <span className="hidden text-grey sm:inline">{session.user.login}</span>
+                <span className="hidden items-center gap-2 text-nickel sm:flex">
+                  <Avatar src={session.user.avatar_url} size={22} />
+                  {session.user.login}
+                </span>
                 <form action={`${BASE_PATH}/auth/logout`} method="post">
                   <button
                     type="submit"
@@ -49,6 +54,11 @@ export function Shell({
             )}
           </div>
         </div>
+        {current && (
+          <div className="mx-auto max-w-6xl px-2 sm:px-4">
+            <NavTabs id={current.id} />
+          </div>
+        )}
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">{children}</main>
       <footer className="border-t">
@@ -67,13 +77,13 @@ export function Shell({
 function OrgSwitcher({ installations, current }: { installations: Installation[]; current?: Installation }) {
   return (
     <details className="group relative">
-      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md border bg-surface px-2.5 py-1 text-sm font-medium hover:border-nickel [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md border bg-surface px-2.5 py-1 text-sm font-medium hover:border-nickel">
         {current ? <Account installation={current} /> : <span className="text-grey">Choose an account</span>}
         <svg viewBox="0 0 10 6" className="h-1.5 w-2.5 text-grey group-open:rotate-180" aria-hidden>
           <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
         </svg>
       </summary>
-      <div className="absolute left-0 z-10 mt-1 w-64 rounded-md border bg-surface py-1 shadow-[0_4px_12px_rgba(22,23,29,0.08)]">
+      <div className="shadow-pop absolute left-0 z-40 mt-1 w-64 rounded-md border bg-raised py-1">
         <p className="px-3 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wider text-grey">Accounts</p>
         <ul>
           {installations.map((i) => (
@@ -89,7 +99,7 @@ function OrgSwitcher({ installations, current }: { installations: Installation[]
             </li>
           ))}
         </ul>
-        <div className="mt-1 border-t px-3 pt-1.5 pb-1">
+        <div className="mt-1 border-t px-3 pb-1 pt-1.5">
           <a href={`${BASE_PATH}/auth/refresh?next=/`} className="text-[13px] text-accent hover:underline">
             Refresh list
           </a>

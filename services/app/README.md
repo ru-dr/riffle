@@ -33,8 +33,10 @@ All under the base path `/app` (the Gateway routes `/app` here unchanged).
 | Path | |
 | --- | --- |
 | `/app` | Sign in; then the account list (straight to the queue when there is only one), or "install the App" when there is none |
-| `/app/i/<installation id>` | The queue: the latest score of each open PR, highest `rank_score` first, one list per `rank_mode` (scores of different modes are not comparable); band, the three outcome probabilities, model version. Unranked PRs follow with their reason (fail open) |
-| `/app/i/<id>/<owner>/<repo>/pull/<n>` | One PR's score history, newest first |
+| `/app/i/<installation id>` | The queue: the latest score of each open PR, highest `rank_score` first, one list per `rank_mode` (scores of different modes are not comparable); title, author, age and size from GitHub (one GraphQL call), band, the three outcome probabilities as one bar, the rank with how it was computed on hover. Filters by repository and band (links, no client script). Unranked PRs follow with their reason (fail open) |
+| `/app/i/<id>/<owner>/<repo>/pull/<n>` | One PR: title, author, branches and size from GitHub; how its rank and band were computed (the scorer's rule with this score's numbers, the band against the repo's other PRs, the model); the files changed as a highlighted diff; CI on the head commit; the services' activity from Loki; the score history |
+| `/app/i/<id>/repos` | The installation's repositories and how much was scored in each |
+| `/app/i/<id>/settings` | The ranking settings in force (the defaults; not editable yet) |
 | `/app/setup` | The GitHub App's Setup URL: after an install, refreshes the user's installations and opens the new one |
 | `/app/auth/login`, `/callback`, `/refresh`, `/logout` | GitHub sign-in (OAuth of the GitHub App), listing installations again, sign-out (POST) |
 | `/app/healthz`, `/app/readyz` | Probes and the load balancer's health check; never touch the database |
@@ -68,6 +70,27 @@ registered"), a row but no scores ("waiting for the first pull request"), suspen
   `SET LOCAL app.tenant_id = ...`, so row-level security (ADR 0025) limits every query to that tenant
   and the setting ends with the transaction. A malformed tenant id is refused before a connection is
   taken.
+
+## What the dashboard reads from GitHub and Loki
+
+GitHub calls use the signed-in user's own token (the GitHub App's user-to-server token). It lives
+only in the sealed session cookie and is used on the server; the browser never sees it, and the App's
+private key is never used by the dashboard. The token and the session both last 8 hours, so a valid
+session always has a live token; a token GitHub revoked earlier shows "sign out and in again".
+GitHub limits each call to what both the user and the App may read, so the App needs these
+**read** permissions: Pull requests (PR, files, queue titles), Checks and Commit statuses (CI panel),
+Metadata. A missing permission shows in its panel ("cannot read checks here yet"), never as an error page.
+
+| Panel | Source |
+| --- | --- |
+| PR header, files changed | `GET /repos/{o}/{r}/pulls/{n}`, `/pulls/{n}/files` (up to 300 files; a file shows at most 400 diff lines and the page 3000, the rest links to GitHub; `lib/diff.ts`) |
+| Checks | `GET /repos/{o}/{r}/commits/{sha}/check-runs` and `/status` on the head commit; Riffle's own check run first (`lib/checks.ts`) |
+| Queue titles | One GraphQL query with an alias per PR (`lib/pulls.ts` `prMeta`) |
+| Activity | Loki `query_range`, `{namespace=~"riffle-.*"} \|= "<delivery id>"` for the PR's newest 10 deliveries over 7 days; the services' JSON lines become steps (`lib/activity.ts`). `LOKI_URL` unset or Loki down: "activity unavailable" |
+| How the score was computed | The scorer's rule restated in `lib/explain.ts` (change it with `services/scorer/scorer/ranking.py`), and the repo's other scores read like the scorer's `RECENT` query |
+
+The per-feature reasons slot is `components/explanation-slot.tsx`, which renders nothing until the
+explainer fills it.
 
 ## Install and uninstall
 
@@ -104,6 +127,7 @@ keeps failing goes to the dead-letter topic after 5 attempts (`infra/pubsub/topi
 | `APP_BASE_URL` | dashboard | env: public address of `/app`, e.g. `http://<load balancer IP>/app`. Required in production; the OAuth callback is `<APP_BASE_URL>/auth/callback` |
 | `GITHUB_APP_SLUG` | dashboard | env: the App's public link name, for "Install the App" |
 | `GITHUB_URL`, `GITHUB_API_URL` | dashboard | default `https://github.com`, `https://api.github.com` |
+| `LOKI_URL` | dashboard | env: `http://loki.observability.svc:3100`; unset, the PR page shows "activity unavailable" |
 | `DB_HOST`, `DB_PORT`, `DB_USER` | both | the chart (`cloudSql.enabled`): `127.0.0.1:5432`, `riffle-staging-<name>@riffle-infra-platform.iam` |
 | `DB_NAME` | both | `riffle-platform-settings` |
 | `DB_PASSWORD`, `DB_SSLMODE`, `DB_POOL_MAX` | both | empty in the cluster (IAM login); `require` for TLS; default 5 |

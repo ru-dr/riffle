@@ -1,17 +1,28 @@
+import { REWORK_WEIGHT } from "@/lib/explain";
 import { BAND_LABEL, pct, UNRANKED_LABEL, type RankBand, type UnrankedReason } from "@/lib/ranking";
 
-const BAND_STYLE: Record<RankBand, string> = {
-  senior_recommended: "border-alert/30 bg-alert-wash text-alert",
-  review_first: "border-warn/30 bg-warn-wash text-warn",
-  standard: "border-stroke bg-wash text-nickel",
+/** Band colours mean urgency: red needs a senior reviewer, amber goes first, neutral is the rest. */
+const BAND_STYLE: Record<RankBand, { pill: string; dot: string }> = {
+  senior_recommended: { pill: "border-alert/30 bg-alert-wash text-alert", dot: "bg-alert" },
+  review_first: { pill: "border-warn/30 bg-warn-wash text-warn", dot: "bg-warn" },
+  standard: { pill: "border-stroke bg-wash text-nickel", dot: "bg-grey" },
+};
+
+export const BAND_HINT: Record<RankBand, string> = {
+  senior_recommended: "Top 5% of this repository's recent PRs: worth a senior reviewer's eyes first",
+  review_first: "Top 20% of this repository's recent PRs: review before the rest",
+  standard: "The rest of the queue (or too few PRs in the repository to compare yet)",
 };
 
 export function Band({ band }: { band: RankBand | null }) {
   if (!band) return <span className="text-grey">–</span>;
+  const s = BAND_STYLE[band];
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap rounded-sm border px-1.5 py-0.5 text-[12px] font-medium ${BAND_STYLE[band]}`}
+      title={BAND_HINT[band]}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[12px] font-medium ${s.pill}`}
     >
+      <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} aria-hidden />
       {BAND_LABEL[band]}
     </span>
   );
@@ -19,7 +30,7 @@ export function Band({ band }: { band: RankBand | null }) {
 
 export function Unranked({ reason }: { reason: UnrankedReason | null }) {
   return (
-    <span className="inline-flex items-center whitespace-nowrap rounded-sm border border-dashed px-1.5 py-0.5 text-[12px] text-nickel">
+    <span className="inline-flex items-center whitespace-nowrap rounded-full border border-dashed px-2 py-0.5 text-[12px] text-nickel">
       {reason ? UNRANKED_LABEL[reason] : "Not ranked"}
     </span>
   );
@@ -27,13 +38,111 @@ export function Unranked({ reason }: { reason: UnrankedReason | null }) {
 
 /** A probability as a number and a thin bar; the bar is decoration, the number is the value. */
 export function Prob({ p, tone = "ink" }: { p: number | null; tone?: "ink" | "accent" | "grey" }) {
-  const fill = tone === "accent" ? "bg-accent" : tone === "grey" ? "bg-grey" : "bg-nickel";
+  const fill = tone === "accent" ? "bg-clean" : tone === "grey" ? "bg-nowhere" : "bg-rework";
   return (
     <span className="inline-flex items-center gap-2">
       <span className="tabular w-9 text-right">{pct(p)}</span>
-      <span className="hidden h-1 w-12 bg-wash md:inline-block" aria-hidden>
-        {p !== null && <span className={`block h-1 ${fill}`} style={{ width: `${Math.round(p * 100)}%` }} />}
+      <span className="hidden h-1 w-12 rounded-full bg-wash md:inline-block" aria-hidden>
+        {p !== null && <span className={`block h-1 rounded-full ${fill}`} style={{ width: `${Math.round(p * 100)}%` }} />}
       </span>
+    </span>
+  );
+}
+
+/**
+ * The three outcome probabilities as one stacked bar (clean, rework, nowhere). The numbers are in
+ * the accessible label and the hover card; the bar is the glance.
+ */
+export function OutcomeBar({
+  clean,
+  rework,
+  nowhere,
+  className = "w-28",
+}: {
+  clean: number | null;
+  rework: number | null;
+  nowhere: number | null;
+  className?: string;
+}) {
+  if (clean === null || rework === null || nowhere === null) return <span className="text-grey">–</span>;
+  const label = `Lands clean ${pct(clean)}, after rework ${pct(rework)}, goes nowhere ${pct(nowhere)}`;
+  const sum = clean + rework + nowhere || 1;
+  return (
+    <span className="pop inline-flex" tabIndex={0} aria-label={label}>
+      <span className={`flex h-2 overflow-hidden rounded-full bg-wash ${className}`} aria-hidden>
+        <span className="bg-clean" style={{ width: `${(clean / sum) * 100}%` }} />
+        <span className="bg-rework" style={{ width: `${(rework / sum) * 100}%` }} />
+        <span className="bg-nowhere" style={{ width: `${(nowhere / sum) * 100}%` }} />
+      </span>
+      <span
+        role="tooltip"
+        className="pop-body shadow-pop absolute left-1/2 top-full z-20 mt-2 w-52 -translate-x-1/2 rounded-md border bg-raised p-3 text-[12px]"
+      >
+        <Legend clean={clean} rework={rework} nowhere={nowhere} />
+      </span>
+    </span>
+  );
+}
+
+export function Legend({ clean, rework, nowhere }: { clean: number; rework: number; nowhere: number }) {
+  const row = (dot: string, label: string, p: number) => (
+    <span className="flex items-center justify-between gap-3">
+      <span className="flex items-center gap-1.5 text-nickel">
+        <span className={`h-2 w-2 rounded-sm ${dot}`} aria-hidden />
+        {label}
+      </span>
+      <span className="tabular font-medium">{pct(p)}</span>
+    </span>
+  );
+  return (
+    <span className="flex flex-col gap-1">
+      {row("bg-clean", "Lands clean", clean)}
+      {row("bg-rework", "Lands after rework", rework)}
+      {row("bg-nowhere", "Goes nowhere", nowhere)}
+    </span>
+  );
+}
+
+/**
+ * The rank score as a chip; hovering or focusing it shows how the number was made from the two
+ * probabilities (the scorer's merge_first rule, lib/explain.ts).
+ */
+export function ScoreChip({
+  score,
+  clean,
+  rework,
+  size = "sm",
+}: {
+  score: number | null;
+  clean: number | null;
+  rework: number | null;
+  size?: "sm" | "lg";
+}) {
+  if (score === null) return <span className="text-grey">–</span>;
+  const big = size === "lg";
+  return (
+    <span className="pop inline-flex" tabIndex={0} aria-label={`Rank score ${score.toFixed(2)}`}>
+      <span
+        className={`tabular inline-flex items-center rounded-md border bg-surface font-semibold ${big ? "px-2.5 py-1 text-xl" : "px-1.5 py-0.5 text-[13px]"}`}
+      >
+        {score.toFixed(2)}
+      </span>
+      {clean !== null && rework !== null && (
+        <span
+          role="tooltip"
+          className="pop-body shadow-pop absolute right-0 top-full z-20 mt-2 w-64 rounded-md border bg-raised p-3 text-left text-[12px] font-normal leading-5"
+        >
+          <span className="block font-medium text-ink">How this rank was computed</span>
+          <span className="mt-1.5 block font-mono text-[11.5px] text-nickel">
+            p(clean) + {REWORK_WEIGHT} × p(rework)
+            <br />= {clean.toFixed(2)} + {REWORK_WEIGHT} × {rework.toFixed(2)}
+            <br />= <span className="font-semibold text-ink">{score.toFixed(2)}</span>
+          </span>
+          <span className="mt-1.5 block text-grey">
+            Higher means likely to land, so it is reviewed sooner. Open the PR for the band and model.
+          </span>
+        </span>
+      )}
     </span>
   );
 }
@@ -78,11 +187,80 @@ export function ButtonLink({ href, children, primary }: { href: string; children
       href={href}
       className={
         primary
-          ? "inline-flex items-center rounded-md border border-ink bg-ink px-3.5 py-2 text-sm font-medium text-white hover:bg-nickel"
+          ? "inline-flex items-center rounded-md border border-ink bg-ink px-3.5 py-2 text-sm font-medium text-bg hover:opacity-90"
           : "inline-flex items-center rounded-md border bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:border-nickel"
       }
     >
       {children}
     </a>
   );
+}
+
+export function Avatar({ src, alt = "", size = 20 }: { src?: string | null; alt?: string; size?: number }) {
+  return src ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a small avatar from GitHub; no optimisation needed
+    <img src={src} alt={alt} width={size} height={size} className="shrink-0 rounded-full bg-wash" style={{ width: size, height: size }} />
+  ) : (
+    <span className="inline-block shrink-0 rounded-full bg-wash" style={{ width: size, height: size }} aria-hidden />
+  );
+}
+
+/** +12 −3, GitHub's colours. */
+export function LineDelta({ add, del }: { add: number; del: number }) {
+  return (
+    <span className="tabular inline-flex gap-1.5 font-mono text-[12px]">
+      <span className="text-add">+{add.toLocaleString("en")}</span>
+      <span className="text-del">−{del.toLocaleString("en")}</span>
+    </span>
+  );
+}
+
+export function Card({
+  title,
+  aside,
+  children,
+  id,
+  className = "",
+}: {
+  title?: React.ReactNode;
+  aside?: React.ReactNode;
+  children: React.ReactNode;
+  id?: string;
+  className?: string;
+}) {
+  return (
+    <section aria-labelledby={id} className={`rounded-lg border bg-surface ${className}`}>
+      {title && (
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+          <h2 id={id} className="text-[14px] font-semibold">
+            {title}
+          </h2>
+          {aside && <div className="text-[13px] text-grey">{aside}</div>}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Skeleton({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
+  return <span className={`skeleton block ${className}`} style={style} aria-hidden />;
+}
+
+/** A card body that stands in while a panel streams. */
+export function PanelSkeleton({ rows = 4, label }: { rows?: number; label: string }) {
+  return (
+    <div className="space-y-3 p-4" role="status" aria-label={label}>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-3">
+          <Skeleton className="h-4 w-4 rounded-full" />
+          <Skeleton className={`h-3.5 ${["w-2/3", "w-1/2", "w-3/5", "w-2/5"][i % 4]}`} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="px-4 py-6 text-center text-sm text-grey">{children}</p>;
 }

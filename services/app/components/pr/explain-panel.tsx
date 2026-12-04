@@ -1,0 +1,182 @@
+// "How this score was computed": the scorer's rule (lib/explain.ts) with this score's own numbers,
+// the band's cut-offs against the repo's other PRs, and which model made it. The per-feature
+// reasons come from the explainer through ExplanationSlot; until it exists, a placeholder says so.
+import { ExplanationSlot } from "@/components/explanation-slot";
+import { Band, BAND_HINT, Card, Legend } from "@/components/ui";
+import {
+  bandContext,
+  MIN_SCORES_FOR_BANDS,
+  n2,
+  parseModelVersion,
+  rankTerms,
+  RECENT_DAYS,
+  RECENT_LIMIT,
+  REVIEW_TOP,
+  REWORK_WEIGHT,
+  SENIOR_TOP,
+} from "@/lib/explain";
+import { bandPeers } from "@/lib/queries";
+import { isRanked, MODE_LABEL, UNRANKED_LABEL, type Score } from "@/lib/ranking";
+
+export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score }) {
+  const terms = rankTerms(s);
+  const model = parseModelVersion(s.model_version);
+  let peers: number[] | null = null;
+  if (isRanked(s) && s.rank_mode === "merge_first") {
+    try {
+      peers = await bandPeers(tenantId, s, RECENT_DAYS, RECENT_LIMIT);
+    } catch {
+      peers = null;
+    }
+  }
+  const ctx = peers && s.rank_score !== null ? bandContext(s.rank_score, peers) : null;
+
+  return (
+    <Card title="How this score was computed" aside={s.rank_mode ? MODE_LABEL[s.rank_mode] : undefined} id="explain">
+      <div className="grid gap-px bg-stroke md:grid-cols-3">
+        {/* 1. The model's three probabilities */}
+        <Step n={1} title="The model predicts three outcomes">
+          {s.p_lands_clean !== null && s.p_lands_after_rework !== null && s.p_goes_nowhere !== null ? (
+            <>
+              <div className="flex h-2.5 overflow-hidden rounded-full bg-wash" aria-hidden>
+                <span className="bg-clean" style={{ width: `${s.p_lands_clean * 100}%` }} />
+                <span className="bg-rework" style={{ width: `${s.p_lands_after_rework * 100}%` }} />
+                <span className="bg-nowhere" style={{ width: `${s.p_goes_nowhere * 100}%` }} />
+              </div>
+              <div className="mt-2.5 text-[13px]">
+                <Legend clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} />
+              </div>
+            </>
+          ) : (
+            <p>Not predicted: {s.unranked_reason ? UNRANKED_LABEL[s.unranked_reason].toLowerCase() : "no model ran"}.</p>
+          )}
+        </Step>
+
+        {/* 2. Rank score */}
+        <Step n={2} title="Two of them make the rank">
+          {terms ? (
+            <>
+              <div className="overflow-x-auto rounded-md bg-wash px-3 py-2 font-mono text-[12px] leading-6 text-nickel">
+                <p className="whitespace-nowrap">rank = p(clean) + {REWORK_WEIGHT}·p(rework)</p>
+                <p className="whitespace-nowrap">
+                  {"     "}= {n2(terms.clean)} + {REWORK_WEIGHT}·{n2(terms.rework)}
+                </p>
+                <p className="whitespace-pre">
+                  {"     "}={" "}
+                  <span className="rounded bg-ink px-1.5 py-0.5 font-semibold text-bg">{n2(s.rank_score ?? terms.total)}</span>
+                </p>
+              </div>
+              <p className="mt-2">
+                A PR likely to land, clean, scores highest; landing after rework counts {REWORK_WEIGHT * 100}% as much.
+                &ldquo;Goes nowhere&rdquo; is what is left and adds nothing.
+              </p>
+            </>
+          ) : (
+            <p>No rank: this PR stays in the queue unranked (Riffle fails open).</p>
+          )}
+        </Step>
+
+        {/* 3. Band */}
+        <Step n={3} title="The rank against this repository sets the band">
+          {isRanked(s) ? (
+            <>
+              <p className="mb-2">
+                <Band band={s.rank_band} />
+              </p>
+              {ctx && ctx.fractionAbove !== null ? (
+                <p>
+                  {ctx.above} of the {ctx.compared} other PRs scored in the {RECENT_DAYS} days before ranked higher (
+                  {Math.round(ctx.fractionAbove * 100)}%). Top {SENIOR_TOP * 100}%: senior review; top {REVIEW_TOP * 100}%: review
+                  first; the rest: standard.
+                </p>
+              ) : ctx ? (
+                <p>
+                  Only {ctx.compared} other {ctx.compared === 1 ? "PR was" : "PRs were"} scored in this repository in the{" "}
+                  {RECENT_DAYS} days before; bands start at {MIN_SCORES_FOR_BANDS}, so every PR is standard until then.
+                </p>
+              ) : (
+                <p>{s.rank_band ? BAND_HINT[s.rank_band] : ""}.</p>
+              )}
+              {ctx && s.rank_band && ctx.band !== s.rank_band && (
+                <p className="mt-1.5 text-[12px] text-grey">
+                  Recomputed now this gives {ctx.band.replace(/_/g, " ")}: scores of the same moment can differ slightly. The
+                  band shown is the one the scorer stored.
+                </p>
+              )}
+            </>
+          ) : (
+            <p>No band without a rank.</p>
+          )}
+        </Step>
+      </div>
+
+      <div className="grid gap-4 border-t px-4 py-4 text-[13px] leading-6 text-nickel md:grid-cols-2">
+        <div>
+          <h3 className="mb-1 text-[12px] font-medium uppercase tracking-wider text-grey">Model</h3>
+          {model ? (
+            <>
+              <p>
+                <code className="font-mono text-[12.5px] text-ink">{s.model_version}</code>
+                {s.miner_version && <span className="text-grey"> · features from miner {s.miner_version}</span>}
+              </p>
+              <p className="mt-1">
+                {model.scope === "repo"
+                  ? "This repository's own model: the global model trained further on its closed PRs."
+                  : model.scope === "global"
+                    ? "The global model, used because this repository has no model of its own yet."
+                    : "A model from the registry."}{" "}
+                {model.bundle === "new_repos"
+                  ? "Its new_repos variant is calibrated on repositories it never saw in training, so it does not assume it knows this one."
+                  : model.bundle === "seen_repos"
+                    ? "Its seen_repos variant is fitted on this repository's own history."
+                    : ""}
+              </p>
+            </>
+          ) : (
+            <p>No model scored this PR.</p>
+          )}
+        </div>
+        <div>
+          <h3 className="mb-1 text-[12px] font-medium uppercase tracking-wider text-grey">What the model reads</h3>
+          <p>
+            The miner&apos;s features of this PR at its head commit (size, files, tests, commits and more), plus history
+            features: how earlier PRs of this repository and author ended, counting only PRs closed before this one
+            opened, so nothing from the future leaks in. Settings never change what the model sees, only the order and
+            bands.
+          </p>
+        </div>
+      </div>
+
+      <div className="border-t px-4 py-4">
+        <h3 className="mb-2 text-[12px] font-medium uppercase tracking-wider text-grey">Top reasons for this PR</h3>
+        <ExplanationSlot scoreDeliveryId={s.delivery_id} />
+        {s.explanation ? (
+          <p className="text-[13px] leading-6 text-nickel">{s.explanation}</p>
+        ) : (
+          <div className="flex items-start gap-3 rounded-md border border-dashed px-3 py-3 text-[13px] text-grey">
+            <span className="mt-0.5 flex gap-1" aria-hidden>
+              <span className="skeleton h-2 w-8" style={{ animation: "none" }} />
+              <span className="skeleton h-2 w-5" style={{ animation: "none" }} />
+            </span>
+            <span>
+              Per-feature reasons are not written for this score yet. When the explainer is on, the features that moved
+              this PR&apos;s rank most will be listed here. The rank does not depend on them.
+            </span>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <div className="bg-surface px-4 py-4">
+      <p className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold text-ink">
+        <span className="tabular flex h-5 w-5 items-center justify-center rounded-full border text-[11px] text-grey">{n}</span>
+        {title}
+      </p>
+      <div className="text-[13px] leading-6 text-nickel">{children}</div>
+    </div>
+  );
+}

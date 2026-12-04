@@ -1,27 +1,90 @@
 @import "tailwindcss";
 
-/* The marketing site's tokens (site/app/globals.css), light only: ink on a warm off-white,
-   hairline strokes, one green accent. Flat and sharp: no gradients, small radii. */
+/* The marketing site's tokens (site/app/globals.css): ink on a warm off-white, hairline strokes,
+   one green accent; its dark palette when the system asks for dark. Flat and sharp: no gradients,
+   small radii. Every colour below is a variable, so the dark block only swaps values. */
 @theme {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --color-bg: #fbfaf7;
-  --color-surface: #ffffff;
-  --color-ink: #16171d;
-  --color-nickel: #3b3440;
-  --color-grey: #6f6877; /* the site's #867e8e, darkened to pass 4.5:1 on the background */
-  --color-stroke: #e5e4e7;
-  --color-wash: rgba(22, 23, 29, 0.045);
-  --color-accent: #0f7a4f;
-  --color-accent-wash: rgba(15, 122, 79, 0.08);
-  --color-warn: #8a5a00;
-  --color-warn-wash: rgba(176, 116, 0, 0.1);
-  --color-alert: #a3262e;
-  --color-alert-wash: rgba(163, 38, 46, 0.08);
+  --color-bg: var(--rf-bg);
+  --color-surface: var(--rf-surface);
+  --color-raised: var(--rf-raised);
+  --color-ink: var(--rf-ink);
+  --color-nickel: var(--rf-nickel);
+  --color-grey: var(--rf-grey);
+  --color-stroke: var(--rf-stroke);
+  --color-wash: var(--rf-wash);
+  --color-accent: var(--rf-accent);
+  --color-accent-wash: var(--rf-accent-wash);
+  --color-warn: var(--rf-warn);
+  --color-warn-wash: var(--rf-warn-wash);
+  --color-alert: var(--rf-alert);
+  --color-alert-wash: var(--rf-alert-wash);
+  --color-info: var(--rf-info);
+  /* The three outcomes, everywhere they appear (stacked bar, legend, explanation). */
+  --color-clean: var(--rf-clean);
+  --color-rework: var(--rf-rework);
+  --color-nowhere: var(--rf-nowhere);
+  --color-add: var(--rf-add);
+  --color-add-wash: var(--rf-add-wash);
+  --color-del: var(--rf-del);
+  --color-del-wash: var(--rf-del-wash);
 }
 
-html {
+:root {
+  --rf-bg: #fbfaf7;
+  --rf-surface: #ffffff;
+  --rf-raised: #ffffff;
+  --rf-ink: #16171d;
+  --rf-nickel: #3b3440;
+  --rf-grey: #6f6877; /* the site's #867e8e, darkened to pass 4.5:1 on the background */
+  --rf-stroke: #e5e4e7;
+  --rf-wash: rgba(22, 23, 29, 0.045);
+  --rf-accent: #0f7a4f;
+  --rf-accent-wash: rgba(15, 122, 79, 0.08);
+  --rf-warn: #8a5a00;
+  --rf-warn-wash: rgba(176, 116, 0, 0.1);
+  --rf-alert: #a3262e;
+  --rf-alert-wash: rgba(163, 38, 46, 0.08);
+  --rf-info: #2f5bd3;
+  --rf-clean: #0f7a4f;
+  --rf-rework: #c9922a;
+  --rf-nowhere: #b9b3bf;
+  --rf-add: #116b45;
+  --rf-add-wash: rgba(15, 122, 79, 0.09);
+  --rf-del: #a3262e;
+  --rf-del-wash: rgba(163, 38, 46, 0.08);
+  --rf-shadow: 0 4px 16px rgba(22, 23, 29, 0.08), 0 1px 2px rgba(22, 23, 29, 0.06);
   color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --rf-bg: #16171d;
+    --rf-surface: #1b1c22;
+    --rf-raised: #22232a;
+    --rf-ink: #f2f1f4;
+    --rf-nickel: rgba(242, 241, 244, 0.78);
+    --rf-grey: rgba(242, 241, 244, 0.55);
+    --rf-stroke: #2c2d34;
+    --rf-wash: rgba(255, 255, 255, 0.055);
+    --rf-accent: #7dd3a0;
+    --rf-accent-wash: rgba(125, 211, 160, 0.1);
+    --rf-warn: #f0c068;
+    --rf-warn-wash: rgba(240, 192, 104, 0.12);
+    --rf-alert: #f4a2a8;
+    --rf-alert-wash: rgba(244, 162, 168, 0.12);
+    --rf-info: #8ab4ff;
+    --rf-clean: #4fbf84;
+    --rf-rework: #d9a640;
+    --rf-nowhere: #5a5862;
+    --rf-add: #7dd3a0;
+    --rf-add-wash: rgba(79, 191, 132, 0.12);
+    --rf-del: #f4a2a8;
+    --rf-del-wash: rgba(244, 162, 168, 0.1);
+    --rf-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    color-scheme: dark;
+  }
 }
 
 html,
@@ -37,10 +100,75 @@ body {
 }
 
 ::selection {
-  background-color: rgba(15, 122, 79, 0.18);
-  color: #16171d;
+  background-color: rgba(15, 122, 79, 0.22);
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+.shadow-pop {
+  box-shadow: var(--rf-shadow);
+}
+
+/* Highlighted code: each token carries its light and dark colour (lib/highlight.ts). */
+.hl span {
+  color: var(--hl-light);
+  font-style: var(--hl-light-font-style, normal);
+}
+@media (prefers-color-scheme: dark) {
+  .hl span {
+    color: var(--hl-dark);
+    font-style: var(--hl-dark-font-style, normal);
+  }
+}
+
+/* A CSS-only popover: shown while its trigger is hovered or focused. */
+.pop {
+  position: relative;
+}
+.pop > .pop-body {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease,
+    visibility 0s linear 120ms;
+}
+.pop:hover > .pop-body,
+.pop:focus-within > .pop-body {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
+}
+
+/* Collapsible file diffs: the chevron turns when open. */
+details[open] > summary .chev {
+  transform: rotate(90deg);
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Skeletons */
+@keyframes rf-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+.skeleton {
+  background: var(--color-wash);
+  border-radius: 4px;
+  animation: rf-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+  .pop > .pop-body {
+    transition: none;
+  }
 }

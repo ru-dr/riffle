@@ -51,6 +51,9 @@ spec:
           GITHUB_APP_SLUG: riffle-staging
           APP_BASE_URL: http://35.190.80.217/app
           DB_POOL_MAX: '5'
+          # The PR page's activity log reads the services' lines from Loki (no default-deny
+          # NetworkPolicy in observability, so nothing else is needed). Unset: "activity unavailable".
+          LOKI_URL: http://loki.observability.svc:3100
         # Cluster CPU is tight: the smallest requests that run Next.js comfortably.
         resources:
           requests:
