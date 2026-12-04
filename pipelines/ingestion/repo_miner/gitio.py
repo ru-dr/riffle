@@ -271,6 +271,52 @@ def _numstat_cache_locked(repo: str, key: str) -> dict:
     return _NUMSTAT_CACHE[key]
 
 
+def ref_tips(repo: str) -> dict[str, str]:
+    """{ref name: commit} for every ref of the clone (what `log --all` starts from), HEAD included."""
+    out = _run(repo, "for-each-ref", "--format=%(objectname) %(refname)", check=False)
+    tips = dict(reversed(line.split(" ", 1)) for line in out.splitlines() if " " in line)
+    head = rev_parse_safe(repo, "HEAD")
+    if head:
+        tips["HEAD"] = head
+    return tips
+
+
+def numstat_cache_loaded(repo: str) -> bool:
+    with _NUMSTAT_LOCK:
+        return os.path.abspath(repo) in _NUMSTAT_CACHE
+
+
+def extend_numstat_cache(repo: str, old_tips: dict[str, str]) -> bool:
+    """Bring a loaded repo-wide numstat cache up to date after a fetch, reading only the commits that are new
+    since `old_tips` (ref_tips() when the cache was built) instead of the whole history again. Only when every
+    old ref still exists and moved forward (its old tip is an ancestor of its new one): a ref that was deleted
+    or force-pushed leaves commits `log --all` would no longer list, so the cache is dropped and rebuilt on
+    next use instead. True when the cache was extended (or was already current)."""
+    key = os.path.abspath(repo)
+    new_tips = ref_tips(repo)
+    forward = all(name in new_tips and (new_tips[name] == sha or subprocess.run(
+        _git_cmd(repo, "merge-base", "--is-ancestor", sha, new_tips[name]),
+        capture_output=True).returncode == 0) for name, sha in old_tips.items())
+    with _NUMSTAT_LOCK:
+        if key not in _NUMSTAT_CACHE:
+            return False
+        if not forward:
+            del _NUMSTAT_CACHE[key]
+            return False
+        if new_tips == old_tips:
+            return True
+        old = sorted(set(old_tips.values()))
+        fresh = list(_stream_numstat_log(repo, "log", "--all", "--numstat", "-z", "-M",
+                                         f"--format={_NUMSTAT_FMT}", "--not", *old))
+        _NUMSTAT_CACHE[key].update({c.sha: (c, rows) for c, rows in fresh})
+        return True
+
+
+def forget_numstat_cache(repo: str) -> None:
+    with _NUMSTAT_LOCK:
+        _NUMSTAT_CACHE.pop(os.path.abspath(repo), None)
+
+
 def _stream_numstat_log(repo: str, *args: str):
     """Yield parsed (Commit, rows) records from a `git log --numstat -z` as git
     writes them, instead of holding the whole output (hundreds of MB on a large
