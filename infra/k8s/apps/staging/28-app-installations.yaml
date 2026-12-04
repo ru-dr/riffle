@@ -32,7 +32,7 @@ spec:
         serviceAccount: app-github
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/app
-          tag: sha-89e4984881da
+          tag: sha-3d76ff559ed4
         args: ["worker.mjs"]
         runAsUser: 65532
         priorityClassName: riffle-serving
