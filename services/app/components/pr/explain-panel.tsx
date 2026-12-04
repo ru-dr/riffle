@@ -7,7 +7,6 @@ import { Band, BAND_HINT, Card, Legend } from "@/components/ui";
 import {
   bandContext,
   MIN_SCORES_FOR_BANDS,
-  n2,
   parseModelVersion,
   rankTerms,
   RECENT_DAYS,
@@ -57,19 +56,10 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
         <Step n={2} title="Two of them make the rank">
           {terms ? (
             <>
-              <div className="overflow-x-auto rounded-md bg-wash px-3 py-2 font-mono text-[12px] leading-6 text-nickel">
-                <p className="whitespace-nowrap">rank = p(clean) + {REWORK_WEIGHT}·p(rework)</p>
-                <p className="whitespace-nowrap">
-                  {"     "}= {n2(terms.clean)} + {REWORK_WEIGHT}·{n2(terms.rework)}
-                </p>
-                <p className="whitespace-pre">
-                  {"     "}={" "}
-                  <span className="rounded bg-ink px-1.5 py-0.5 font-semibold text-bg">{n2(s.rank_score ?? terms.total)}</span>
-                </p>
-              </div>
-              <p className="mt-2">
-                A PR likely to land, clean, scores highest; landing after rework counts {REWORK_WEIGHT * 100}% as much.
-                &ldquo;Goes nowhere&rdquo; is what is left and adds nothing.
+              <RankEquation clean={terms.clean} rework={terms.rework} total={s.rank_score ?? terms.total} />
+              <p className="mt-3 text-[13px] text-nickel">
+                Landing clean counts in full; landing after rework counts {REWORK_WEIGHT * 100}% as much.
+                &ldquo;Goes nowhere&rdquo; adds nothing, so the rank runs from 0 to 1.
               </p>
             </>
           ) : (
@@ -184,6 +174,48 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
         {title}
       </p>
       <div className="text-[13px] leading-6 text-nickel">{children}</div>
+    </div>
+  );
+}
+
+/** The rank as a sum the reader can follow: two weighted terms, the result, and a bar of the two parts. */
+function RankEquation({ clean, rework, total }: { clean: number; rework: number; total: number }) {
+  const part = REWORK_WEIGHT * rework;
+  const term = (label: string, value: string, sub: string, dot: string) => (
+    <div className="min-w-0 flex-1 rounded-md border bg-bg px-3 py-2">
+      <p className="flex items-center gap-1.5 text-[11.5px] text-grey">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} aria-hidden />
+        <span className="truncate">{label}</span>
+      </p>
+      <p className="tabular mt-0.5 text-lg font-semibold text-ink">{value}</p>
+      <p className="tabular text-[11.5px] text-grey">{sub}</p>
+    </div>
+  );
+  const op = (c: string) => (
+    <span className="shrink-0 self-center px-0.5 text-lg font-light text-grey" aria-hidden>
+      {c}
+    </span>
+  );
+  return (
+    <div role="group" aria-label={`Rank ${total.toFixed(2)} = ${clean.toFixed(2)} + ${REWORK_WEIGHT} × ${rework.toFixed(2)}`}>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+        {term("Lands clean", clean.toFixed(2), "counts in full", "bg-clean")}
+        {op("+")}
+        {term("After rework", part.toFixed(2), `${REWORK_WEIGHT} × ${rework.toFixed(2)}`, "bg-rework")}
+        {op("=")}
+        <div className="brand-ring flex min-w-[7rem] flex-col justify-center rounded-md px-3 py-2">
+          <p className="text-[11.5px] text-grey">Rank</p>
+          <p className="tabular brand-text text-2xl font-semibold">{total.toFixed(2)}</p>
+        </div>
+      </div>
+      <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-wash" aria-hidden>
+        <span className="bg-clean" style={{ width: `${Math.min(100, clean * 100)}%` }} />
+        <span className="bg-rework" style={{ width: `${Math.min(100, part * 100)}%` }} />
+      </div>
+      <div className="tabular mt-1 flex justify-between text-[11px] text-grey" aria-hidden>
+        <span>0</span>
+        <span>1</span>
+      </div>
     </div>
   );
 }
