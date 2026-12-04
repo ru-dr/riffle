@@ -22,6 +22,9 @@ metadata:
 spec:
   default:
     securityPolicy: riffle-staging-edge
+    # "Ask AI" (ADR 0038) waits for the LLM in one request: up to EXPLAINER_TIMEOUT_SECONDS (120)
+    # in 25-app-dashboard.yaml. The load balancer's default of 30 s would cut it off.
+    timeoutSec: 150
   targetRef:
     group: ""
     kind: Service

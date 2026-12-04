@@ -1,5 +1,6 @@
 // Why a score ranks where it does: one row of explanations (contracts/explanation.schema.json, ADR 0034).
-// The scorer writes the reasons; the explainer may add the optional AI summary. Shown only on the
+// The scorer writes the reasons; the explainer adds the optional AI summary when someone asks for it
+// on the PR page ("Ask AI", ADR 0038). Shown only on the
 // dashboard, never on GitHub (ADR 0020). Read through withTenant, so row-level security limits it to
 // the one installation. A missing or unreadable explanation is not an error for the page: the rank
 // stands without it (fail open).
@@ -30,8 +31,12 @@ export interface Explanation {
   reasons: Reason[];
   /** The full attribution (ADR 0035); null on scores from before it, or when it does not add up. */
   attribution: Attribution | null;
-  /** null unless the installation opted in and the explainer wrote one. */
+  /** null until someone asked for one ("Ask AI") and the explainer wrote it. */
   ai: AiSummary | null;
+  /** The installation that owns the score. */
+  tenant_id: string;
+  /** tenants.ai_review: the installation opted in, so the page offers "Ask AI" and shows the summary. */
+  ai_review: boolean;
   created_at: Date;
 }
 
@@ -76,7 +81,10 @@ function reason(v: unknown): Reason | null {
 }
 
 /** A database row to what the page shows; anything malformed is left out rather than shown wrong. */
-export function toExplanation(row: ExplanationRow): Explanation | null {
+export function toExplanation(
+  row: ExplanationRow,
+  tenant: { tenant_id: string; ai_review: boolean } = { tenant_id: "", ai_review: false },
+): Explanation | null {
   const raw = json(row.reasons);
   const reasons = (Array.isArray(raw) ? raw : [])
     .map(reason)
@@ -99,6 +107,8 @@ export function toExplanation(row: ExplanationRow): Explanation | null {
     reasons,
     attribution: parseAttribution(row.attribution ?? null),
     ai,
+    tenant_id: tenant.tenant_id,
+    ai_review: tenant.ai_review,
     created_at: new Date(row.created_at),
   };
 }
@@ -116,7 +126,9 @@ export function explanationFor(
         `SELECT ${COLUMNS} FROM explanations WHERE tenant_id = $1 AND delivery_id = $2`,
         [tenantId, deliveryId],
       );
-      return row ? toExplanation(row) : null;
+      if (!row) return null;
+      const [t] = await q<{ ai_review: boolean }>("SELECT ai_review FROM tenants WHERE tenant_id = $1", [tenantId]);
+      return toExplanation(row, { tenant_id: tenantId, ai_review: t?.ai_review === true });
     },
     { readOnly: true, connector },
   );

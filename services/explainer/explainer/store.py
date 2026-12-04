@@ -6,16 +6,25 @@ import os
 import threading
 
 SELECT = """
-SELECT e.delivery_id, e.tenant_id, e.repo, e.pr_number, e.model_version, e.reasons, e.attribution, e.llm_summary
+SELECT e.delivery_id, e.tenant_id, e.repo, e.pr_number, e.model_version, e.reasons, e.attribution,
+       e.llm_summary, e.llm_checklist, e.llm_model, e.llm_at
   FROM explanations e WHERE e.delivery_id = %s
 """
 OPTED_IN = "SELECT ai_review FROM tenants WHERE tenant_id = %s"
-# Only the llm_* columns, only once: a second writer finds llm_summary set and changes nothing.
+# Only the llm_* columns. A first summary is written once: a second writer finds llm_summary set and changes
+# nothing. "Regenerate" (a person asked for a new one) replaces it.
 SAVE = """
 UPDATE explanations SET llm_summary = %s, llm_checklist = %s, llm_model = %s, llm_at = now()
  WHERE delivery_id = %s AND llm_summary IS NULL
+RETURNING llm_at
 """
-COLUMNS = ("delivery_id", "tenant_id", "repo", "pr_number", "model_version", "reasons", "attribution", "llm_summary")
+REPLACE = """
+UPDATE explanations SET llm_summary = %s, llm_checklist = %s, llm_model = %s, llm_at = now()
+ WHERE delivery_id = %s
+RETURNING llm_at
+"""
+COLUMNS = ("delivery_id", "tenant_id", "repo", "pr_number", "model_version", "reasons", "attribution",
+           "llm_summary", "llm_checklist", "llm_model", "llm_at")
 
 
 class Store:
@@ -50,10 +59,13 @@ class Store:
         row = self._run(tenant_id, lambda c: c.execute(SELECT, (delivery_id,)).fetchone())
         return dict(zip(COLUMNS, row)) if row else None
 
-    def save_summary(self, tenant_id: str, delivery_id: str, summary: str, checklist: list[str], model: str) -> bool:
+    def save_summary(self, tenant_id: str, delivery_id: str, summary: str, checklist: list[str], model: str,
+                     overwrite: bool = False):
+        """The new llm_at, or None when nothing was written (a summary was there already and overwrite is off)."""
         from psycopg.types.json import Jsonb
-        return self._run(tenant_id, lambda c: c.execute(
-            SAVE, (summary, Jsonb(checklist), model, delivery_id)).rowcount == 1)
+        row = self._run(tenant_id, lambda c: c.execute(
+            REPLACE if overwrite else SAVE, (summary, Jsonb(checklist), model, delivery_id)).fetchone())
+        return row[0] if row else None
 
 
 def from_env() -> Store:

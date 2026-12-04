@@ -49,8 +49,17 @@ def test_a_summary_is_written_once_and_only_for_its_tenant(db):
     assert row["reasons"] == REASONS and row["llm_summary"] is None
     assert row["attribution"] is None                                    # written before the attribution (ADR 0035)
     assert db.explanation("99", "d-1") is None
-    assert db.save_summary("99", "d-1", "s", ["c"], "m") is False         # row-level security: not visible
-    assert db.save_summary("48213", "d-1", "Lands rarely.", ["Check tests"], "claude-sonnet-5-5") is True
-    assert db.save_summary("48213", "d-1", "again", [], "m") is False     # never overwritten
+    assert db.save_summary("99", "d-1", "s", ["c"], "m") is None          # row-level security: not visible
+    assert db.save_summary("99", "d-1", "s", ["c"], "m", overwrite=True) is None
+    first = db.save_summary("48213", "d-1", "Lands rarely.", ["Check tests"], "claude-sonnet-5-5")
+    assert first is not None
+    assert db.save_summary("48213", "d-1", "again", [], "m") is None      # not overwritten without regenerate
     row = db.explanation("48213", "d-1")
-    assert row["llm_summary"] == "Lands rarely."
+    assert row["llm_summary"] == "Lands rarely." and row["llm_checklist"] == ["Check tests"]
+    assert row["llm_at"] == first
+
+
+def test_regenerate_replaces_the_summary(db):
+    assert db.save_summary("48213", "d-1", "Second take.", [], "m2", overwrite=True) is not None
+    row = db.explanation("48213", "d-1")
+    assert (row["llm_summary"], row["llm_model"]) == ("Second take.", "m2")

@@ -119,8 +119,18 @@ The explanation slot is `components/explanation-slot.tsx` (ADRs 0034 and 0035): 
 score's row of `explanations` (`lib/explanations.ts`) and shows, in the PR page's explain panel:
 the attribution graph (`components/pr/attribution.tsx`, layout in `lib/attribution.ts`), one radial
 diagram from every input through its group and the three outcomes to the rank, with the 12 largest
-inputs named and a "Show the numbers" table as its text alternative; under it, the AI summary when
-the installation opted in, or one sentence built from the numbers; then the top reasons. A score
+inputs named and a "Show the numbers" table as its text alternative; under it, one sentence built
+from the numbers, or the AI summary once someone asked for it; then the top reasons.
+
+The AI summary is on demand (ADR 0038). When the installation opted in (`tenants.ai_review`, the
+Settings page's "AI summary"), the summary box has an "Ask AI" button (`components/pr/ask-ai.tsx`).
+It calls the server action `askAi` (`app/i/[installation]/ask-ai-action.ts`), which checks the
+session and that the user can see the installation, then calls the explainer's `POST /explain` at
+`EXPLAINER_URL` (`lib/explainer.ts`) and waits for it, up to `EXPLAINER_TIMEOUT_SECONDS` (default
+120). On success the page refreshes and shows the stored summary with a "Regenerate" button; a
+refusal (hourly limit, no usable answer, explainer down) is shown under the button. With
+`ai_review` off there is no button and no AI text, even if a summary was stored earlier. Nothing is
+sent to an LLM unless someone clicks. A score
 without an attribution (older rows) shows only its reasons, and a score without a row shows a
 placeholder. An attribution that does not add up to the stored score is not drawn.
 
@@ -160,6 +170,8 @@ keeps failing goes to the dead-letter topic after 5 attempts (`infra/pubsub/topi
 | `GITHUB_APP_SLUG` | dashboard | env: the App's public link name, for "Install the App" |
 | `GITHUB_URL`, `GITHUB_API_URL` | dashboard | default `https://github.com`, `https://api.github.com` |
 | `LOKI_URL` | dashboard | env: `http://loki.observability.svc:3100`; unset, the PR page shows "activity unavailable" |
+| `EXPLAINER_URL` | dashboard | env: `http://explainer.riffle-serving.svc.cluster.local:8080`; "Ask AI" calls `POST {EXPLAINER_URL}/explain`. Unset, the button says the AI summary is not set up |
+| `EXPLAINER_TIMEOUT_SECONDS` | dashboard | env, default `120`: how long "Ask AI" waits; keep it under the Gateway's `timeoutSec` for app-dashboard (150) |
 | `DB_HOST`, `DB_PORT`, `DB_USER` | both | the chart (`cloudSql.enabled`): `127.0.0.1:5432`, `riffle-staging-<name>@riffle-infra-platform.iam` |
 | `DB_NAME` | both | `riffle-platform-settings` |
 | `DB_PASSWORD`, `DB_SSLMODE`, `DB_POOL_MAX` | both | empty in the cluster (IAM login); `require` for TLS; default 5 |

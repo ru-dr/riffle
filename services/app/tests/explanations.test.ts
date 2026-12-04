@@ -74,6 +74,18 @@ describe("explanation queries", () => {
     expect(pool.log[2].values).toEqual(["48213", "d-1"]);
   });
 
+  test("the installation's ai_review comes with it, off unless the tenants row says true", async () => {
+    const on = new FakePool((text) =>
+      text.includes("FROM explanations") ? [row()] : text.includes("FROM tenants") ? [{ ai_review: true }] : [],
+    );
+    const e = await explanationFor("48213", "d-1", on);
+    expect(e?.ai_review).toBe(true);
+    expect(e?.tenant_id).toBe("48213");
+    expect(on.log[3].values).toEqual(["48213"]);
+    const off = new FakePool((text) => (text.includes("FROM explanations") ? [row()] : []));
+    expect((await explanationFor("48213", "d-1", off))?.ai_review).toBe(false);
+  });
+
   test("no row is no explanation", async () => {
     expect(await explanationFor("48213", "d-1", new FakePool())).toBeNull();
   });
