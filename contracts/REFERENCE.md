@@ -399,7 +399,7 @@ Every rule compiles to these fixed columns. `null` when undeclared.
 
 ## Settings (`org_config.schema.json`)
 
-**Version:** 5.0
+**Version:** 5.1
 
 How the app behaves. Settings never change what the model sees or learns; those live in contracts/org_rules.schema.json and are pinned into model_version. Files: .github/riffle.yml in the org's .github repo (org defaults) and in each repo. Loading: built-in defaults, then org file, then repo file (repo wins), then organization.locked_keys restored from the org file. Files are read from the default branch only, so a PR cannot change the settings it is judged by. An invalid file never stops Riffle: the last valid settings stay in force and one neutral notice is posted. Arrays replace unless marked x-riffle-merge: union. Keys marked x-riffle-org-only are ignored in repo files. Every key has a default, so a file with only schema_version is valid.
 
@@ -434,6 +434,12 @@ How the app behaves. Settings never change what the model sees or learns; those 
 | `scope.quiet_authors` | list of string | `["dependabot[bot]", "renovate[bot]", "github-actions[bot]"]` | union | Scored and shown on the dashboard, but no comment or label. Nothing is left unscored |
 | `scope.quiet_title_keywords` | list of string | `["WIP", "DO NOT MERGE"]` | union | Same as quiet_authors, matched on the PR title |
 
+### `ranking`
+
+| Key | Allowed | Default | Flags | Meaning |
+|---|---|---|---|---|
+| `ranking.mode` | `merge_first`, `risk_first` | `"merge_first"` |  | How rank_score is made from the model's probabilities (ADR 0019). merge_first: p_lands_clean + 0.6 x p_lands_after_rework, PRs likely to land first. risk_first: p_merge x p_label_bad, PRs likely to be merged and then break something first; a score without p_label_bad falls back to merge_first and records that mode. Ordering only, never a model input |
+
 ### `rank_bands`
 
 | Key | Allowed | Default | Flags | Meaning |
@@ -446,6 +452,7 @@ How the app behaves. Settings never change what the model sees or learns; those 
 | `rank_bands.absolute.review_first_min_score` | number 0–1 | `0.5` |  | Lowest risk_score placed in review_first |
 | `rank_bands.holdout_fraction` | number 0.02–0.1 | `0.05` |  | Share of PRs left unranked (FIFO) to measure lift and limit feedback-loop bias |
 | `rank_bands.tie_break` | list of `similar_pr_bad_rate`, `path_detection_lag_days`, `revealed_path_scrutiny`, `path_size_pctile`, `release_cycle_position` | `["similar_pr_bad_rate", "path_detection_lag_days"]` |  | Only for identical rounded scores; PR age is always the last key |
+| `rank_bands.min_scored_prs` | integer 5–500 | `20` |  | Bands start once the repo has this many other PRs scored in the last 90 days (the latest score of each, same ranking mode); until then every ranked PR is standard |
 
 ### `floors`
 
@@ -1448,7 +1455,7 @@ What the pr-miner publishes on the pr-features topic (riffle-<environment>-pr-fe
 
 ## Score log row (`score_log.schema.json`)
 
-**Version:** 1.1
+**Version:** 1.2
 
 One row per score the scorer writes, with the features it saw (ADR 0024): published on score-log after the result is committed, batched into Parquet per tenant and day by the score-log writer, never rewritten. Training reads it beside the miner's rows; a row is used only with the miner version it records.
 
@@ -1466,7 +1473,7 @@ One row per score the scorer writes, with the features it saw (ADR 0024): publis
 | `rank_score` | number or null 0–1 |  |  | The number the queue is sorted by, from the repo's ranking mode (ADR 0019); null when unranked |
 | `rank_band` | `senior_recommended`, `review_first`, `standard`, `None` |  |  | Band from the repo's rank_bands; null when unranked |
 | `layer_weight` | number 0–1 |  |  | The repo layer's share of the score; 0 while no repo layer is served |
-| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open) |
+| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open) |
 | `p_lands_clean` | number or null 0–1 |  |  | Chance the PR is merged without rework |
 | `p_lands_after_rework` | number or null 0–1 |  |  | Chance the PR is merged after rework |
 | `p_goes_nowhere` | number or null 0–1 |  |  | Chance the PR is never merged |
@@ -1474,7 +1481,7 @@ One row per score the scorer writes, with the features it saw (ADR 0024): publis
 
 ## Score result (`score_result.schema.json`)
 
-**Version:** 1.1
+**Version:** 1.2
 
 What the scorer publishes on score-results after writing it to Postgres, and the app consumes: one PR's predicted outcome, its rank and band (ADR 0019), and the versions that made them. A PR is either ranked (rank_score, rank_band and model_version set, unranked_reason null) or unranked with a reason and still shown. The feature vector is not carried here; it is in the score log (ADR 0024).
 
@@ -1505,6 +1512,6 @@ What the scorer publishes on score-results after writing it to Postgres, and the
 | `model_version` | string or null |  |  | The registered model version and variant used, pinned for this request (e.g. riffle-outcome-setup-g/7/new_repos); null when no model was available |
 | `miner_version` | string or null |  |  | Version of the miner that made the features (ADR 0027) |
 | `layer_weight` | number 0–1 |  |  | The repo layer's share of the score; 0 while no repo layer is served |
-| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open) |
+| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open) |
 | `scored_at` | string (date-time) |  |  | When the result was written, RFC 3339 in UTC |
 | `explanation` | string or null |  |  | One sentence from the explainer; null when it was slow, down or off. The rank is valid either way |

@@ -25,6 +25,7 @@ Earlier drafts (1–4) were never merged and need no migration.
 
 | Version | Date | Changes | Migration |
 | --- | --- | --- | --- |
+| 5.1 | 2026-12-06 | `ranking.mode` (ADR 0019): `merge_first` (default) or `risk_first`; the custom formula is not built. `rank_bands.min_scored_prs`, default 20 (the scorer's former fixed minimum). An installation's own values are edited on the dashboard and stored in `tenant_settings` (migration `20261207000001`, ADR 0036); the scorer honours these two keys and `rank_bands.percentile`'s two fractions | None. Files without the keys get the defaults, which match 5.0's behaviour |
 | 5.0 | 2026-09-29 | First merged version. Combines the team's v1 settings draft with the rules split: loading order, `locked_keys`, `mode`, commands, reviewer routing, availability, review targets, reminders, size labels, LLM privacy (default `provider: none`), audit, `floors` (decision pending), `quiet_authors`, holdout, tie-break, per-component overrides | None; first release |
 
 ## `mined_features.schema.json`
@@ -75,14 +76,16 @@ Earlier drafts (1–4) were never merged and need no migration.
 
 | Version | Date | Changes |
 | --- | --- | --- |
-| 1.1 | 2026-12-04 |  gains : the repo is outside the tenant's plan limit (free ranks the 5 earliest-added repos; migration ). Consumers show it like any other unranked reason |
+| 1.2 | 2026-12-06 | `unranked_reason` gains `repo_disabled`: an admin turned the repository off on the dashboard's Settings page (`repos.enabled`, migration `20261207000001`, ADR 0036). The PR is still scored, stored and shown, without a rank. Consumers show it like any other unranked reason |
+| 1.1 | 2026-12-04 | `unranked_reason` gains `plan_limit`: the repo is outside the tenant's plan limit (free ranks the 5 earliest-added repos; migration `20261204000001`). Consumers show it like any other unranked reason |
 | 1.0 | 2026-11-27 | First schema file for what the scorer stores and publishes on `score-results`: the outcome probabilities, reasons and labels of setup G, `rank_score` with its `rank_mode` and band, `model_version` with `miner_version`, and the unranked reasons (`model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`). Replaces the root README's `risk_score` shape; `score_results` follows in migration `20261127000002` |
 
 ## `score_log.schema.json`
 
 | Version | Date | Changes |
 | --- | --- | --- |
-| 1.1 | 2026-12-04 |  gains , as in  1.1 |
+| 1.2 | 2026-12-06 | `unranked_reason` gains `repo_disabled`, as in `score_result` 1.2 |
+| 1.1 | 2026-12-04 | `unranked_reason` gains `plan_limit`, as in `score_result` 1.1 |
 | 1.0 | 2026-11-27 | One row per score with the model's inputs, published on `score-log` after the score is stored (ADR 0024) |
 
 ## `explanation.schema.json`

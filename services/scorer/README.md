@@ -55,7 +55,7 @@ reads it with the tenant's row and caches it per tenant for `PLAN_CACHE_SECONDS`
 
 | Plan | Model | Repositories ranked |
 | --- | --- | --- |
-| `free` | the global model only, even when the repo has its own | the 5 earliest added in `repos`; the others are unranked with `plan_limit` |
+| `free` | the global model only, even when the repo has its own | 5 of the repos with ranking on (`repos.enabled`): those that had a PR ranked first, then the earliest added; the others are unranked with `plan_limit` |
 | `pro` | the repo's own model when one is registered, else the global one | all |
 
 Fail open: a tenant with no row is on `free`; if the plan cannot be read, the PR is scored with the
@@ -96,7 +96,8 @@ probabilities (checked on 60 PRs, difference 0).
 | --- | --- |
 | An outside contributor's PR, with a model loaded | Ranked: `rank_score`, `rank_band`, the probabilities, and the 161 inputs in the score log |
 | A bot or a confirmed maintainer | Unranked, `not_outside_contributor`. The model is trained and evaluated on outside contributors only |
-| A repo outside the tenant's plan limit (free: the 6th repo added and later) | Unranked, `plan_limit`. Still stored and shown |
+| A repo an admin turned off on the dashboard's Settings page (`repos.enabled = false`) | Unranked, `repo_disabled`. Still scored, stored and shown |
+| A repo outside the tenant's plan limit (free: the 6th repo added and later, of those turned on) | Unranked, `plan_limit`. Still stored and shown |
 | No model yet (none uploaded, or MLflow never answered) | Unranked, `model_unavailable` |
 | The row breaks its contract, or comes from a miner MAJOR version other than the model's `miner_version` tag | Unranked, `invalid_input` |
 | Scoring raises (for example, Postgres cannot be read for the history) | Retried. On the 3rd delivery: unranked, `scoring_failed` |
@@ -104,11 +105,32 @@ probabilities (checked on 60 PRs, difference 0).
 | `score-log` cannot be published | The score still goes out. The log row is dropped and counted (`riffle_score_log_dropped_total`): logging is never on the scoring path (ADR 0024) |
 | Not JSON, or no ids | Dropped and logged |
 
-**Ranking (merge_first):** `rank_score = p_lands_clean + 0.6 × p_lands_after_rework`.
-**Bands** are cut from the latest score of each other PR of the repo in the last 90 days, using the
-`org_config` defaults: top 5% `senior_recommended`, top 20% `review_first`, the rest `standard`.
-With fewer than 20 such scores the band is `standard`. Per-tenant settings come with the config
-compiler; until then every tenant gets the defaults.
+## Settings
+
+An installation's admins edit its settings on the dashboard (ADR 0036); `scorer/settings.py` reads them
+as the tenant (row-level security), caches them per tenant for `SETTINGS_CACHE_SECONDS`, and checks the
+document against `contracts/org_config.schema.json` (copied into the image) and its code checks. They
+change the order and the bands only, never the model's inputs.
+
+| Setting | Stored in | Default (`org_config` 5.1) |
+| --- | --- | --- |
+| Ranking mode | `tenant_settings.config` `ranking.mode` | `merge_first` |
+| Senior review share | `rank_bands.percentile.senior_recommended_top_fraction` | 0.05 |
+| Review first share | `rank_bands.percentile.review_first_top_fraction` | 0.2 |
+| Scored PRs before bands start | `rank_bands.min_scored_prs` | 20 |
+| Repository on/off | `repos.enabled` | on |
+
+**Ranking:** `merge_first`: `rank_score = p_lands_clean + 0.6 × p_lands_after_rework`.
+`risk_first`: `rank_score = p_merge × p_label_bad` (`p_label_bad` is P(revert or hotfix | merged)); a
+prediction without `p_label_bad` falls back to `merge_first` and the score records that mode. Only
+`merge_first` scores get SHAP reasons: `explain.py` explains that formula.
+**Bands** are cut from the latest score of each other PR of the repo in the last 90 days in the same
+mode: the top `senior_recommended_top_fraction` `senior_recommended`, the top
+`review_first_top_fraction` `review_first`, the rest `standard`. With fewer than `min_scored_prs` such
+scores the band is `standard`, so a change of mode restarts the bands.
+
+Fail open: no row, an invalid document or a failed read give the defaults (a failed read is not
+cached, and no repository is turned off then); scoring never waits for settings.
 
 ## Uploading the model
 
@@ -151,6 +173,7 @@ the Application (`infra/k8s/apps/staging/21-scorer.yaml`).
 | `WORKERS`, `TENANT_MAX_IN_FLIGHT` | Application | `16`, `WORKERS / 4` |
 | `HISTORY_CACHE_SECONDS` | — | `300` |
 | `PLAN_CACHE_SECONDS` | — | `300` (how soon a plan change by hand takes effect) |
+| `SETTINGS_CACHE_SECONDS` | — | `60` (how soon a change on the Settings page takes effect) |
 | `HEALTH_PORT`, `METRICS_PORT` | — | `8080`, `9090` |
 
 Google credentials come from Workload Identity: the pod runs as the `scorer` service account. It may
@@ -202,7 +225,8 @@ kubectl -n riffle-serving logs deploy/scorer -c scorer | grep '"scored"'
 | `scorer/models.py` | The repo's own champion or the global one from MLflow, in memory, swapped whole |
 | `scorer/plans.py` | The tenant's plan and its entitlements (`plan_entitlements`), cached |
 | `scorer/history.py` | The repo's earlier rows from `mined_prs` (tenant rows and the public corpus) |
-| `scorer/ranking.py` | `rank_score` and bands |
+| `scorer/ranking.py` | `rank_score` (both modes) and bands |
+| `scorer/settings.py` | The tenant's settings and repositories turned off (ADR 0036) |
 | `scorer/store.py` | `score_results`, with row-level security |
 | `tests/tiny_bundle.py` | A tiny model in the exact saved format, for the tests |
 

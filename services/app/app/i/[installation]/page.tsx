@@ -376,7 +376,7 @@ function PrRow({ id, s, meta, position }: { id: string; s: Score; meta?: PrMeta;
               <OutcomeNumbers s={s} />
             </div>
             <span className="relative z-10 xl:text-right">
-              <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} />
+              <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} mode={s.rank_mode} />
             </span>
           </>
         ) : (

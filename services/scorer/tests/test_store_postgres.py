@@ -184,3 +184,34 @@ def test_a_tenant_with_no_row_is_on_free(db):
     from scorer import plans
     p = plans.PlanStore(db, cache_seconds=0).get("123456")
     assert p.plan == "free" and p.max_repos == 5 and p.ranked_repos == ()
+
+
+# ---- settings (migration 20261207000001, ADR 0036): the tenant's own row, its repos turned off
+
+def test_a_tenants_settings_and_repos_turned_off_come_from_postgres(db):
+    import psycopg
+    from scorer import plans, settings
+    validator = settings.org_config_validator(ROOT / "contracts")
+    assert settings.SettingsStore(db, validator, cache_seconds=0).get("99") == settings.DEFAULTS
+    conf = {"schema_version": "5.1", "ranking": {"mode": "risk_first"},
+            "rank_bands": {"percentile": {"senior_recommended_top_fraction": 0.1,
+                                          "review_first_top_fraction": 0.3}, "min_scored_prs": 30}}
+    with psycopg.connect(URL, autocommit=True) as admin:
+        admin.execute("INSERT INTO repos (tenant_id, repo_id, full_name, added_at) VALUES "
+                      "('99', 100, 'other/first', now() - interval '30 days')")
+        admin.execute("UPDATE repos SET enabled = false WHERE tenant_id = '99' AND full_name = 'other/first'")
+        admin.execute("INSERT INTO tenant_settings (tenant_id, config, updated_by) VALUES ('99', %s, 'octocat')",
+                      (json.dumps(conf),))
+    try:
+        got = settings.SettingsStore(db, validator, cache_seconds=0).get("99")
+        assert (got.rank_mode, got.senior_top, got.review_top, got.min_scores) == ("risk_first", 0.1, 0.3, 30)
+        assert not got.enabled("other/first") and got.enabled("other/r0")
+        # Another tenant sees neither the row nor the repo switch.
+        assert settings.SettingsStore(db, validator, cache_seconds=0).get("48213") == settings.DEFAULTS
+        # A repo turned off frees its place in the free plan's ranked repos.
+        free = plans.PlanStore(db, cache_seconds=0).get("99")
+        assert "other/first" not in free.ranked_repos and free.ranks("other/r4")
+    finally:
+        with psycopg.connect(URL, autocommit=True) as admin:
+            admin.execute("DELETE FROM tenant_settings WHERE tenant_id = '99'")
+            admin.execute("DELETE FROM repos WHERE tenant_id = '99' AND repo_id = 100")

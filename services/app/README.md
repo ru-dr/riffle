@@ -36,7 +36,7 @@ All under the base path `/app` (the Gateway routes `/app` here unchanged).
 | `/app/i/<installation id>` | The queue: the latest score of each open PR, highest `rank_score` first, one list per `rank_mode` (scores of different modes are not comparable); title, author, age, size, files and the head commit's CI state from GitHub (one GraphQL call), band, the three outcome probabilities as one bar (with their numbers on wide screens), the rank with how it was computed on hover. Filters by repository and band (links, no client script). Unranked PRs follow with their reason (fail open) |
 | `/app/i/<id>/<owner>/<repo>/pull/<n>` | One PR: title, author, branches and size from GitHub; how its rank and band were computed (the scorer's rule with this score's numbers, the band against the repo's other PRs, the model); the files changed as a highlighted diff; CI on the head commit; the services' activity from Loki; the score history |
 | `/app/i/<id>/repos` | The installation's repositories and how much was scored in each |
-| `/app/i/<id>/settings` | The ranking settings in force (the defaults; not editable yet) |
+| `/app/i/<id>/settings` | The installation's settings (ADR 0036): ranking mode, band cut-offs, scored PRs before bands start, each repository on or off (searchable), the AI summary opt-in, the plan (read-only) and the installation. A live preview recomputes the open PRs' bands under the form's values. Admins save; everyone else sees it read-only (see "Who may change settings") |
 | `/app/setup` | The GitHub App's Setup URL: after an install, refreshes the user's installations and opens the new one |
 | `/app/auth/login`, `/callback`, `/refresh`, `/logout` | GitHub sign-in (OAuth of the GitHub App), listing installations again, sign-out (POST) |
 | `/app/healthz`, `/app/readyz` | Probes and the load balancer's health check; never touch the database |
@@ -71,6 +71,32 @@ registered"), a row but no scores ("waiting for the first pull request"), suspen
   and the setting ends with the transaction. A malformed tenant id is refused before a connection is
   taken.
 
+## Who may change settings
+
+Anyone who can see an installation sees its Settings page. Saving needs the account's admin, as GitHub
+says with the user's own token, checked when the page renders and again inside the Server Action:
+
+| Account | Who may save | Check |
+| --- | --- | --- |
+| Personal (`User`) | The account itself | The signed-in login equals the account login |
+| Organisation | An organisation owner | `GET /user/memberships/orgs/{org}`: `state: active`, `role: admin` |
+
+The organisation check needs the GitHub App's organisation permission **Members: read**. Without it
+GitHub answers 403, and the page is read-only with a note saying so (nobody is let in on a failed check).
+
+`saveSettings` (`app/i/[installation]/settings/actions.ts`) is a Server Action: a POST that Next.js
+accepts only when its `Origin` matches the host (its CSRF check), with the `SameSite=Lax` session
+cookie. It checks the session, that the user can see the installation, the admin check above and every
+value (`lib/settings-model.ts`, whose bounds and defaults a test compares with
+`contracts/org_config.schema.json`), then writes in one `withTenant` transaction
+(`lib/settings.ts`): the `org_config` document to `tenant_settings`, `tenants.ai_review`, and
+`repos.enabled` of the repositories the form listed. The scorer applies them within
+`SETTINGS_CACHE_SECONDS` (60). Settings never change what the model sees; a repository turned off is
+still scored and listed, unranked with `repo_disabled`.
+
+Behind a proxy that rewrites the `Host` header, set `serverActions.allowedOrigins` in
+`next.config.mjs`. The Gateway passes it through unchanged, so nothing is needed in staging.
+
 ## What the dashboard reads from GitHub and Loki
 
 GitHub calls use the signed-in user's own token (the GitHub App's user-to-server token). It lives
@@ -79,7 +105,7 @@ private key is never used by the dashboard. The token and the session both last 
 session always has a live token; a token GitHub revoked earlier shows "sign out and in again".
 GitHub limits each call to what both the user and the App may read, so the App needs these
 **read** permissions: Pull requests (PR, files, queue titles), Checks and Commit statuses (CI panel),
-Metadata. A missing permission shows in its panel ("cannot read checks here yet"), never as an error page.
+Metadata, and the organisation permission Members (read) for the Settings page's admin check. A missing permission shows in its panel ("cannot read checks here yet"), never as an error page.
 
 | Panel | Source |
 | --- | --- |
@@ -162,14 +188,16 @@ CI: job `app` in `.github/workflows/ci.yml` (the tests on Postgres, then the bui
 | --- | --- |
 | `app/` | Pages and route handlers (App Router) |
 | `components/` | The page frame (a sidebar from `lg`, a top bar with tabs below it; the content column is fluid), the org switcher, small UI pieces, the brand mark (a copy of the site's; the brand gradient is used only for the mark, the PR header's top rule and the rank tile) |
-| `lib/` | `db.ts` (tenant transactions), `queries.ts`, `ranking.ts` (queue order), `session.ts`, `github.ts`, `auth.ts`, `onboarding.ts` |
+| `lib/` | `db.ts` (tenant transactions), `queries.ts`, `ranking.ts` (queue order), `settings.ts` and `settings-model.ts` (Settings: storage, admin check, checks, preview), `session.ts`, `github.ts`, `auth.ts`, `onboarding.ts` |
 | `worker/` | The installation worker and its Pub/Sub client |
 | `tests/` | `bun test` |
 
 ## Not built yet
 
 - Teams and roles inside Riffle: every user who can see an installation on GitHub sees its whole queue.
-- Billing (plans are set by hand, see above), and per-installation settings (`org_config`): no pages; settings still come from defaults.
+- Billing (plans are set by hand, see above). Of `org_config`, only the keys on the Settings page are
+  per-installation; the rest still come from defaults (no config compiler reads `.github/riffle.yml`).
+- An audit log of settings changes: only the last save is kept (`updated_by`, `updated_at`).
 - PR comments.
 - The tenant workflow on Argo Workflows (ADR 0032): deletion after the grace period, data keys, backfill.
 - Metrics (`/metrics`) and traces.

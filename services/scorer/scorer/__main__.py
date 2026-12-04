@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
-from . import explain, history, models, plans, scoring, store
+from . import explain, history, models, plans, scoring, settings, store
 
 MESSAGES = Counter("riffle_scorer_messages_total", "PrFeatures messages handled", ["tenant", "result"])
 LATENCY = Histogram("riffle_scorer_latency_seconds", "Time to handle one message", ["result"],
@@ -170,7 +170,7 @@ def run():
         models=model_store, history=history.from_env(db), store=db,
         publisher=Publisher(project, {"score-results": env["TOPIC_SCORE_RESULTS"],
                                       "score-log": env["TOPIC_SCORE_LOG"]}),
-        contracts=scoring.Contracts(), plans=plans.from_env(db),
+        contracts=scoring.Contracts(), plans=plans.from_env(db), settings=settings.from_env(db),
         # The top SHAP reasons of each ranked score, after it is stored and published (ADR 0034). EXPLAIN=false
         # turns them off; they never change a score.
         explainer=(explain.Explainer(db, timeout=float(env.get("EXPLAIN_TIMEOUT_SECONDS", "2")),

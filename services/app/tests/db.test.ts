@@ -90,7 +90,7 @@ describe("dashboard queries", () => {
 
   test("overview reports a missing tenant row as null", async () => {
     const pool = new FakePool(answers({ repos: "0", scores: "0" }));
-    expect(await overview("48213", pool)).toEqual({ tenant: null, repos: 0, scores: 0, plan: FREE as never });
+    expect(await overview("48213", pool)).toEqual({ tenant: null, repos: 0, enabled_repos: 0, scores: 0, plan: FREE as never });
   });
 
   test("the plan comes from plan_entitlements, free when the tenant has no row", async () => {
@@ -105,6 +105,12 @@ describe("dashboard queries", () => {
     expect(rankedRepos({ repos: 8, plan: FREE as never })).toBe(5);
     expect(rankedRepos({ repos: 3, plan: FREE as never })).toBe(3);
     expect(rankedRepos({ repos: 8, plan: PRO as never })).toBe(8);
+  });
+
+  test("repositories with ranking turned off are not ranked and free their plan place", () => {
+    expect(rankedRepos({ repos: 8, enabled_repos: 6, plan: FREE as never })).toBe(5);
+    expect(rankedRepos({ repos: 8, enabled_repos: 3, plan: FREE as never })).toBe(3);
+    expect(rankedRepos({ repos: 8, enabled_repos: 6, plan: PRO as never })).toBe(6);
   });
 
   test("a PR's history is limited to the plan's window", async () => {

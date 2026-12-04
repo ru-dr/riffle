@@ -6,30 +6,39 @@ import { ExplanationSlot } from "@/components/explanation-slot";
 import { Band, BAND_HINT, Card, Legend } from "@/components/ui";
 import {
   bandContext,
-  MIN_SCORES_FOR_BANDS,
+  n2,
   parseModelVersion,
   rankTerms,
   RECENT_DAYS,
   RECENT_LIMIT,
-  REVIEW_TOP,
   REWORK_WEIGHT,
-  SENIOR_TOP,
+  riskTerms,
 } from "@/lib/explain";
 import { bandPeers } from "@/lib/queries";
 import { isRanked, MODE_LABEL, UNRANKED_LABEL, type Score } from "@/lib/ranking";
+import { readStored } from "@/lib/settings";
+import { DEFAULTS, type RankingSettings } from "@/lib/settings-model";
+
+const pct = (f: number) => `${Math.round(f * 1000) / 10}%`;
 
 export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score }) {
-  const terms = rankTerms(s);
+  const risk = s.rank_mode === "risk_first" ? riskTerms(s) : null;
+  const terms = risk ? null : rankTerms(s);
   const model = parseModelVersion(s.model_version);
   let peers: number[] | null = null;
-  if (isRanked(s) && s.rank_mode === "merge_first") {
+  // The band cut-offs in force now (Settings, ADR 0036); the defaults when none are saved or unreadable.
+  let bands: RankingSettings = DEFAULTS;
+  if (isRanked(s) && (s.rank_mode === "merge_first" || s.rank_mode === "risk_first")) {
     try {
-      peers = await bandPeers(tenantId, s, RECENT_DAYS, RECENT_LIMIT);
+      [peers, bands] = await Promise.all([
+        bandPeers(tenantId, s, RECENT_DAYS, RECENT_LIMIT),
+        readStored(tenantId).then((x) => x.settings, () => DEFAULTS),
+      ]);
     } catch {
       peers = null;
     }
   }
-  const ctx = peers && s.rank_score !== null ? bandContext(s.rank_score, peers) : null;
+  const ctx = peers && s.rank_score !== null ? bandContext(s.rank_score, peers, bands) : null;
 
   return (
     <Card title="How this score was computed" aside={s.rank_mode ? MODE_LABEL[s.rank_mode] : undefined} id="explain">
@@ -53,8 +62,25 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
         </Step>
 
         {/* 2. Rank score */}
-        <Step n={2} title="Two of them make the rank">
-          {terms ? (
+        <Step n={2} title={risk ? "They make the rank, riskiest first" : "Two of them make the rank"}>
+          {risk ? (
+            <>
+              <div className="overflow-x-auto rounded-md bg-wash px-3 py-2 font-mono text-[12px] leading-6 text-nickel">
+                <p className="whitespace-nowrap">rank = p(merged)·p(breaks | merged)</p>
+                <p className="whitespace-nowrap">
+                  {"     "}= {n2(risk.merge)}·{risk.bad === null ? "–" : n2(risk.bad)}
+                </p>
+                <p className="whitespace-pre">
+                  {"     "}={" "}
+                  <span className="rounded bg-ink px-1.5 py-0.5 font-semibold text-bg">{n2(s.rank_score ?? 0)}</span>
+                </p>
+              </div>
+              <p className="mt-2">
+                Riskiest first: p(merged) is p(clean) + p(rework); p(breaks) is the model&apos;s chance that, once merged,
+                the PR is reverted or needs a hotfix. A PR likely to merge and break something scores highest.
+              </p>
+            </>
+          ) : terms ? (
             <>
               <RankEquation clean={terms.clean} rework={terms.rework} total={s.rank_score ?? terms.total} />
               <p className="mt-3 text-[13px] text-nickel">
@@ -77,21 +103,21 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
               {ctx && ctx.fractionAbove !== null ? (
                 <p>
                   {ctx.above} of the {ctx.compared} other PRs scored in the {RECENT_DAYS} days before ranked higher (
-                  {Math.round(ctx.fractionAbove * 100)}%). Top {SENIOR_TOP * 100}%: senior review; top {REVIEW_TOP * 100}%: review
-                  first; the rest: standard.
+                  {Math.round(ctx.fractionAbove * 100)}%). With the current settings: top {pct(bands.seniorTop)}, senior review;
+                  top {pct(bands.reviewTop)}, review first; the rest, standard.
                 </p>
               ) : ctx ? (
                 <p>
                   Only {ctx.compared} other {ctx.compared === 1 ? "PR was" : "PRs were"} scored in this repository in the{" "}
-                  {RECENT_DAYS} days before; bands start at {MIN_SCORES_FOR_BANDS}, so every PR is standard until then.
+                  {RECENT_DAYS} days before; bands start at {bands.minScored}, so every PR is standard until then.
                 </p>
               ) : (
                 <p>{s.rank_band ? BAND_HINT[s.rank_band] : ""}.</p>
               )}
               {ctx && s.rank_band && ctx.band !== s.rank_band && (
                 <p className="mt-1.5 text-[12px] text-grey">
-                  Recomputed now this gives {ctx.band.replace(/_/g, " ")}: scores of the same moment can differ slightly. The
-                  band shown is the one the scorer stored.
+                  Recomputed now this gives {ctx.band.replace(/_/g, " ")}: scores of the same moment can differ slightly, and
+                  the band settings may have changed since. The band shown is the one the scorer stored.
                 </p>
               )}
             </>

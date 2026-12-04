@@ -1,7 +1,9 @@
 // The queue's order. Pure, so it is tested without a database (tests/ranking.test.ts).
 //
 // rank_score is comparable only within one ranking mode (ADR 0019): merge_first is
-// p_lands_clean + 0.6 x p_lands_after_rework, so higher means "likely to land, clean": first.
+// p_lands_clean + 0.6 x p_lands_after_rework ("likely to land, clean": first), risk_first is
+// p_merge x p_label_bad ("likely to merge and break something": first). The installation picks the
+// mode on the Settings page (ADR 0036); higher is reviewed sooner in both.
 // The queue is therefore split by rank_mode, each part sorted by rank_score, highest first.
 // Unranked PRs are never dropped (fail open): they follow the ranked ones with their reason.
 
@@ -12,7 +14,8 @@ export type UnrankedReason =
   | "not_outside_contributor"
   | "scoring_failed"
   | "invalid_input"
-  | "plan_limit";
+  | "plan_limit"
+  | "repo_disabled";
 
 /** One row of score_results, the columns the dashboard shows (contracts/score_result.schema.json). */
 export interface Score {
@@ -54,6 +57,7 @@ export const UNRANKED_LABEL: Record<UnrankedReason, string> = {
   scoring_failed: "Scoring failed",
   invalid_input: "Could not read this PR's features",
   plan_limit: "Outside the free plan's 5 repositories",
+  repo_disabled: "Ranking turned off for this repository",
 };
 
 export function isRanked(s: Score): boolean {

@@ -22,7 +22,7 @@ RUN pip install -r /tmp/requirements.txt && rm /tmp/requirements.txt
 WORKDIR /app
 # The contracts it checks messages against, the feature module shared with training, and the service.
 COPY contracts/pr_features.schema.json contracts/mined_dataset.schema.json \
-     contracts/score_result.schema.json contracts/score_log.schema.json contracts/
+     contracts/score_result.schema.json contracts/score_log.schema.json contracts/org_config.schema.json contracts/
 COPY pipelines/training/outcome_features.py outcome_features.py
 COPY services/scorer/scorer scorer
 

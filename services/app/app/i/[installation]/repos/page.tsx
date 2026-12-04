@@ -1,5 +1,5 @@
 // The installation's repositories and how much Riffle has scored in each. Which repositories the App
-// sees is chosen on GitHub, so this page links there instead of offering its own controls.
+// sees is chosen on GitHub, so this page links there; whether each is ranked is set in Settings.
 import Link from "next/link";
 import { Card, Empty, Notice, When } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
@@ -53,6 +53,15 @@ export default async function ReposPage({ params }: { params: Promise<{ installa
                       <Link href={`/i/${id}?repo=${encodeURIComponent(r.full_name)}`} className="whitespace-nowrap font-medium hover:underline">
                         {r.full_name}
                       </Link>
+                      {!r.enabled && (
+                        <Link
+                          href={`/i/${id}/settings#repositories`}
+                          title="Ranking is off for this repository: its PRs are listed without a rank"
+                          className="rounded-full border border-dashed px-2 py-px text-[11px] text-grey hover:text-ink"
+                        >
+                          ranking off
+                        </Link>
+                      )}
                       {m && (
                         <span className="rounded-full border px-2 py-px text-[11px] text-grey">
                           {m.scope === "repo" ? "own model" : "global model"}

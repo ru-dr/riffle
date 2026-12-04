@@ -18,7 +18,7 @@ put on a PR; they are for the dashboard.
 | Result | Title | Summary |
 | --- | --- | --- |
 | Ranked | `Review queue band: Review first` (or `Senior review recommended`, `Standard`) | The band, the ranking mode, when it was scored, the commit and `model_version` |
-| Unranked | `Not ranked` | Why (`model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`), and that the PR stays in the queue |
+| Unranked | `Not ranked` | Why (`model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`), and that the PR stays in the queue |
 
 Invariants:
 - **Never blocks a PR.** The conclusion is always `neutral`, ranked or not. Riffle never merges,

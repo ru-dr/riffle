@@ -1,5 +1,5 @@
 import { REWORK_WEIGHT } from "@/lib/explain";
-import { BAND_LABEL, pct, UNRANKED_LABEL, type RankBand, type UnrankedReason } from "@/lib/ranking";
+import { BAND_LABEL, pct, UNRANKED_LABEL, type RankBand, type RankMode, type UnrankedReason } from "@/lib/ranking";
 
 /** Band colours mean urgency: red needs a senior reviewer, amber goes first, neutral is the rest. */
 const BAND_STYLE: Record<RankBand, { pill: string; dot: string }> = {
@@ -9,8 +9,8 @@ const BAND_STYLE: Record<RankBand, { pill: string; dot: string }> = {
 };
 
 export const BAND_HINT: Record<RankBand, string> = {
-  senior_recommended: "Top 5% of this repository's recent PRs: worth a senior reviewer's eyes first",
-  review_first: "Top 20% of this repository's recent PRs: review before the rest",
+  senior_recommended: "The top share of this repository's recent ranks (set in Settings): worth a senior reviewer's eyes first",
+  review_first: "The next share of this repository's recent ranks (set in Settings): review before the rest",
   standard: "The rest of the queue (or too few PRs in the repository to compare yet)",
 };
 
@@ -107,18 +107,20 @@ export function Legend({ clean, rework, nowhere }: { clean: number; rework: numb
 }
 
 /**
- * The rank score as a chip; hovering or focusing it shows how the number was made from the two
- * probabilities (the scorer's merge_first rule, lib/explain.ts).
+ * The rank score as a chip; hovering or focusing it shows how the number was made from the
+ * probabilities (the scorer's rule for the score's ranking mode, lib/explain.ts).
  */
 export function ScoreChip({
   score,
   clean,
   rework,
+  mode = "merge_first",
   size = "sm",
 }: {
   score: number | null;
   clean: number | null;
   rework: number | null;
+  mode?: RankMode | null;
   size?: "sm" | "lg";
 }) {
   if (score === null) return <span className="text-grey">–</span>;
@@ -136,14 +138,29 @@ export function ScoreChip({
           className={`pop-body shadow-pop absolute ${big ? "left-0" : "right-0"} top-full z-30 mt-2 w-64 rounded-md border bg-raised p-3 text-left text-[12px] font-normal leading-5`}
         >
           <span className="block font-medium text-ink">How this rank was computed</span>
-          <span className="mt-1.5 block font-mono text-[11.5px] text-nickel">
-            p(clean) + {REWORK_WEIGHT} × p(rework)
-            <br />= {clean.toFixed(2)} + {REWORK_WEIGHT} × {rework.toFixed(2)}
-            <br />= <span className="font-semibold text-ink">{score.toFixed(2)}</span>
-          </span>
-          <span className="mt-1.5 block text-grey">
-            Higher means likely to land, so it is reviewed sooner. Open the PR for the band and model.
-          </span>
+          {mode === "risk_first" ? (
+            <>
+              <span className="mt-1.5 block font-mono text-[11.5px] text-nickel">
+                p(merged) × p(breaks | merged)
+                <br />= {Math.min(1, clean + rework).toFixed(2)} × {(clean + rework > 0 ? score / Math.min(1, clean + rework) : 0).toFixed(2)}
+                <br />= <span className="font-semibold text-ink">{score.toFixed(2)}</span>
+              </span>
+              <span className="mt-1.5 block text-grey">
+                Higher means likely to merge and then break something, so it is reviewed sooner.
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="mt-1.5 block font-mono text-[11.5px] text-nickel">
+                p(clean) + {REWORK_WEIGHT} × p(rework)
+                <br />= {clean.toFixed(2)} + {REWORK_WEIGHT} × {rework.toFixed(2)}
+                <br />= <span className="font-semibold text-ink">{score.toFixed(2)}</span>
+              </span>
+              <span className="mt-1.5 block text-grey">
+                Higher means likely to land, so it is reviewed sooner. Open the PR for the band and model.
+              </span>
+            </>
+          )}
         </span>
       )}
     </span>

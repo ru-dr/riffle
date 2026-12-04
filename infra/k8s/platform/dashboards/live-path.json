@@ -276,7 +276,7 @@
    "id": 8,
    "type": "timeseries",
    "title": "PRs by result",
-   "description": "ranked; unranked: not_outside_contributor (by design), model_unavailable, scoring_failed, invalid_input, plan_limit; duplicate (redelivered); retry and error (redelivered)",
+   "description": "ranked; unranked: not_outside_contributor (by design), model_unavailable, scoring_failed, invalid_input, plan_limit, repo_disabled (turned off in Settings); duplicate (redelivered); retry and error (redelivered)",
    "datasource": {
     "type": "stackdriver",
     "uid": "gmp"

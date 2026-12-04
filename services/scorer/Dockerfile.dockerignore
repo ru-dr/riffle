@@ -8,4 +8,5 @@
 !contracts/mined_dataset.schema.json
 !contracts/score_result.schema.json
 !contracts/score_log.schema.json
+!contracts/org_config.schema.json
 **/__pycache__/

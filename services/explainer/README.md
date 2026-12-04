@@ -73,7 +73,8 @@ Metrics on 9090: `riffle_explainer_messages_total{result}`, `riffle_explainer_la
    (`09-identity.tf`: subscriber, the two secrets, database login).
 3. In `infra/k8s/apps/staging/29-explainer.yaml`: the image tag from the images workflow,
    `LLM_ENABLED: 'true'`, `replicas: 1`.
-4. Per installation: `UPDATE tenants SET ai_review = true WHERE tenant_id = '<installation id>';`
+4. Per installation: an admin turns on "AI summary" on the dashboard's Settings page (ADR 0036), which sets
+   `tenants.ai_review`; by hand: `UPDATE tenants SET ai_review = true WHERE tenant_id = '<installation id>';`
    (as the database admin through `db-proxy`; there is no dashboard switch for it yet).
 
 ## Tests

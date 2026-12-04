@@ -20,6 +20,8 @@ export interface Overview {
   /** null: no tenants row yet (the install has not been processed). */
   tenant: Tenant | null;
   repos: number;
+  /** Repositories with ranking on (repos.enabled, Settings); the plan ranks the earliest of these. */
+  enabled_repos: number;
   scores: number;
   plan: Plan;
 }
@@ -51,8 +53,9 @@ export function overview(tenantId: string, connector?: Connector): Promise<Overv
         "SELECT tenant_id, account_login, account_type, status, installed_at FROM tenants WHERE tenant_id = $1",
         [tenantId],
       );
-      const [c] = await q<{ repos: string; scores: string }>(
+      const [c] = await q<{ repos: string; enabled_repos: string; scores: string }>(
         `SELECT (SELECT count(*) FROM repos WHERE tenant_id = $1) AS repos,
+                (SELECT count(*) FROM repos WHERE tenant_id = $1 AND enabled) AS enabled_repos,
                 (SELECT count(*) FROM (SELECT 1 FROM score_results WHERE tenant_id = $1 LIMIT 1) s) AS scores`,
         [tenantId],
       );
@@ -60,6 +63,7 @@ export function overview(tenantId: string, connector?: Connector): Promise<Overv
       return {
         tenant: tenant ?? null,
         repos: Number(c?.repos ?? 0),
+        enabled_repos: Number(c?.enabled_repos ?? c?.repos ?? 0),
         scores: Number(c?.scores ?? 0),
         plan: normalisePlan(plan),
       };
@@ -75,9 +79,13 @@ export function tenantPlan(tenantId: string, connector?: Connector): Promise<Pla
   );
 }
 
-/** How many of the tenant's repositories its plan ranks (the scorer leaves the rest unranked, plan_limit). */
-export function rankedRepos(o: Pick<Overview, "repos" | "plan">): number {
-  return o.plan.max_repos === null ? o.repos : Math.min(o.repos, o.plan.max_repos);
+/**
+ * How many of the tenant's repositories are ranked: those with ranking on, up to the plan's limit
+ * (the scorer leaves the rest unranked, repo_disabled or plan_limit).
+ */
+export function rankedRepos(o: Pick<Overview, "repos" | "plan"> & { enabled_repos?: number }): number {
+  const on = o.enabled_repos ?? o.repos;
+  return o.plan.max_repos === null ? on : Math.min(on, o.plan.max_repos);
 }
 
 function normalisePlan(p: Plan | undefined): Plan {
@@ -140,6 +148,8 @@ export function prHistory(tenantId: string, repo: string, prNumber: number, conn
 
 export interface RepoSummary {
   full_name: string;
+  /** Ranking on for this repository (Settings); off, its PRs are listed unranked. */
+  enabled: boolean;
   added_at: Date;
   prs: number;
   scores: number;
@@ -153,7 +163,7 @@ export function repoSummaries(tenantId: string, connector?: Connector): Promise<
     tenantId,
     (q) =>
       q<RepoSummary>(
-        `SELECT r.full_name, r.added_at,
+        `SELECT r.full_name, r.enabled, r.added_at,
                 coalesce(s.prs, 0) AS prs, coalesce(s.scores, 0) AS scores, s.last_scored,
                 (SELECT model_version FROM score_results l
                   WHERE l.tenant_id = $1 AND l.repo = r.full_name AND l.model_version IS NOT NULL

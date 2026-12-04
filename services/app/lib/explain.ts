@@ -2,12 +2,13 @@
 // and models.py) with this score's own values. Pure, so it is tested (tests/explain.test.ts).
 // If the scorer's rule changes, change this file with it.
 import type { RankBand, Score } from "./ranking";
+import { DEFAULTS, type RankingSettings } from "./settings-model";
 
-/** services/scorer/scorer/ranking.py */
+/** services/scorer/scorer/ranking.py; the band defaults are org_config's (lib/settings-model.ts). */
 export const REWORK_WEIGHT = 0.6;
-export const SENIOR_TOP = 0.05;
-export const REVIEW_TOP = 0.2;
-export const MIN_SCORES_FOR_BANDS = 20;
+export const SENIOR_TOP = DEFAULTS.seniorTop;
+export const REVIEW_TOP = DEFAULTS.reviewTop;
+export const MIN_SCORES_FOR_BANDS = DEFAULTS.minScored;
 export const RECENT_DAYS = 90;
 export const RECENT_LIMIT = 1000;
 export const GLOBAL_MODEL = "riffle-outcome-setup-g";
@@ -33,23 +34,44 @@ export interface BandContext {
   compared: number;
   /** How many of them scored higher than this PR. */
   above: number;
-  /** above / compared; null when fewer than MIN_SCORES_FOR_BANDS. */
+  /** above / compared; null when fewer than the settings' minimum. */
   fractionAbove: number | null;
   /** The band the scorer's rule gives for these numbers. */
   band: RankBand;
 }
 
-/** The scorer's band rule (ranking.band), on the other PRs' scores as they were when this PR was scored. */
-export function bandContext(score: number, recent: number[]): BandContext {
+/**
+ * The scorer's band rule (ranking.band), on the other PRs' scores as they were when this PR was
+ * scored, with the installation's band settings (the defaults when none are saved).
+ */
+export function bandContext(
+  score: number,
+  recent: number[],
+  s: Pick<RankingSettings, "seniorTop" | "reviewTop" | "minScored"> = DEFAULTS,
+): BandContext {
   const above = recent.filter((r) => r > score).length;
-  if (recent.length < MIN_SCORES_FOR_BANDS) return { compared: recent.length, above, fractionAbove: null, band: "standard" };
+  if (recent.length < s.minScored || recent.length === 0)
+    return { compared: recent.length, above, fractionAbove: null, band: "standard" };
   const f = above / recent.length;
   return {
     compared: recent.length,
     above,
     fractionAbove: f,
-    band: f < SENIOR_TOP ? "senior_recommended" : f < REVIEW_TOP ? "review_first" : "standard",
+    band: f < s.seniorTop ? "senior_recommended" : f < s.reviewTop ? "review_first" : "standard",
   };
+}
+
+export interface RiskTerms {
+  merge: number;
+  /** p(reverted or hotfixed | merged), recovered from the stored rank: rank_score / p_merge. */
+  bad: number | null;
+}
+
+/** The risk_first rank: p_merge x p_label_bad. Null when the score is unranked. */
+export function riskTerms(s: Pick<Score, "p_lands_clean" | "p_lands_after_rework" | "rank_score">): RiskTerms | null {
+  if (s.p_lands_clean === null || s.p_lands_after_rework === null || s.rank_score === null) return null;
+  const merge = Math.min(1, s.p_lands_clean + s.p_lands_after_rework);
+  return { merge, bad: merge > 0 ? Math.min(1, s.rank_score / merge) : null };
 }
 
 export interface RankTerms {

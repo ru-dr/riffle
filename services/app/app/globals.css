@@ -213,7 +213,21 @@ summary::-webkit-details-marker {
   animation: rf-pulse 1.6s ease-in-out infinite;
 }
 
+/* A toast slides in from below (the settings page's save result). */
+@keyframes rf-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+.toast-in {
+  animation: rf-toast-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .toast-in {
+    animation: none;
+  }
   .skeleton {
     animation: none;
   }

@@ -11,6 +11,8 @@ import { Client, Pool } from "pg";
 import { withTenant, type Connector } from "../lib/db";
 import { openQueue, overview, prHistory, tenantPlan } from "../lib/queries";
 import { applyEvent, type InstallationEvent } from "../worker/installations";
+import { readSettingsPage, writeSettings } from "../lib/settings";
+import { toOrgConfig, type SettingsInput } from "../lib/settings-model";
 
 const URL_ = process.env.APP_TEST_DATABASE_URL;
 const MIGRATIONS = join(import.meta.dir, "..", "..", "..", "infra", "db", "migrations");
@@ -144,5 +146,86 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect(o.tenant?.status).toBe("deleting");
     expect(o.scores).toBe(1);
     expect(await applyEvent(install("48213", "acme-corp"), db)).toBe("tenant_active"); // reinstall cancels it
+  });
+
+  // ---- settings (migration 20261207000001, ADR 0036)
+
+  const input = (over: Partial<SettingsInput> = {}): SettingsInput => ({
+    settings: { mode: "risk_first", seniorTop: 0.1, reviewTop: 0.3, minScored: 30 },
+    aiReview: true,
+    reposShown: [482130],
+    reposOn: [],
+    ...over,
+  });
+
+  test("settings are saved and read back as the tenant; a repo turned off stays listed", async () => {
+    const before = await readSettingsPage("48213", db);
+    expect(before.registered).toBe(true);
+    expect(before.stored.saved).toBe(false);
+    expect(before.repos.map((r) => [r.full_name, r.enabled])).toEqual([["acme-corp/web", true]]);
+    expect(await writeSettings("48213", input(), "octocat", db)).toBe("saved");
+    const after = await readSettingsPage("48213", db);
+    expect(after.stored).toMatchObject({
+      saved: true,
+      updated_by: "octocat",
+      settings: { mode: "risk_first", seniorTop: 0.1, reviewTop: 0.3, minScored: 30 },
+    });
+    expect(after.aiReview).toBe(true);
+    expect(after.repos.map((r) => [r.full_name, r.enabled])).toEqual([["acme-corp/web", false]]);
+    expect((await overview("48213", db)).enabled_repos).toBe(0);
+    // Saving again updates the one row; the worker's reinstall keeps the switch.
+    expect(await writeSettings("48213", input({ aiReview: false }), "hubot", db)).toBe("saved");
+    expect(await applyEvent(install("48213", "acme-corp"), db)).toBe("tenant_active");
+    const again = await readSettingsPage("48213", db);
+    expect([again.stored.updated_by, again.aiReview, again.repos[0].enabled]).toEqual(["hubot", false, false]);
+    const rows = await admin.query("SELECT tenant_id, config FROM tenant_settings");
+    expect(rows.rows).toEqual([{ tenant_id: "48213", config: toOrgConfig(input().settings) }]);
+  });
+
+  test("row-level security: another tenant neither sees nor changes the row", async () => {
+    expect((await readSettingsPage("99", db)).stored.saved).toBe(false);
+    const n = await withTenant("99", (q) => q("UPDATE tenant_settings SET updated_by = 'mallory' RETURNING 1"), { connector: db });
+    expect(n).toEqual([]);
+    await expect(
+      withTenant("99", (q) => q("INSERT INTO tenant_settings (tenant_id, config, updated_by) VALUES ('48213', '{}', 'mallory')"), {
+        connector: db,
+      }),
+    ).rejects.toThrow(/row-level security/);
+    // A repo id of another tenant in the form changes nothing there.
+    await writeSettings("99", input({ reposShown: [990], reposOn: [] }), "other", db);
+    expect((await readSettingsPage("99", db)).repos.map((r) => r.enabled)).toEqual([false]);
+    await writeSettings("99", input({ reposShown: [482130], reposOn: [] }), "other", db);
+    expect((await admin.query("SELECT enabled FROM repos WHERE repo_id = 482130")).rows).toEqual([{ enabled: false }]);
+    await writeSettings("48213", input({ reposOn: [482130] }), "octocat", db);
+    expect((await admin.query("SELECT enabled FROM repos WHERE repo_id = 482130")).rows).toEqual([{ enabled: true }]);
+  });
+
+  test("the service role may not delete settings, and the dashboard's reads cannot write them", async () => {
+    await expect(withTenant("48213", (q) => q("DELETE FROM tenant_settings"), { connector: db })).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(
+      withTenant("48213", (q) => q("UPDATE tenant_settings SET updated_by = 'x'"), { connector: db, readOnly: true }),
+    ).rejects.toThrow(/read-only/);
+    await expect(admin.query("INSERT INTO tenant_settings (tenant_id, config, updated_by) VALUES ('99', '[]', 'x')")).rejects.toThrow(
+      /check/,
+    );
+  });
+
+  test("an installation not registered yet saves nothing", async () => {
+    expect(await writeSettings("123456", input(), "octocat", db)).toBe("not_registered");
+    expect((await readSettingsPage("123456", db)).registered).toBe(false);
+  });
+
+  test("the preview reads each PR's latest prediction with p_label_bad", async () => {
+    await admin.query(
+      `INSERT INTO score_results (delivery_id, tenant_id, repo, pr_number, head_sha, rank_score, rank_band, model_version,
+         rank_mode, p_lands_clean, p_lands_after_rework, p_goes_nowhere, predictions, scored_at)
+       VALUES ('pv1', '48213', 'acme-corp/web', 40, $1, 0.5, 'standard', 'm', 'merge_first', 0.4, 0.2, 0.4,
+               '{"p_label_bad": 0.03}', now())`,
+      ["c".repeat(40)],
+    );
+    const pr = (await readSettingsPage("48213", db)).prs.find((p) => p.pr_number === 40);
+    expect(pr).toEqual({ repo: "acme-corp/web", pr_number: 40, p_lands_clean: 0.4, p_lands_after_rework: 0.2, p_label_bad: 0.03, open: true });
   });
 });

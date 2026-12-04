@@ -36,6 +36,15 @@ defaults to `0.8`, `review_first_min_score` to `0.5`.
 Tie-breaks apply only to identical rounded scores; pull request age is always
 the final key.
 
+## On the dashboard
+
+An installation's owners can change the two percentile shares, and how many
+scored pull requests a repository needs before bands start (`min_scored_prs`,
+default 20), on the dashboard's Settings page. A live preview shows what the
+new cut-offs would make of the open pull requests. Until a repository has that
+many other pull requests scored in the last 90 days, its pull requests are
+`standard`. Settings take effect on the next score of each pull request.
+
 ## Floors
 
 A floor raises the minimum band for a path, whatever the score says:

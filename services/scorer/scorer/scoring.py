@@ -6,16 +6,19 @@
 Fail open: a PR is always stored and published, ranked or unranked with a reason. Unranked reasons:
   invalid_input            the row breaks its contract, or was made by a miner version the model was not trained with
   not_outside_contributor  a bot or a confirmed maintainer: the model is trained and evaluated on outside contributors
+  repo_disabled            an admin turned the repository off on the dashboard's Settings page (settings.py, ADR 0036)
   plan_limit               the tenant's plan ranks fewer repos than it installed on, and this repo is not among them
-                           (plans.py; the free plan ranks the 5 earliest added)
+                           (plans.py; the free plan ranks the 5 earliest added of the repos turned on)
   model_unavailable        no model loaded (none registered yet, or MLflow never answered)
   scoring_failed           scoring raised on MAX_ATTEMPTS deliveries in a row (until then the message is retried)
+Ranked PRs get the tenant's ranking mode and band cut-offs (settings.py; the defaults when none are saved or they
+cannot be read). Settings never change the model's inputs, only rank_score's formula and the band.
 The message is stored before it is published, so a crash in between republishes the stored row on redelivery, never
 a second score. The model's inputs are not stored in Postgres (ADR 0024: feature vectors would grow the transactional
 store without bound); they go only to the score log. So a republished score sends its ScoreResult again but not its
 score log row, which is counted in riffle_score_log_dropped_total like any other lost log row.
 
-After a ranked score is stored and published, its top SHAP reasons are written to the explanations table
+After a ranked merge_first score is stored and published, its top SHAP reasons are written to the explanations table
 (scorer/explain.py, ADR 0034), time-boxed; a failure there is logged and never changes the score or the message's
 acknowledgement. The LLM is never called here, and ScoreResult.explanation stays null: the reasons live in their own
 table, shown only on the dashboard (ADR 0020).
@@ -32,6 +35,7 @@ import jsonschema
 from prometheus_client import Counter
 
 from . import predict, ranking
+from . import settings as tenant_settings
 from .models import REPO
 
 log = logging.getLogger("scorer")
@@ -84,9 +88,10 @@ def same_major(a: str | None, b: str | None) -> bool:
 
 class Scorer:
     def __init__(self, models, history, store, publisher, contracts: Contracts, now=utcnow,
-                 max_attempts: int = MAX_ATTEMPTS, plans=None, explainer=None):
+                 max_attempts: int = MAX_ATTEMPTS, plans=None, explainer=None, settings=None):
         self.models, self.history, self.store, self.publisher = models, history, store, publisher
         self.plans = plans          # plans.PlanStore; None (tests) gives every tenant every entitlement
+        self.settings = settings    # settings.SettingsStore; None (tests) gives every tenant the defaults
         self.contracts, self.now, self.max_attempts = contracts, now, max_attempts
         self.explainer = explainer      # scorer/explain.Explainer, or None: no reasons are written
 
@@ -115,7 +120,9 @@ class Scorer:
         explain_with = record.pop("explain_with", None)     # (variant, encoded row): never stored or published
         if self.store.insert(record):
             self.publish(record, features=features or {})
-            if self.explainer is not None and explain_with is not None and record["unranked_reason"] is None:
+            # The reasons are SHAP weights on the merge_first formula (explain.py), so a risk_first score gets none.
+            if self.explainer is not None and explain_with is not None and record["unranked_reason"] is None \
+                    and record["rank_mode"] == "merge_first":
                 self.explainer.run(record, explain_with[0], explain_with[1], features or {})    # never raises
         else:                                   # stored meanwhile by another delivery, which logs it
             record = self.store.get(msg["tenant_id"], msg["delivery_id"]) or record
@@ -134,6 +141,9 @@ class Scorer:
         row = msg["row"]
         if not predict.is_outside_contributor(row):
             return unranked(record, "not_outside_contributor")
+        conf = self.settings.get(msg["tenant_id"]) if self.settings is not None else tenant_settings.DEFAULTS
+        if not conf.enabled(msg["repo"]):
+            return unranked(record, "repo_disabled")
         plan = self.plans.get(msg["tenant_id"]) if self.plans is not None else None
         if plan is not None and not plan.ranks(msg["repo"]):
             return unranked(record, "plan_limit")
@@ -152,8 +162,8 @@ class Scorer:
         try:
             history = self.history.rows(msg["tenant_id"], msg["repo"])
             p = predict.predict(model.variant, history, row)
-            score = ranking.rank_score(p.p_lands_clean, p.p_lands_after_rework)
-            recent = self.store.recent_rank_scores(msg["tenant_id"], msg["repo"], msg["pr_number"], ranking.RANK_MODE,
+            score, mode = ranking.rank(conf.rank_mode, p.p_lands_clean, p.p_lands_after_rework, p.labels.get("bad"))
+            recent = self.store.recent_rank_scores(msg["tenant_id"], msg["repo"], msg["pr_number"], mode,
                                                    ranking.RECENT_DAYS, ranking.RECENT_LIMIT)
         except Exception as e:  # noqa: BLE001
             if (delivery_attempt or 1) < self.max_attempts:
@@ -163,7 +173,8 @@ class Scorer:
             return unranked(record, "scoring_failed")
         record.update({
             "p_lands_clean": p.p_lands_clean, "p_lands_after_rework": p.p_lands_after_rework,
-            "p_goes_nowhere": p.p_goes_nowhere, "rank_score": score, "rank_band": ranking.band(score, recent),
+            "p_goes_nowhere": p.p_goes_nowhere, "rank_score": score, "rank_mode": mode,
+            "rank_band": ranking.band(score, recent, conf.senior_top, conf.review_top, conf.min_scores),
             "predictions": {**{f"p_reason_{k}": v for k, v in p.reasons.items()},
                             **{f"p_label_{k}": v for k, v in p.labels.items()}},
             "features": p.features, "explain_with": (model.variant, p.matrix)})

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://riffle.dev/contracts/org_config.schema.json",
   "title": "Riffle settings",
-  "x-riffle-version": "5.0",
+  "x-riffle-version": "5.1",
   "description": "How the app behaves. Settings never change what the model sees or learns; those live in contracts/org_rules.schema.json and are pinned into model_version. Files: .github/riffle.yml in the org's .github repo (org defaults) and in each repo. Loading: built-in defaults, then org file, then repo file (repo wins), then organization.locked_keys restored from the org file. Files are read from the default branch only, so a PR cannot change the settings it is judged by. An invalid file never stops Riffle: the last valid settings stay in force and one neutral notice is posted. Arrays replace unless marked x-riffle-merge: union. Keys marked x-riffle-org-only are ignored in repo files. Every key has a default, so a file with only schema_version is valid.",
   "type": "object",
   "additionalProperties": false,
@@ -136,6 +136,21 @@
       },
       "description": "Which PRs Riffle posts on. Every PR is still scored (fail open, and no gaps in training data)."
     },
+    "ranking": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "merge_first",
+            "risk_first"
+          ],
+          "default": "merge_first",
+          "description": "How rank_score is made from the model's probabilities (ADR 0019). merge_first: p_lands_clean + 0.6 x p_lands_after_rework, PRs likely to land first. risk_first: p_merge x p_label_bad, PRs likely to be merged and then break something first; a score without p_label_bad falls back to merge_first and records that mode. Ordering only, never a model input"
+        }
+      },
+      "description": "How the queue is ordered. Not hashed into model_version and needs no retrain (ADR 0019). ADR 0019's custom formula is not built."
+    },
     "rank_bands": {
       "type": "object",
       "additionalProperties": false,
@@ -223,6 +238,13 @@
             "path_detection_lag_days"
           ],
           "description": "Only for identical rounded scores; PR age is always the last key"
+        },
+        "min_scored_prs": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 500,
+          "default": 20,
+          "description": "Bands start once the repo has this many other PRs scored in the last 90 days (the latest score of each, same ranking mode); until then every ranked PR is standard"
         }
       },
       "description": "Band order, lowest to highest: standard, review_first, senior_recommended."

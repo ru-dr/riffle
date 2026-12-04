@@ -105,8 +105,8 @@ export default async function PrPage({ params }: { params: Promise<Params> }) {
 
 /** What each band means, short enough for a tile. */
 const BAND_SHORT: Record<RankBand, string> = {
-  senior_recommended: "Top 5% of this repository",
-  review_first: "Top 20% of this repository",
+  senior_recommended: "The top of this repository's ranks",
+  review_first: "The next share of its ranks",
   standard: "The rest of the queue",
 };
 
@@ -191,7 +191,7 @@ function Header({
       </div>
       <dl className="grid grid-cols-2 gap-px overflow-visible rounded-b-lg border-t bg-stroke sm:grid-cols-3 xl:grid-cols-6 [&>div:first-child]:rounded-bl-lg [&>div:last-child]:rounded-br-lg">
         <Tile label="Rank">
-          <ScoreChip score={latest.rank_score} clean={latest.p_lands_clean} rework={latest.p_lands_after_rework} size="lg" />
+          <ScoreChip score={latest.rank_score} clean={latest.p_lands_clean} rework={latest.p_lands_after_rework} mode={latest.rank_mode} size="lg" />
         </Tile>
         <Tile label="Band" hint={ranked && latest.rank_band ? BAND_SHORT[latest.rank_band] : "Shown unranked: Riffle fails open"}>
           {ranked ? <Band band={latest.rank_band} /> : <Unranked reason={latest.unranked_reason} />}

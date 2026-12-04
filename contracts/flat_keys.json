@@ -3683,6 +3683,12 @@
         "DO NOT MERGE"
       ]
     },
+    "/ranking/mode": {
+      "type": [
+        "string"
+      ],
+      "default": "merge_first"
+    },
     "/rank_bands/mode": {
       "type": [
         "string"
@@ -3733,6 +3739,12 @@
         "similar_pr_bad_rate",
         "path_detection_lag_days"
       ]
+    },
+    "/rank_bands/min_scored_prs": {
+      "type": [
+        "integer"
+      ],
+      "default": 20
     },
     "/floors/enabled": {
       "type": [
@@ -4353,6 +4365,12 @@
         "similar_pr_bad_rate",
         "path_detection_lag_days"
       ]
+    },
+    "/overrides/*/rank_bands/min_scored_prs": {
+      "type": [
+        "integer"
+      ],
+      "default": 20
     },
     "/overrides/*/pr_output/post_comment": {
       "type": [

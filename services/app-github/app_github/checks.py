@@ -38,6 +38,7 @@ UNRANKED_TEXT = {
     "scoring_failed": "Scoring failed for this commit.",
     "invalid_input": "This PR's data could not be read for scoring.",
     "plan_limit": "Riffle's free plan ranks up to 5 repositories; this one is outside that limit.",
+    "repo_disabled": "Ranking is turned off for this repository in Riffle's settings.",
 }
 FOOTER = ("Riffle only orders the review queue. This check is always neutral: it never blocks, approves or merges "
           "a pull request.")

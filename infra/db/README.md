@@ -8,7 +8,8 @@ Kubernetes Job before each deploy.
 | Table | Holds | Key |
 | --- | --- | --- |
 | `tenants` | One row per GitHub App installation, with its status (active, suspended, deleting) and its `plan` (`free`, the default, or `pro`) | `tenant_id` (the installation id) |
-| `repos` | The repositories each installation gave access to | `tenant_id`, `repo_id` |
+| `repos` | The repositories each installation gave access to, and `enabled`: ranking on or off, set on the dashboard's Settings page (off: the repo's PRs are scored and shown unranked, `repo_disabled`) | `tenant_id`, `repo_id` |
+| `tenant_settings` | An installation's settings as an `org_config` document (ranking mode, band cut-offs, minimum scored PRs), saved on the dashboard by an admin, with who saved them and when (ADR 0036). No row: the defaults. The dashboard may insert and update its own tenant's row, never delete it | `tenant_id` |
 | `mined_prs` | One row per mined PR (the miner's 210 columns, `contracts/mined_dataset.schema.json`): what the trainer trains on and the scorer builds history from (ADR 0029). `tenant_id` null is the public corpus, readable by every service; a tenant's rows only by that tenant | `mined_pr_id`; one row per tenant, repo and PR |
 | `tenant_keys` | Each tenant's data key, wrapped by KMS `tenant-kek`; encrypts its files (ADR 0028). Services may read and insert, never change; people cannot read it | `tenant_id` |
 | `score_results` | One row per score: the outcome probabilities, `rank_score` and band, model and miner versions; append-only. `features` stays null: the model's inputs go to the score log in object storage, not Postgres (ADR 0024) | `delivery_id` |
@@ -18,7 +19,7 @@ scorer, the trainer and the dashboard read it from (migration `20261204000001`).
 
 | Plan | `repo_model` (the repo's own model) | `max_repos` ranked | `history_days` on the dashboard |
 | --- | --- | --- | --- |
-| `free` | no: the global model | 5, the earliest added in `repos`; the others are unranked with `plan_limit` | 30 |
+| `free` | no: the global model | 5 of the repos turned on: those that had a PR ranked first, then the earliest added; the others are unranked with `plan_limit` | 30 |
 | `pro` | yes | no limit | 365 |
 
 There is no billing yet. An admin sets a plan by hand (services pick it up within minutes):

@@ -1,12 +1,15 @@
 # our-org/our-repo  →  .github/riffle.yml
 # yaml-language-server: $schema=../../contracts/org_config.schema.json
-schema_version: "5.0"
+schema_version: "5.1"
 mode: active
 scope:
   base_branches: ["develop", "release/.*"]
   quiet_title_keywords: ["[skip riffle]"]      # union with org list
+ranking:
+  mode: merge_first
 rank_bands:
   percentile: { senior_recommended_top_fraction: 0.05, review_first_top_fraction: 0.25 }
+  min_scored_prs: 30
 floors:
   paths:
     - { pattern: "src/auth/**", min_band: senior_recommended }
