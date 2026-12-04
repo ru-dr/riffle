@@ -40,7 +40,7 @@ spec:
           livenessPath: /healthz
         secrets: true
         env:
-          GITHUB_APP_ID: 'set-me'
+          GITHUB_APP_ID: '6017381'
           WORKERS: '4'
         # Small: it only calls GitHub. The cluster's CPU is tight.
         resources:
