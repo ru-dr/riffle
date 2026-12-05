@@ -537,10 +537,7 @@ func (m *model) stepsView() string {
 
 func (m *model) welcomeView() string {
 	var b strings.Builder
-	art := logo.For(termenv.ColorProfile())
-	if logo.Width() > m.w-4 {
-		art = ""
-	}
+	art := logo.Fit(m.w-4, termenv.ColorProfile())
 	b.WriteString(art)
 	b.WriteString("\n" + boldSt.Render("Self-hosted PR risk ranking") + "  " + dimSt.Render("version "+m.app.opts.Version) + "\n\n")
 	b.WriteString("What do you want to do?\n\n")

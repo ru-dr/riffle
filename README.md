@@ -68,6 +68,8 @@ git clone https://github.com/<you>/riffle.git && cd riffle
 ./setup.sh cloud
 ```
 
+<p align="center"><img src=".github/assets/setup-wizard.png" alt="The Riffle setup wizard" width="820"></p>
+
 The setup checks your tools and Google Cloud sign-in, then asks for:
 
 - the GCP project (it must exist with billing on), region and environment (`prod` or `staging`);
