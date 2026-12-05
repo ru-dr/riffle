@@ -7,6 +7,12 @@
 apiVersion: kueue.x-k8s.io/v1beta2
 kind: ResourceFlavor
 metadata:
+  name: on-demand # the cluster's regular nodes: no node labels, no new node
+spec: {}
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ResourceFlavor
+metadata:
   name: spot
 spec:
   nodeLabels:
@@ -27,7 +33,18 @@ spec:
   # training Job is ever admitted.
   resourceGroups:
     - coveredResources: [cpu, memory, ephemeral-storage]
+      # Flavors are tried in order. on-demand first, capped small: a repo retrain (1 CPU, 4 GiB) runs on
+      # the free room of the regular nodes. A Job bigger than its cap (global training, 8 CPU) goes to
+      # spot, which needs a new Spot node and so CPU quota (CPUS_ALL_REGIONS was 12 on 2026-12-05).
       flavors:
+        - name: on-demand
+          resources:
+            - name: cpu
+              nominalQuota: "2"
+            - name: memory
+              nominalQuota: 8Gi
+            - name: ephemeral-storage
+              nominalQuota: 20Gi
         - name: spot
           resources:
             - name: cpu
