@@ -4,7 +4,7 @@ resources:
   - repo-backfill.yaml # history backfill when a repo is enabled (ADR 0040)
 images:
   # The pr-miner image (services/pr-miner), pushed by the images workflow. `python -m pr_miner backfill` is in the
-  # build of the PR that added this file and later; until that tag is set here the CronJob stays suspended.
+  # build of PR 226 (ADR 0040) and later.
   - name: pr-miner
     newName: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/pr-miner
-    newTag: sha-7d9f7b5a3785
+    newTag: sha-bdc1d021697c

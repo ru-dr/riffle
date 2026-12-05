@@ -6,7 +6,6 @@
 # key from tenant-workflow-secrets, Postgres as riffle-staging-tenant-workflow (riffle_app and riffle_lifecycle,
 # db-migrate grants.sql), publish on pr-events (Terraform 09-identity.tf). Run it now:
 #   kubectl -n riffle-workers create job --from=cronjob/repo-backfill repo-backfill-now
-# SUSPENDED until the pr-miner image with pr_miner/backfill.py is tagged in kustomization.yaml.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -18,7 +17,7 @@ metadata:
 spec:
   schedule: "*/5 * * * *"
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
