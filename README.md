@@ -13,8 +13,21 @@
 Riffle is a self-hosted GitHub App that orders a team's pull request queue by risk. When a PR opens it is scored
 by a model learned from real outcomes (reverts, post-merge CI failures, hotfixes) and placed in one of three bands,
 `review_first`, `standard` or `senior_recommended`, with the reasons behind the score. One global model serves every
-repository from its first PR; a per-repo model takes over once a repository has enough history of its own.
+repository from its first PR; a per-repository model takes over once a repository has enough history of its own.
 Riffle reorders the queue. It never merges, approves or hides a PR.
+
+## Key features
+
+- **Learned risk, not rules.** Scores come from a model trained on what actually went wrong after merge, with the
+  reasons shown next to each score.
+- **Works from day one.** A global model ranks a new repository's first PR; a model of the repository's own takes
+  over once it has the history, promoted only when it beats the current one.
+- **A neutral check run.** The band appears on the PR as a GitHub check that never blocks a merge.
+- **Fails open.** If scoring fails, the PR is still shown, unranked.
+- **Yours to run.** Everything runs in your own Google Cloud project, deployed by Argo CD from your fork. Nothing
+  leaves the installation by default.
+- **Optional AI summary.** An LLM can write a plain-language summary of the reasons. It is off by default and never
+  on the scoring path.
 
 ## How it works
 
@@ -27,84 +40,147 @@ flowchart LR
   app-github -->|check run| GH
   scorer -.->|optional| explainer
   scorer -->|score-log| scorelog-writer
-  intake -->|installation and outcome events| app
+  intake -->|installation events| app
   intake -->|outcome-events| outcome-labeler
   outcome-labeler --> DB[(Postgres)]
+  app --> DB
   trainer --> MLflow[(MLflow)]
   MLflow --> scorer
-  app[app: dashboard] --> DB
 ```
 
 - **intake** (Go) verifies, dedupes and publishes GitHub webhooks to Pub/Sub.
 - **pr-miner** turns a PR event into the model's feature row.
 - **scorer** scores the row with the registered model and stores the result; on any failure the PR is shown unranked.
 - **app-github** publishes the band as a neutral GitHub check run.
-- **explainer** (optional) writes an LLM summary of the reasons. It is never on the scoring path.
+- **explainer** (optional) writes an LLM summary of the reasons.
 - **outcome-labeler** turns merges, reverts and CI results into training labels.
-- **trainer** trains per-repo models; the global model is trained from the mined dataset and promoted by the gates.
+- **trainer** trains per-repository models; the global model is trained from the mined dataset and promoted by the
+  gates.
 - **scorelog-writer** keeps an encrypted Parquet log of every score per tenant and day.
 - **app** is the dashboard and the installation worker.
 
-## Repository layout
+## Quick start: your own cloud
 
-```
-contracts/   JSON Schemas for every message and table; the source of truth between services
-fixtures/    example webhooks, feature rows and riffle.yml files used by tests and make replay
-infra/       Terraform (GCP), Argo CD manifests, migrations, Pub/Sub topology, Docker images, the local stack
-pipelines/   offline work: the repo miner, corpus load, model training, gates and promotion
-services/    the deployable services, one README each
-```
-
-## Quickstart (local)
-
-Needs Docker with Compose, Go 1.27, Python 3.12 (or [uv](https://docs.astral.sh/uv/), which fetches it) and Bun 1.3.
-Terraform is only needed for `make lint`.
+Fork this repository on GitHub (Argo CD deploys from your fork), then:
 
 ```bash
-make bootstrap   # one virtualenv per suite under .venv/, bun install, go mod download, .env from .env.example
-make up          # Postgres (migrated), Redis, the Pub/Sub emulator, intake and the scorer; MLFLOW=1 adds a registry
-make seed        # a fixture tenant with repos, settings, mined PRs and a few scores
-make test        # every CI test suite, against a throwaway Postgres
+git clone https://github.com/<you>/riffle.git && cd riffle
+./setup.sh cloud
 ```
 
-`make replay` sends a fixture through the stack (`FIXTURE=fixtures/webhooks/pull_request.opened.json` for a signed
-webhook into intake). There is no model locally, so every PR is stored unranked (`model_unavailable`). `make help`
-lists every target; [`infra/docker/local/README.md`](infra/docker/local/README.md) says how to run the other services
-on the host.
+The setup checks your tools and Google Cloud sign-in, then asks for:
 
-## Deploy your own
+- the GCP project (it must exist with billing on), region and environment (`prod` or `staging`);
+- the Terraform state bucket (created with versioning if missing);
+- your fork (read from `git remote`), and an optional hostname for the dashboard (otherwise the load balancer's IP);
+- whether to turn on the optional AI summary, and with which provider;
+- how to make the GitHub App: created for you from a manifest (one click in your browser), or an App you already
+  have.
 
-Riffle runs on Google Cloud (GKE Autopilot, Cloud SQL, Memorystore, Pub/Sub, GCS, KMS) and is deployed by Argo CD
-from your fork. [`infra/README.md`](infra/README.md) has every command; in short:
+It then enables the Google Cloud APIs, applies the platform with Terraform (showing a summary of the plan before
+applying), creates the GitHub App and points its webhook at your load balancer, puts the secrets into Secret
+Manager, sets your fork's repository variables and builds the images, configures the Kubernetes manifests and pushes
+them to your fork, installs Argo CD, and waits until every application is synced and healthy. Expect about an hour,
+most of it Terraform and the image build. Every step is logged to `.riffle/logs/` and a rerun resumes where the last
+one stopped.
 
-1. **GitHub App.** Create one (Settings > Developer settings > GitHub Apps). Repository permissions: Pull requests,
-   Contents, Commit statuses and Metadata read; Checks read and write. Organisation permission: Members read.
-   Events: Pull request, Push, Check suite, Installation, Installation repositories. Turn on "Expire user
-   authorization tokens". The webhook URL, callback URL (`<APP_BASE_URL>/auth/callback`) and setup URL
-   (`<APP_BASE_URL>/setup`) are filled in after step 2.
-2. **Platform.** Create a Terraform state bucket, then `terraform apply` in
-   [`infra/terraform/envs/platform`](infra/terraform/envs/platform) with your `terraform.tfvars`.
-3. **Secrets.** Add the values Terraform cannot generate to Secret Manager: `riffle-<env>-github-app-private-key`,
-   `riffle-<env>-github-app-client-secret` and `riffle-<env>-llm-api-key` (any text if the explainer stays off).
-   The webhook secret is generated: `riffle-<env>-github-webhook-secret`.
-4. **Images.** Set the repository variables `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_CI_IMAGES_SERVICE_ACCOUNT` and
-   `GCP_IMAGE_REGISTRY` from `terraform output`, then run the `images` workflow. Its summary gives the tag.
-5. **Manifests.** `cp infra/config.env.example infra/config.env`, fill it in (including `IMAGE_TAG`), run
-   `infra/configure.sh` and push the result to your fork.
-6. **Argo CD.** `terraform apply` in [`infra/terraform/envs/bootstrap`](infra/terraform/envs/bootstrap) installs
-   Argo CD and its root Application, which syncs `infra/k8s/apps`.
-7. **First model.** Until a model is registered as `riffle-outcome-setup-g@champion`, every PR is shown unranked.
-   Either upload the mined dataset as a data release and unsuspend the `global-training` CronJob
-   (`infra/k8s/platform/training/global-training.yaml`), or train and register a model by hand as described in
-   [`services/scorer/README.md`](services/scorer/README.md).
+```bash
+./setup.sh status                    # what is done, your answers (secrets hidden), the cluster's applications
+./setup.sh cloud --from images       # rerun from one step onwards
+./setup.sh cloud --dry-run           # print every command, change nothing
+./setup.sh cloud --answers my.env    # unattended; see infra/setup/answers.example.env
+./setup.sh --help                    # every mode and flag
+```
+
+`make setup` runs the same script. When it finishes, install the App on the repositories to rank (the summary gives
+the link) and register a first model (see [Model training](#model-training)).
+
+## Quick start: local trial
+
+```bash
+./setup.sh local
+```
+
+This checks the tools, writes `.env` with random local secrets, then runs `make bootstrap` (dependencies),
+`make up` (Postgres, Redis, the Pub/Sub emulator, intake and the scorer in Docker) and `make seed` (a fixture
+tenant). `make replay` sends a fixture PR through the stack; there is no model locally, so it is stored unranked.
+`make help` lists every target and [`infra/docker/local/README.md`](infra/docker/local/README.md) says how to run the
+other services on the host.
+
+## Requirements
+
+**Cloud:** a Google Cloud project with billing, and an account that owns it. On your machine: `git`, `gcloud` with
+`gke-gcloud-auth-plugin`, `terraform` 1.9 or later, `kubectl`, `python3` and `openssl`. The GitHub CLI `gh` is
+optional: with it the setup sets the repository variables and runs the image build for you; without it, it tells
+you what to click. [`gum`](https://github.com/charmbracelet/gum) is optional and makes the prompts nicer. Linux and
+macOS are supported.
+
+**Local:** Docker with Compose (or Podman with `podman compose`), Go 1.21 or later (it fetches the toolchain the
+code needs), Python 3.12 or [uv](https://docs.astral.sh/uv/) (which fetches it), Bun 1.3, `make` and `openssl`.
 
 ## Configuration
 
-Each service reads its settings from the environment; its README lists them all
-([`services/README.md`](services/README.md) links every one). [`.env.example`](.env.example) holds local values for
-the whole stack, and [`infra/config.env.example`](infra/config.env.example) the values for a cluster. Per
-organisation and repository behaviour is set in a `riffle.yml`, defined by
-[`contracts/org_config.schema.json`](contracts/org_config.schema.json) (examples in `fixtures/config/`).
+- [`infra/README.md`](infra/README.md): the platform, every deployment step done by hand, and `infra/config.env`, the
+  values filled into the Kubernetes manifests by `infra/configure.sh`.
+- [`services/README.md`](services/README.md): one README per service with every setting it reads.
+- [`.env.example`](.env.example): local values for the whole stack.
+- Per organisation and repository behaviour is set in a `riffle.yml`, defined by
+  [`contracts/org_config.schema.json`](contracts/org_config.schema.json); examples are in `fixtures/config/`.
+  Installations also choose settings on the dashboard.
+
+## Operations
+
+### Upgrades
+
+Pull the new version into your fork, run the `images` workflow (Actions > images > Run workflow, or let the setup do
+it with `./setup.sh cloud --from images`), and deploy its tag: the setup writes `IMAGE_TAG` into `infra/config.env`,
+runs `infra/configure.sh` and pushes the manifests; Argo CD rolls the services. Done by hand, set `IMAGE_TAG` in
+`infra/config.env`, run `infra/configure.sh`, commit and push. Database migrations run on every sync.
+
+### Model training
+
+Until a model is registered as `riffle-outcome-setup-g@champion` in MLflow, every PR is shown unranked
+(`model_unavailable`). Two ways to get the first one:
+
+- copy the mined dataset to `gs://<project>-<env>-snapshots/releases/dataset_merged.parquet` and set
+  `suspend: false` in [`infra/k8s/platform/training/global-training.yaml`](infra/k8s/platform/training/global-training.yaml)
+  for the weekly training run; or
+- train with `make train RIFFLE_DATA=<dataset_merged.parquet>` and register the model by hand as described in
+  [`services/scorer/README.md`](services/scorer/README.md).
+
+The dataset comes from the repo miner ([`pipelines/ingestion/repo_miner`](pipelines/ingestion/repo_miner)), which
+mines public repositories you list. After that, the cluster checks model health daily, promotes a new version to
+`@champion` only when it passes the gates, and trains per-repository models once a repository has enough history
+([`pipelines/training`](pipelines/training)).
+
+### Backups
+
+Cloud SQL takes a daily backup (seven kept) with point-in-time recovery; with deletion protection on (the default
+for `prod`), backups are kept even if the instance is deleted. Restore with `gcloud sql backups list` and
+`gcloud sql backups restore`, or clone to a point in time from the Cloud SQL console. Buckets keep their objects on
+`terraform destroy` when protection is on.
+
+### Teardown
+
+`./setup.sh destroy` prints the teardown commands in order (it runs nothing): stop Argo CD, delete the Gateway so
+GKE removes its load balancer, `terraform destroy` the Argo CD root and then the platform (turning deletion
+protection off first if it is on), and finally the state bucket and the GitHub App.
+
+## Security and privacy
+
+- **Nothing leaves the installation by default.** Code, scores and logs stay in your project. The only outbound
+  traffic is to the GitHub API, from one egress IP.
+- **The LLM is optional** and off by default. When on, it receives the PR's diff and its reasons; choose a provider
+  you trust (some free providers log prompts). It is never on the scoring path.
+- **Secrets live in Secret Manager**, read by External Secrets; the webhook secret is generated by Terraform. The
+  setup passes secrets to `gcloud` and GitHub through private temporary files, never on the command line or in its
+  output. Its answers file `.riffle/setup.env` (mode 0600, gitignored) does hold secrets: keep it private, or delete
+  it once the installation is done.
+- **GitHub Actions use keyless login** (Workload Identity Federation) trusted only for your fork.
+- **Tenant data is isolated** with row-level security in Postgres, and each tenant's score log is encrypted with its
+  own data key.
+- **Miner output is local.** The repo miner writes to your machine; it uploads nothing unless you choose to.
+- Riffle never merges, approves or hides a PR, and its check run is neutral.
 
 ## Invariants
 
@@ -119,6 +195,21 @@ Breaking one of these is a bug, even if the tests pass.
 - The LLM is never on the scoring or correctness path.
 - Nothing leaves the installation by default.
 - Riffle never merges, auto-approves or hides a PR.
+
+## Repository layout
+
+```
+setup.sh     the guided install (cloud or local); helpers in infra/setup/
+contracts/   JSON Schemas for every message and table; the source of truth between services
+fixtures/    example webhooks, feature rows and riffle.yml files used by tests and make replay
+infra/       Terraform (GCP), Argo CD manifests, migrations, Pub/Sub topology, Docker images, the local stack
+pipelines/   offline work: the repo miner, corpus load, model training, gates and promotion
+services/    the deployable services, one README each
+```
+
+## Documentation
+
+Each directory's README is the reference for what it holds; the documentation site lives in `site/`.
 
 ## License
 

@@ -18,6 +18,19 @@ Everything needed to run Riffle on your own Google Cloud project.
 
 ## Deploy your own
 
+The default path is the guided install, which runs every step below in this order, resumes after a failure and
+checks the result: from the repository root, `./setup.sh cloud` (`--dry-run` prints the commands without running
+them). The steps below are the same work done by hand, and the reference for what the setup does.
+
+| Setup step | Section below |
+| --- | --- |
+| `apis`, `state-bucket` | 1. State bucket (Terraform also enables the APIs; the setup does it first so the plan can run) |
+| `config`, `platform` | 2. Platform (`backend.hcl` and `terraform.tfvars` for both roots) |
+| `github-app`, `secrets`, `webhook` | Prerequisites (the GitHub App) and 2. (secrets, webhook URL and secret) |
+| `repo-vars`, `images` | 2. (repository variables) and 3. Images |
+| `manifests`, `push` | 4. Configure the manifests |
+| `credentials`, `argocd`, `verify` | 5. Argo CD |
+
 ### Prerequisites
 
 - A GCP project with billing, and `gcloud` signed in as an owner.
