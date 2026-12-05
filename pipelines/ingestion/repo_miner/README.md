@@ -49,7 +49,7 @@ python merge_shards.py --out dataset.parquet        # join the files of a --shar
 | `RIFFLE_SEMGREP_RULES` | local semgrep rules; otherwise `--config auto` fetches rules from semgrep.dev |
 | `RIFFLE_NO_API_CACHE=1` | turn off the on-disk GitHub cache in `ci_cache/` |
 | `RIFFLE_LOG_LEVEL`, `RIFFLE_TRACE` | run trace level and file (`logs/run-*.trace.jsonl`) |
-| `RIFFLE_SYNC_URL`, `RIFFLE_SYNC_TOKEN` | optional central store for sharded runs; unset sends nothing |
+| `RIFFLE_SYNC_URL`, `RIFFLE_SYNC_TOKEN` | optional team store for sharded runs; used only with `--sync` (off by default, output stays local) |
 
 With the LLM on (the default), the diff of each in-scope PR is sent to the LLM backend with obvious secrets redacted.
 

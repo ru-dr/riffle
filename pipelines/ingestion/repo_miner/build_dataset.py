@@ -1421,10 +1421,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="mine only repos tagged [domain: NAME] in the repos file")
     ap.add_argument("--snapshots", action=argparse.BooleanOptionalAction, default=True,
                     help="capture what PR snapshots need (passed through; default on)")
-    ap.add_argument("--sync", action=argparse.BooleanOptionalAction, default=True,
-                    help="send logs, health, datasets and the shard manifest to the team store after each "
-                         "repo, on a Stop and at the end (default on, but only when RIFFLE_SYNC_URL and "
-                         "RIFFLE_SYNC_TOKEN are set; ci_cache/ stays on this PC)")
+    ap.add_argument("--sync", action=argparse.BooleanOptionalAction, default=False,
+                    help="opt in: also send logs, health, datasets and the shard manifest to a team store "
+                         "(needs RIFFLE_SYNC_URL and RIFFLE_SYNC_TOKEN). Default off: output stays local")
     ap.add_argument("--snapshot-root", default="snapshots_raw",
                     help="capture files go to <root>/<owner>_<name>/ (default snapshots_raw)")
     ap.add_argument("--skip-existing", action="store_true",
