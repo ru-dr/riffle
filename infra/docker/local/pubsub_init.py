@@ -1,10 +1,5 @@
-"""Create every topic and subscription of infra/pubsub/topics.json on the Pub/Sub emulator.
-
-    PUBSUB_EMULATOR_HOST=localhost:8085 PUBSUB_PROJECT_ID=riffle-local python pubsub_init.py infra/pubsub/topics.json
-
-Names are the bare ones from the file (pr-events, scorer-pr-features); in GCP Terraform prefixes them with the
-environment. Dead-letter topics are left out: the emulator does not redeliver to them. Standard library only, and
-safe to re-run (an existing topic or subscription is kept).
+"""Create every topic and subscription of infra/pubsub/topics.json on the Pub/Sub emulator (bare names,
+no dead-letter topics). Safe to re-run.
 """
 import json
 import os

@@ -1,16 +1,5 @@
 -- migrate:up
 
--- mined_prs: one row per pull request, as the repo miner describes it (contracts/mined_dataset.schema.json, column
--- for column; infra/tests/test_mined_prs.py checks both ways). One table for every reader (ADR 0029):
---   - the trainer (services/trainer) trains on it: the latest N PRs, plus older PRs of the same repos as history;
---   - the scorer reads a repo's earlier PRs from it to build the 23 history features (ADR 0027);
---   - the pr-miner, the install backfill and the outcome labeller write it.
--- The columns are those of services/trainer/schema.sql. Every name is quoted: 14 are mixed case (LA, EXP, Entropy
--- ...) and Postgres folds an unquoted name to lower case, so a feature called LA would read as blank.
---
--- Tenants (ADR 0025): a row with tenant_id null is the public training corpus (mined from public repos), readable
--- by every service and written only by an admin load. A tenant's own PRs carry its tenant_id and are seen only with
--- app.tenant_id set to it. Deleting a tenant deletes its rows.
 CREATE TABLE mined_prs (
     "mined_pr_id"                          bigint  GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     "tenant_id"                            text    REFERENCES tenants (tenant_id) ON DELETE CASCADE,
@@ -228,19 +217,15 @@ CREATE TABLE mined_prs (
     CONSTRAINT mined_prs_one_row_per_pr UNIQUE NULLS NOT DISTINCT ("tenant_id", "repo", "pr_number")
 );
 
--- The trainer's two statements (latest N; then the same repos' earlier PRs) and the scorer's (one repo's PRs).
 CREATE INDEX mined_prs_created_at_idx      ON mined_prs ("created_at" DESC);
 CREATE INDEX mined_prs_repo_created_at_idx ON mined_prs ("repo", "created_at" DESC);
 
 ALTER TABLE mined_prs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mined_prs FORCE ROW LEVEL SECURITY;
--- Read: the corpus and the tenant set for this transaction. Write: only the tenant's own rows, never the corpus.
 CREATE POLICY tenant_isolation ON mined_prs
   USING ("tenant_id" IS NULL OR "tenant_id" = riffle_current_tenant())
   WITH CHECK ("tenant_id" = riffle_current_tenant());
 
--- A row is written once; its post-merge labels and observed_through move forward as outcomes settle (UPDATE).
--- No DELETE for services: a tenant's rows go with the tenant (the cascade above).
 GRANT SELECT, INSERT, UPDATE ON mined_prs TO riffle_app;
 
 -- migrate:down

@@ -1,8 +1,5 @@
 -- migrate:up
 
--- History backfill requests (ADR 0040): one row per tenant and repo. A repo inserted enabled, or switched from off
--- to on, is set to pending by the trigger below; the repo-backfill CronJob (python -m pr_miner backfill) claims it,
--- mines the repo's recent closed PRs into mined_prs and rescores its open PRs.
 CREATE TABLE repo_backfills (
   tenant_id    text NOT NULL,
   repo_id      bigint NOT NULL,
@@ -27,7 +24,6 @@ CREATE POLICY tenant_isolation ON repo_backfills
 
 GRANT SELECT, INSERT, UPDATE ON repo_backfills TO riffle_app;
 
--- Runs as the writer of repos (riffle_app, with app.tenant_id set), so the policy above applies.
 CREATE FUNCTION riffle_request_backfill() RETURNS trigger
   LANGUAGE plpgsql
   AS $$

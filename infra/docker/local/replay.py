@@ -1,17 +1,7 @@
-"""Send a fixture through the local stack (`make replay FIXTURE=...`, after `make up` and `make seed`).
+"""Send a fixture through the local stack: `make replay FIXTURE=...`, after `make up` and `make seed`.
 
-    python3 infra/docker/local/replay.py fixtures/webhooks/pull_request.opened.json
-    python3 infra/docker/local/replay.py fixtures/pr_features/pull_request.opened.json
-
-A GitHub webhook (fixtures/webhooks/<event>.<action>.json) is signed with WEBHOOK_SECRET and POSTed to intake, as
-GitHub would; then the messages intake published are pulled from the subscriptions of the consumers that do not run
-locally (pr-miner, outcome-labeler, the app's worker) and printed.
-
-A PrFeatures message (fixtures/pr_features/*.json) is what the pr-miner would publish: it is published to
-pr-features with a new delivery id, and the scorer's ScoreResult is read back from score-results. With no model
-in the local registry the result is unranked, `model_unavailable` (fail open); the tenant must exist (`make seed`).
-
-Standard library only; reads WEBHOOK_SECRET, INTAKE_PORT, PUBSUB_EMULATOR_PORT and PUBSUB_PROJECT_ID from .env.
+A webhook fixture is signed with WEBHOOK_SECRET and POSTed to intake; a PrFeatures fixture is published to
+pr-features and the scorer's ScoreResult is printed. Standard library only; settings from .env.
 """
 from __future__ import annotations
 
@@ -29,7 +19,7 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-# Subscriptions whose consumer is not part of the local stack, so replay can read them without stealing messages.
+# Subscriptions with no local consumer, so replay reads them without stealing messages.
 UNCONSUMED = {"pr-events": "pr-miner-pr-events", "outcome-events": "outcome-labeler-outcome-events",
               "installation-events": "app-installation-events"}
 

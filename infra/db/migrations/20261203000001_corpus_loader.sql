@@ -1,10 +1,5 @@
 -- migrate:up
 
--- The public corpus load (ADR 0029): rows of mined_prs with tenant_id null are written only by an admin load
--- (pipelines/ingestion/corpus_load). The tenant_isolation policy lets nobody write a null tenant_id, the table owner
--- included (FORCE), so the load gets its own role and policy. Policies add up (OR), so this role reaches the
--- corpus rows only: never a tenant's. Granted to people through db_people in Terraform
--- (database_roles = ["riffle_corpus_loader"]); a loader sets it with SET ROLE.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'riffle_corpus_loader') THEN

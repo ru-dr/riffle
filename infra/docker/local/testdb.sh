@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# A throwaway Postgres for `make test`, like CI's postgres service: the Postgres tests drop and recreate the public
-# schema, so they never run against the `make up` database. Bound to 127.0.0.1:${TEST_POSTGRES_PORT:-55432}.
-#
-#   infra/docker/local/testdb.sh start   # prints nothing; ready when it returns
-#   infra/docker/local/testdb.sh stop
+# Throwaway Postgres for `make test` on 127.0.0.1:${TEST_POSTGRES_PORT:-55432}: testdb.sh start|stop
 set -euo pipefail
 NAME=riffle-test-postgres
 PORT="${TEST_POSTGRES_PORT:-55432}"

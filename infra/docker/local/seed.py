@@ -1,19 +1,6 @@
-"""Load the fixture tenant into the local stack's Postgres (`make seed`, after `make up`).
+"""Load the fixture tenant (from fixtures/) into the local Postgres: `make seed`, after `make up`.
 
-    .venv/pipelines/bin/python infra/docker/local/seed.py [--env-file .env]
-
-What it writes, all built from fixtures/ so the seed cannot drift from what the tests use:
-  tenants          the fixture installation 48213 (acme-corp), as in fixtures/webhooks/installation.created.json
-  repos            that installation's repositories, from the same file
-  tenant_settings  fixtures/config/org.riffle.yml with the dashboard's ranking keys, checked against
-                   contracts/org_config.schema.json before it is stored
-  mined_prs        closed PRs of acme-corp/payments for the tenant and two public-corpus rows (tenant_id null), each a
-                   copy of the row in fixtures/pr_features/pull_request.opened.json with its PR number, dates and
-                   outcome changed, so the scorer has history for the fixture PR 42
-  score_results    four scores of open PRs of acme-corp/payments: three ranked, one unranked (model_unavailable)
-
-It connects as the local admin (POSTGRES_PASSWORD in .env), as "add the row as a database admin" in
-services/scorer/README.md. Re-running replaces the fixture tenant and the seeded corpus rows; nothing else is touched.
+Connects as the local admin (POSTGRES_PASSWORD in .env); re-running replaces only the seeded rows.
 """
 from __future__ import annotations
 
