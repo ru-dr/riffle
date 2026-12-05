@@ -1,26 +1,9 @@
-"""
-library.py: the repo miner as a library, for one OPEN pull request at a time (ADR 0027).
+"""The repo miner as a library, for one open pull request at a time.
 
-mine_repo() builds its per-repo inputs (author index, CI history, maintainer evidence, the history index) for
-a whole run and then mines every PR. A live service mines one PR per webhook and cannot pay that per PR, so
-here the caller keeps the inputs and passes them in:
+    setup = library.prepare_repo(clone_dir, owner, name, settings, state_dir=..., token=token)
+    row = library.mine_open_pr(setup, pr_object, token)   # a mined_dataset row, or None
 
-    setup = library.prepare_repo("/data/clones/acme_payments", "acme", "payments", st,
-                                 state_dir="/data/state/acme_payments", token=installation_token)
-    row = library.mine_open_pr(setup, pr_object, installation_token)   # a mined_dataset row, or None
-
-- The caller owns the clone (clone it, `git fetch` it) and the token (a GitHub App installation token lasts
-  an hour, so it is passed per call, never kept in the setup).
-- prepare_repo() is cheap to call again after a fetch: it passes the previous setup and reads only what is
-  new. The author index is kept in <state_dir>/<owner>_<name>.setup.json (setup_cache.py), the CI history in
-  <state_dir>/<owner>_<name>.json, maintainer evidence in <state_dir>/maintainers.json; the history index
-  (gitio's numstat cache and features.history.RepoHistory) lives in memory and is extended with the new
-  commits instead of being rebuilt.
-- The row is made by mine_pr(), the same function batch runs use, so training and serving agree by
-  construction. Live rows leave the LLM, Semgrep and OSV off (DISABLED_SOURCES) and SZZ off; the row's
-  outcome and label fields are null because the PR is open. The diff is the PR as it stands now (head_sha
-  against where it forked from its base), recorded as open_snapshot "exact".
-- Batch runs do not use this module and their output does not change.
+The caller owns the clone and the token; prepare_repo() is cheap to call again after a fetch.
 """
 from __future__ import annotations
 

@@ -49,8 +49,7 @@ def test_changes_outside_the_site_skip_the_deployment(tmp_path, changed):
     assert _decide(_repo(tmp_path), changed) == 0
 
 
-@pytest.mark.parametrize("changed", ["site/app/page.tsx", "contracts/REFERENCE.md",
-                                     "pipelines/ingestion/repo_miner/ARCHITECTURE.md"])
+@pytest.mark.parametrize("changed", ["site/app/page.tsx", "contracts/REFERENCE.md"])
 def test_changes_to_the_site_or_its_doc_sources_build(tmp_path, changed):
     assert _decide(_repo(tmp_path), changed) == 1
 

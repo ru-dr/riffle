@@ -1,31 +1,7 @@
 #!/usr/bin/env python3
-"""
-build_dataset.py — clone a list of GitHub repos and mine them all into ONE
-growing dataset file.
+"""Clone a list of GitHub repos and mine them all into one dataset file.
 
-Reads GitHub URLs (one per line) from a repos file, clones each into the clone
-directory (removing any existing copy first — a fresh FULL clone, since the
-extractor needs complete history; do not use --depth), then runs mine_repo.py on
-each with --append so every repo's rows accumulate in a single output file,
-de-duplicated by (repo, pr_number).
-
-Usage:
-    python build_dataset.py
-        # reads repos.txt -> writes dataset.parquet, cloning into cloned_repos\\
-
-    python build_dataset.py --repos-file repos.txt --out dataset.parquet ^
-        --clone-dir cloned_repos --max-prs 200 [--ci-history] [--llm] [--skip-existing]
-
-Flags:
-    --repos-file   file with one GitHub URL per line (# comments allowed)
-    --out          single dataset file rows are appended to (.parquet/.csv/.jsonl)
-    --clone-dir    where repos are cloned (created if missing)
-    --max-prs N    cap PRs per repo (passed through to the miner)
-    --ci-history   build the historical CI-fail-rate features (slow; passed through)
-    --llm          enable the LLM semantic flags (headless Claude Code by default; passed through)
-    --skip-existing  reuse an already-cloned repo instead of re-cloning (faster re-runs)
-    --keep-clones  do NOT delete each clone after mining it (default: delete, so
-                   only one repo's clone is on disk at a time)
+    python build_dataset.py --repos-file repos.txt --out dataset.parquet --max-prs 200
 """
 from __future__ import annotations
 
@@ -65,7 +41,7 @@ def _warn_once(msg: str) -> None:
 
 
 def _parse_domain(line: str) -> str | None:
-    """Dataset domain from a repos.txt line's "[domain: web-ts]" tag (ADR 0011), lower-cased
+    """Dataset domain from a repos.txt line's "[domain: web-ts]" tag, lower-cased
     ("[Domain: Web-TS]" is the same tag). A tag that is not a valid name is warned about and
     read as no tag, so a typo does not drop a repo from --only-domain unnoticed."""
     m = _DOMAIN_RE.search(line)
@@ -781,11 +757,7 @@ def _drop_repo(out: str, repo: str, cache_dir: str = "ci_cache") -> None:
 
 
 # --- skipping -----------------------------------------------------------------
-# A repo can be skipped up front (--skip-big N: more than N commits by its
-# repos.txt tag) or on request while the batch runs: the TUI writes repo names
-# to the file named by RIFFLE_CONTROL, one per line. A skip never writes rows to
-# --out, so a later run without it mines the repo as normal (a repo stopped
-# mid-mine keeps its checkpoint and resumes).
+# --skip-big N, or repo names written to the file RIFFLE_CONTROL names. A skip writes no rows, so a later run mines it.
 _CONTROL = os.getenv("RIFFLE_CONTROL")
 
 
@@ -911,7 +883,7 @@ def _run_watched(cmd: list[str], repo: str, stall_s: float | None = None) -> tup
             return proc.returncode, True
 
 
-# --- central sync (ADR 0015) ---------------------------------------------------
+# --- central sync ---------------------------------------------------
 # Set once the run's output name is final; run() reads it on a Stop. "repos" is
 # each repo's state for the store's progress page: pending, mining, done, failed
 # or skipped, with its finished rows and, once selected, how many PRs it has.
@@ -1258,7 +1230,7 @@ def _catch_up_snapshots(args, done_repos: dict) -> None:
 
 
 def _assemble_snapshots(args) -> None:
-    """Build the snapshot tables once every repo is mined (ADR 0010; snapshots.py).
+    """Build the snapshot tables once every repo is mined (snapshots.py).
     They need the finished at-open rows of the whole dataset, so this runs at the
     end, not per PR. Never fails the batch: the raw captures stay, and
     `python snapshots.py` rebuilds the tables by hand."""
@@ -1393,7 +1365,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--declared-labels", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--merge-outcome", action=argparse.BooleanOptionalAction, default=True,
                     help="also mine closed-unmerged PRs and add the merge-outcome "
-                         "labels (ADR 0009, default on); --no-merge-outcome for "
+                         "labels (default on); --no-merge-outcome for "
                          "breakage rows only")
     ap.add_argument("--max-unmerged", type=int, default=None,
                     help="cap unmerged rows per repo (default: the window's real mix)")
@@ -1495,7 +1467,7 @@ def build_parser() -> argparse.ArgumentParser:
                          "that is still flagged after its re-mine does not loop")
     ap.add_argument("--live-tracking", action=argparse.BooleanOptionalAction, default=False,
                     help="upload this run's trace to the team store every 10 s (and write a worker heartbeat every 10 s), "
-                         "so Loki, the store's log search and the Airflow graph follow the run as it goes. Off by default: "
+                         "so the store follows the run as it goes. Off by default: "
                          "the trace is then uploaded every 15 minutes and after each repo. A lead setting; it changes no row. "
                          "An explicit RIFFLE_SYNC_BEAT_S, RIFFLE_SYNC_LOG_BEAT_S or RIFFLE_HEARTBEAT_S still wins")
     ap.add_argument("--audit", action="store_true",
@@ -1686,7 +1658,7 @@ def main():
 
     print(f"[batch] {len(entries)} repos -> {args.out}\n", flush=True)
     progress.emit("batch_start", repos=[f"{o}/{n}" for o, n, _ in entries], out=args.out)
-    runlog.info("batch", "repos", repos=[f"{o}/{n}" for o, n, _ in entries])    # the Airflow DAG draws one chain per repo
+    runlog.info("batch", "repos", repos=[f"{o}/{n}" for o, n, _ in entries])
     _sync_begin(entries, done_repos)
     _catch_up_snapshots(args, done_repos)
     attempts = max(1, args.repo_retries + 1)
@@ -1856,12 +1828,8 @@ def main():
             failed.append(f"{owner}/{name} (mine)")
             progress.emit("repo_failed", repo=f"{owner}/{name}", stage="mine", rc=rc)
 
-        # delete the clone once its repo is fully mined, so disk never piles up
-        # (one clone on disk at a time). Its rows are in --out and a rerun skips
-        # finished repos, so the clone isn't needed again. This holds even with
-        # --skip-existing: that flag only reuses a clone left by a stopped or
-        # failed repo, which is kept so its resume doesn't re-clone. ci_cache/
-        # and checkpoints are kept. --keep-clones opts out.
+        # delete the clone once its repo is fully mined (one clone on disk at a time); a rerun skips
+        # finished repos. ci_cache/ and checkpoints are kept. --keep-clones opts out.
         if mined and not args.keep_clones and os.path.isdir(target):
             print(f"[clone] removing {target} (mining done)", flush=True)
             _rmtree(target)
@@ -1886,7 +1854,7 @@ def main():
     _sync_now("batch aborted" if aborted else "batch done", repos_total=len(entries), repos_ok=ok, failed=list(failed))
     progress.emit("batch_done", ok=ok, n=len(entries), failed=failed, skipped=skipped)
     if runlog.enabled("INFO"):
-        print(f"[trace] {os.environ['RIFFLE_TRACE']}  (summary: python trace_report.py <file>)", flush=True)
+        print(f"[trace] {os.environ['RIFFLE_TRACE']}", flush=True)
     if skipped:
         print("[batch] skipped (mine them later by running again without the skip):")
         for s_ in skipped:

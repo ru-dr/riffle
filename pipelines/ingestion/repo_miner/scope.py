@@ -1,11 +1,4 @@
-"""
-scope.py — which PRs are training PRs: the rows the merge model trains on,
-and the ones that get LLM calls and snapshots (--llm-scope training).
-
-Outside contributors who are not bots (an AI agent is never a bot here), plus
-a fixed sample_pct of the rest, the same PRs on every run (a hash of repo and
-PR number). An unknown association (no API) counts as outside.
-"""
+"""Which PRs are training PRs: outside non-bot contributors plus a fixed hashed sample of the rest."""
 from __future__ import annotations
 
 import hashlib

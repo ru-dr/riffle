@@ -1,6 +1,5 @@
 """
-model_gates.py - the checks a trained outcome model must pass before it is merged or registered (guidelines 7.2,
-7.3 and 7.6). Reads only what the notebook and bias_report.py write to eval/, so CI can run it without the data.
+Gates a trained outcome model must pass before it is merged or registered. Reads only eval/, so CI needs no data.
 
     python pipelines/training/outcome/model_gates.py
     python pipelines/training/outcome/model_gates.py --baseline /tmp/main/pipelines/training/outcome/eval

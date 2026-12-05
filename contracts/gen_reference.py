@@ -178,7 +178,7 @@ def main():
     for name in sorted(n for n in files if n not in known):
         md += other_section(name, load(name))
     text = "\n".join(md).rstrip() + "\n"
-    # flat-form keys of every schema's data (ADR 0012)
+    # flat-form keys of every schema's data
     sys.path.insert(0, str(HERE))
     import flatten
     flat = json.dumps({name: flatten.catalog(load(name)) for name in sorted(files)},

@@ -1,14 +1,4 @@
-"""
-history.py — Source 2 repo-history features, all as of the PR's base commit.
-
-These are the "knows this repo" signals: per-file revert/fix/churn history,
-complexity, hotspots, ownership, coupling, author behavior, repo baselines,
-and concurrency. Everything walks commits strictly before the base commit's
-time so nothing from the future leaks in.
-
-Per-file values are returned as dicts keyed by path; aggregate.py collapses
-them to fixed max/mean/sum columns. Repo-level scalars are returned flat.
-"""
+"""Repo-history features, all as of the PR's base commit."""
 from __future__ import annotations
 
 import bisect
@@ -272,11 +262,7 @@ def build_repo_index_full(repo: str, base: str, st: config.Settings,
                     cochange[p][q] += 1
 
     # --- repo-wide hotspot ranking (point-in-time, as of base) --------------
-    # Hotspot = churn(365d) x complexity. Rank EVERY file in the repo, not just
-    # the changed ones, so `touches_topk_hotspot` is a real repo-relative signal
-    # rather than a per-PR proxy. Only files with recent churn can be hotspots,
-    # so we score complexity for just those (a file with zero recent churn has
-    # hotspot 0 whatever its complexity) — keeps this cheap on large repos.
+    # Hotspot = churn(365d) x complexity over every file in the repo; only files with recent churn are scored.
     hotspot_scores: dict[str, float] = {}
     blobs = gitio.tree_blobs(repo, base)
     for p, churn in churn365.items():
@@ -853,12 +839,8 @@ def per_file_features(repo: str, base: str, path: str, idx: dict,
     age_days = (base_time - min(times)).days if times else 0.0
     last_change_days = (base_time - last_change).days if last_change else None
 
-    # Ownership by LINES, not commits: blame the file at base and count who
-    # wrote each surviving line. This is the true line-level ownership the
-    # reference specifies (Bird et al.), replacing the earlier commit-share
-    # proxy. Powers file_top_author_share, file_minor_contributor_count, and
-    # abandoned_lines_share. The blame call is cached (gitio.blame_file), so
-    # sharing it with the Source-3 line features costs nothing extra.
+    # Ownership by lines: blame the file at base and count who wrote each surviving line
+    # (blame is cached in gitio.blame_file and shared with the line-level features).
     blame = gitio.blame_file(repo, base, lp)
     blame_unobserved = not blame and gitio.blame_failed()
     # bots own no lines worth reporting: ownership is among people

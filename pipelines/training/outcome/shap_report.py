@@ -1,25 +1,8 @@
-"""
-shap_report.py - SHAP feature attributions for setup G's LightGBM member (guideline 5), from the saved models.
+"""SHAP attributions for the LightGBM member of the outcome model, from the saved models.
 
-    python shap_report.py --data riffle_mined_v0.1.zip            # or a dataset parquet
-    python shap_report.py --data ... --bundle seen_repos --rows 8000
+    python shap_report.py --data <dataset.zip or .parquet> [--bundle seen_repos] [--rows 8000]
 
-What it explains: the LightGBM member of the blend, the largest share of most seeds' blend weights. Its raw class
-scores are additive, so LightGBM's built-in TreeSHAP (predict(..., pred_contrib=True)) gives exact SHAP values
-without the shap library. The XGBoost and logistic-regression members and the calibration on top are not included;
-the blend as a whole is not additive.
-
-Rows: a random sample (--rows, seed 0) of the PRs the model is scored on (outside contributors, mature, known
-outcome, diff not 'final'), features built by outcome_features.build_features() and encoded with the bundle's own
-categorical levels from meta.json, as the notebook's Encoder does. Each seed's booster is explained and the SHAP
-values are averaged over seeds.
-
-Writes to eval/by_repo/shap/ (eval/by_pr/shap/ for --bundle seen_repos):
-  shap_importance.csv      every feature: mean |SHAP| per outcome class and in total, and its share of the total
-  shap_groups.csv          the same, summed by feature group (author history, repo history, size, LLM, ...)
-  shap_top_features.png    the 20 largest features by mean |SHAP|, split by class
-  shap_nowhere_beeswarm.png  the 15 largest for 'goes nowhere': each dot a PR, colour = the feature's value
-Needs lightgbm, numpy, pandas, matplotlib and pyarrow (for parquet).
+Writes eval/by_repo/shap/ (eval/by_pr/shap/ for --bundle seen_repos).
 """
 from __future__ import annotations
 

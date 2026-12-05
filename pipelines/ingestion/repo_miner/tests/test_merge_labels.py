@@ -1,5 +1,5 @@
 """
-Merge-outcome labels (ADR 0009) on synthetic timelines, plus the repo-local
+Merge-outcome labels on synthetic timelines, plus the repo-local
 history columns for rows of PRs that never merged.
 """
 from __future__ import annotations

@@ -38,7 +38,7 @@
       "description": "Typed rules (kind + match + value) that the compiler reduces to the columns in x-riffle-model-columns"
     },
     "labels": {
-      "description": "How outcomes become the breakage target, label_bad. Defaults follow docs/adr/0002-label-target.md. The global model always uses the default target_sources with binary union; org changes here apply only to that org's per-repo layer. The merge-outcome target (docs/adr/0009-merge-outcome-target.md) is configured in merge_outcome.",
+      "description": "How outcomes become the breakage target, label_bad. The global model always uses the default target_sources with binary union; org changes here apply only to that org's per-repo layer. The merge-outcome target is configured in merge_outcome.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -108,7 +108,7 @@
           "description": "Sources that can make a row positive. Others still get mined and reported as ablations, but do not enter the target"
         },
         "merge_outcome": {
-          "description": "Second training target (docs/adr/0009-merge-outcome-target.md): did the PR merge, and if not, why. Mined from each closed PR's timeline. Separate from label_bad and never mixed into it: target, target_sources and unobserved above apply to label_bad only.",
+          "description": "Second training target: did the PR merge, and if not, why. Mined from each closed PR's timeline. Separate from label_bad and never mixed into it: target, target_sources and unobserved above apply to label_bad only.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -122,7 +122,7 @@
               "minimum": 0,
               "maximum": 3600,
               "default": 300,
-              "description": "Commits and force-pushes this soon after open are part of opening the PR, not rework. Also the cut for the at-open snapshot the features are computed from (docs/adr/0010-features-at-open.md)"
+              "description": "Commits and force-pushes this soon after open are part of opening the PR, not rework. Also the cut for the at-open snapshot the features are computed from"
             },
             "abandon_days": {
               "type": "integer",
@@ -371,7 +371,7 @@
               "description": "Upper limit on layer_weight, the per-repo layer's share of the score (0 to 1)"
             }
           },
-          "description": "The per-repo layer fitted on this repo's own outcomes on top of the global model (docs/adr/0001-global-first.md)."
+          "description": "The per-repo layer fitted on this repo's own outcomes on top of the global model."
         },
         "disabled_features": {
           "type": "array",
@@ -406,7 +406,7 @@
         "lifecycle": {
           "type": "object",
           "additionalProperties": false,
-          "description": "How a tenant's repo models are retrained, promoted, calibrated and rolled back (docs/adr/0037-model-lifecycle.md). Read by pipelines/training/outcome/health.py, promote.py and the trainer. The global model follows the platform's defaults, never one tenant's settings. It decides which model serves, so it lives here and is hashed into model_version.",
+          "description": "How a tenant's repo models are retrained, promoted, calibrated and rolled back. Read by pipelines/training/outcome/health.py, promote.py and the trainer. The global model follows the platform's defaults, never one tenant's settings. It decides which model serves, so it lives here and is hashed into model_version.",
           "properties": {
             "retrain": {
               "type": "object",
@@ -444,7 +444,7 @@
             "promotion": {
               "type": "object",
               "additionalProperties": false,
-              "description": "What a new version of a repo model must meet before it becomes @champion (promote.py, ADR 0030).",
+              "description": "What a new version of a repo model must meet before it becomes @champion (promote.py).",
               "properties": {
                 "max_skill_drop": {
                   "type": "number",

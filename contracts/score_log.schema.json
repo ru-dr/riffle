@@ -3,7 +3,7 @@
   "$id": "https://riffle.dev/contracts/score_log.schema.json",
   "title": "Score log row",
   "x-riffle-version": "1.2",
-  "description": "One row per score the scorer writes, with the features it saw (ADR 0024): published on score-log after the result is committed, batched into Parquet per tenant and day by the score-log writer, never rewritten. Training reads it beside the miner's rows; a row is used only with the miner version it records.",
+  "description": "One row per score the scorer writes, with the features it saw: published on score-log after the result is committed, batched into Parquet per tenant and day by the score-log writer, never rewritten. Training reads it beside the miner's rows; a row is used only with the miner version it records.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -78,7 +78,7 @@
         "null"
       ],
       "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
-      "description": "Version of the miner that made the features (ADR 0027)"
+      "description": "Version of the miner that made the features"
     },
     "rank_score": {
       "type": [
@@ -87,7 +87,7 @@
       ],
       "minimum": 0,
       "maximum": 1,
-      "description": "The number the queue is sorted by, from the repo's ranking mode (ADR 0019); null when unranked"
+      "description": "The number the queue is sorted by, from the repo's ranking mode; null when unranked"
     },
     "rank_band": {
       "enum": [
@@ -145,7 +145,7 @@
     },
     "features": {
       "type": "object",
-      "description": "The row the model read, as name to value: the miner's columns from pr_features.row plus the engineered features, in flat form (ADR 0012)",
+      "description": "The row the model read, as name to value: the miner's columns from pr_features.row plus the engineered features, in flat form",
       "additionalProperties": {
         "type": [
           "number",

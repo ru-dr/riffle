@@ -1,4 +1,4 @@
-"""A pr_features row (ADR 0027) becomes the model's exact input with the training feature code.
+"""A pr_features row becomes the model's exact input with the training feature code.
 
 The scorer builds its input the way training did: the miner's row through
 outcome_features.build_features, then the 161 FEATURES in order. This runs that on the

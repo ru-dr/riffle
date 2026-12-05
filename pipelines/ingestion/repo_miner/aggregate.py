@@ -1,12 +1,4 @@
-"""
-aggregate.py — collapse variable per-file feature dicts into a fixed-length
-vector, per the catalog's `agg` column (max / mean / sum / count).
-
-A PR touches 1..N files; the model needs the same columns every time. We emit
-max_/mean_/sum_ variants for numeric per-file features. `max_*` usually carries
-the most signal ("how bad is the worst file"), but we keep mean/sum too and let
-the model choose.
-"""
+"""Collapse per-file feature dicts into fixed max/mean/sum/count columns."""
 from __future__ import annotations
 
 import statistics

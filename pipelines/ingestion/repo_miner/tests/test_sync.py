@@ -1,5 +1,5 @@
 """
-sync.py: incremental PUTs to the team store, bounded and never fatal (ADR 0015).
+sync.py: incremental PUTs to the team store, bounded and never fatal.
 A real local HTTP server stands in for the store.
 """
 from __future__ import annotations

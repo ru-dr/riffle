@@ -1,24 +1,4 @@
-"""
-llm_flags.py — Source 6 semantic flags.
-
-The LLM reads ONLY the diff (never the PR description, to avoid being misled),
-returns a fixed JSON schema of enums/bools at temperature 0, and every
-line-anchored claim is verified to exist in the diff before we keep it. These
-are features for the model, never the verdict.
-
-On by default (Settings.enable_llm; `--llm` is on unless turned off, and the
-diff leaves the machine for the LLM backend when it is). Two backends (Settings.llm_backend):
-  - "claude_cli" (default): headless `claude -p` with a JSON schema, using the
-    local Claude Code login — no API key needed.
-  - "api": any OpenAI-compatible endpoint, needs LLM_API_KEY.
-When disabled, all flags come back None (treated as missing).
-
-Failures: a call that gives no usable answer (no reply, or a reply with no
-valid flag in it) is a "fail" fetch. The miner retries that PR in place and, if
-it still fails, stops the repo (LLMUnavailable) so no row is written with
-half-populated Source-6 columns. There is no separate consecutive-failure
-breaker in this module: the per-PR retry in mine_repo is the breaker.
-"""
+"""LLM semantic flags read from the diff only, validated against the diff; features for the model, never the verdict."""
 from __future__ import annotations
 
 import atexit

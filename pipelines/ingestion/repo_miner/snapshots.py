@@ -1,45 +1,7 @@
 #!/usr/bin/env python3
-"""
-snapshots.py — PR snapshots, assembled from stored data (step 2 of 2).
+"""PR snapshots: training rows describing a PR at later moments while it was open, built from what mining stored.
 
-A snapshot is a training row describing a PR at a later moment while it was
-open, labelled with how the PR finally ended. The at-open row (the mined
-dataset) only shows PRs as they opened; snapshots teach the model what states
-like "changes requested, author pushed a fix" or "7 days without a maintainer
-reply" mean, so re-scoring a live PR as events arrive gives a better answer.
-
-Reads what mining stored (snapshot_capture.py: <raw-root>/<owner>_<name>/
-capture.jsonl and pr_index.jsonl) plus the mined at-open rows, and writes:
-
-  snapshots         one row per kept snapshot: the at-open row's columns, with
-                    the code features of the head at that moment, the merge
-                    signals recomputed as of that moment, and the state so far
-  commit_features   one row per captured head commit
-
-No GitHub calls and no clones, so the schedule below can change without
-re-mining.
-
-Moments (only while the PR is open; the clock starts at open, or at
-ready-for-review for a PR opened as a draft, and restarts at a reopen):
-  events  first maintainer reply (comment or review), each changes-requested
-          review (up to 3), first approval, the author's first push after a
-          changes request, an outcome label or "marked as duplicate", back to
-          draft
-  clocks  1, 3, 7, 14, 30 days after the start; 7 and 14 days without human
-          activity; 7 days without a maintainer reply after the author's last
-          push or comment
-Clean-up: events within 30 min make one snapshot at the last of them; a
-snapshot whose state matches the previous one is dropped unless it is a
-clock; snapshots within 6 h with the same state keep the higher-priority one;
-nothing at or after close; at most 6 per PR, by priority. Bots count for
-nothing. near_decided marks the last hour before close and anything after
-the PR entered a merge queue or got auto-merge: it is for filtering in
-training and is never a model input.
-
-Usage:
-  python snapshots.py --dataset dataset.parquet --raw-root snapshots_raw
-      (writes dataset_snapshots.parquet and dataset_commit_features.parquet; --out and
-      --commit-features-out name them yourself)
+    python snapshots.py --dataset dataset.parquet [--raw-root snapshots_raw]
 """
 from __future__ import annotations
 

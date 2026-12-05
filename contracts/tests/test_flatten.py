@@ -1,4 +1,4 @@
-"""Every contract's data has a flat form that round-trips (ADR 0012).
+"""Every contract's data has a flat form that round-trips.
 
 Run: python -m pytest contracts/tests
 """

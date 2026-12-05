@@ -1,12 +1,4 @@
-"""
-deterministic.py — Source 5: things a parser/regex answers exactly, so we
-don't ask the LLM. Operates on the added lines of the base...head diff.
-
-Kept intentionally lightweight and language-agnostic (regex over added lines)
-so it runs without per-language toolchains. Where a real linter/type-checker
-is available in your environment you should swap these heuristics for it;
-the interfaces stay the same.
-"""
+"""Features a regex answers exactly, from the added lines of the base...head diff."""
 from __future__ import annotations
 
 import re
@@ -122,8 +114,7 @@ def _dep_versions(pairs: list[tuple[str, str]]) -> dict[str, int]:
     """{package-name -> major version} parsed from manifest/lockfile lines. A
     bare `"version": "1.2.3"` line is attributed to the package named on the
     nearest preceding name line among the lines given, and skipped when there
-    is none (it used to be read as a package called "version", so every
-    lockfile entry collapsed into one)."""
+    is none."""
     out: dict[str, int] = {}
     cur: str | None = None
     for path, t in pairs:

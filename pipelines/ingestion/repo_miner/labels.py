@@ -1,34 +1,4 @@
-"""
-labels.py — the training targets (not inference features).
-
-For each merged PR the miner records WHEN each outcome happened, not just
-whether it happened inside a fixed window:
-  - days_to_revert:   days from merge to the first revert of this PR
-  - days_to_hotfix:   days from merge to the first hotfix/rollback commit
-                      touching the same files
-  - days_to_szz_fix:  days from merge to the earliest later fix commit that
-                      repaired a line this PR introduced (SZZ, needs --szz),
-                      bounded by szz_maturity_days
-Revert and hotfix are searched up to `label_lookahead_days` (90, the contract's
-max window). A null delay means "not observed by the observation cutoff".
-
-Booleans are kept for convenience, using the default windows:
-  label_revert = days_to_revert <= revert_window_days (30)
-  label_hotfix = days_to_hotfix <= hotfix_window_days (7)
-  label_szz_bug = any later fix found (within maturity window)
-  label_ci_fail = required CI failed on the merge commit — TRI-STATE:
-                  True (failed) / False (passed) / None (no CI verdict observed).
-                  None is NOT a pass; use `ci_observed` to filter.
-  label_bad = revert | ci_fail(observed True) | hotfix
-Observability columns let training drop or downweight immature / unobserved rows:
-  ci_observed            — a required-CI verdict existed on the merge commit
-  revert_window_closed   — the 30d revert window had fully elapsed by the cutoff
-  hotfix_window_closed   — the 7d hotfix window had fully elapsed by the cutoff
-  label_bad_observed     — every constituent of label_bad was fully observed
-  observed_through       — the cutoff up to which outcomes could be seen
-Each row also carries `mined_at`. Any other window is a training-time comparison
-on the days_to_* columns.
-"""
+"""Training targets for merged PRs (revert, hotfix, SZZ fix, CI), recorded as delays; null means not observed by the cutoff."""
 from __future__ import annotations
 
 import functools
@@ -467,12 +437,8 @@ def build_szz_index(repo: str, st: config.Settings,
                 continue                      # no line here can blame to a relevant commit
         tasks.append((c.sha, c.parents[0], fix_time, paths))
 
-    # Crash-safe blame store: each (fix commit, path) result is appended to
-    # <cache>.blames.jsonl as it finishes, and a re-run blames only the pairs
-    # it doesn't have. A blame result depends only on the history and the
-    # blame settings, so the checkpoint's fingerprint leaves out the window and
-    # the relevant set: a resume whose PR selection or window moved still
-    # reuses every pair it can.
+    # Crash-safe blame store: each (fix commit, path) result is appended to <cache>.blames.jsonl and a
+    # re-run blames only the missing pairs. The fingerprint leaves out the window, so a moved window still reuses them.
     ckpt = (cache_path + BLAME_STORE_SUFFIX) if cache_path else None
     if cache_path and os.path.isfile(cache_path + ".partial.jsonl"):
         os.remove(cache_path + ".partial.jsonl")   # pre-5.1 per-commit checkpoint

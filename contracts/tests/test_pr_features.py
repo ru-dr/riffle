@@ -1,4 +1,4 @@
-"""The pr_features message carries one PR in the shape the model was trained on (ADR 0027).
+"""The pr_features message carries one PR in the shape the model was trained on.
 
 Its envelope is checked against pr_features.schema.json, and its row against
 mined_dataset.schema.json: the same contract the miner's training rows must meet. The

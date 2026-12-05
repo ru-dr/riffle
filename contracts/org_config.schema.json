@@ -146,10 +146,10 @@
             "risk_first"
           ],
           "default": "merge_first",
-          "description": "How rank_score is made from the model's probabilities (ADR 0019). merge_first: p_lands_clean + 0.6 x p_lands_after_rework, PRs likely to land first. risk_first: p_merge x p_label_bad, PRs likely to be merged and then break something first; a score without p_label_bad falls back to merge_first and records that mode. Ordering only, never a model input"
+          "description": "How rank_score is made from the model's probabilities. merge_first: p_lands_clean + 0.6 x p_lands_after_rework, PRs likely to land first. risk_first: p_merge x p_label_bad, PRs likely to be merged and then break something first; a score without p_label_bad falls back to merge_first and records that mode. Ordering only, never a model input"
         }
       },
-      "description": "How the queue is ordered. Not hashed into model_version and needs no retrain (ADR 0019). ADR 0019's custom formula is not built."
+      "description": "How the queue is ordered. Not hashed into model_version and needs no retrain. A custom formula is not built."
     },
     "rank_bands": {
       "type": "object",
@@ -1091,7 +1091,7 @@
       "type": "object",
       "additionalProperties": false,
       "x-riffle-org-only": true,
-      "description": "Watching the serving model (docs/adr/0037-model-lifecycle.md). Monitoring only: it never changes which model serves or what it sees; what may follow from it is set in org_rules model.lifecycle.",
+      "description": "Watching the serving model. Monitoring only: it never changes which model serves or what it sees; what may follow from it is set in org_rules model.lifecycle.",
       "properties": {
         "drift": {
           "type": "object",

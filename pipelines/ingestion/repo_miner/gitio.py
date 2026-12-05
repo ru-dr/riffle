@@ -1,18 +1,4 @@
-"""
-gitio.py — point-in-time git helpers.
-
-Every function here answers a question *as of a given commit* (the PR's base
-commit), so no information from after the PR opened can leak into a feature.
-Built on raw `git` via subprocess to keep dependencies minimal and behavior
-explicit. All commands run with `-C repo_path` so no chdir side effects, and
-with `core.quotePath=false` so non-ASCII paths come back as written (names with
-a tab, newline, quote or backslash are still C-quoted by git, which is why the
-numstat / name-status readers use `-z` and the patch reader unquotes).
-
-Every call has a timeout (see git_timeout). A call that times out is killed and
-raises GitTimeout (a GitError), so a hang becomes "unobserved" for the PR that
-hit it instead of a stalled repo or a silent 0.
-"""
+"""Point-in-time git helpers: every function answers as of a given commit, so nothing after PR open leaks in."""
 from __future__ import annotations
 
 import os
@@ -878,11 +864,8 @@ class BlameLine:
     author_time: datetime
 
 
-# Blame flags, configured once per run via configure_blame(). Defaults improve
-# attribution accuracy: -w ignores whitespace-only changes, -M detects lines
-# moved within the file, so a reformat/move is credited to the real author
-# instead of the mover. -C (cross-file copy detection) is OFF by default because
-# it is very slow on large histories; enable it per run if needed.
+# Blame flags, set once per run via configure_blame(): -w ignores whitespace, -M follows moves within a file.
+# -C (cross-file copies) is off by default because it is very slow on large histories.
 _BLAME_FLAGS: list[str] = ["-w", "-M"]
 _BLAME_IGNORE_REVS: str | None = None
 
@@ -991,8 +974,7 @@ def set_blame_settings(flags: list[str], ignore_revs: str | None) -> None:
     _BLAME_TIMED_OUT.clear()
 
 
-# Blame failures used to vanish into an empty result, which silently emptied
-# line features and SZZ labels. Count them, and warn once per process.
+# Blame failures are counted and warned about once per process, never silently empty.
 _BLAME_STATS = {"calls": 0, "fails": 0, "absent": 0, "timeouts": 0, "first_error": None}
 
 # Whether the last blame on this thread failed (timeout or git error), so a caller can tell a
@@ -1038,10 +1020,7 @@ def _line_ranges(lines: Iterable[int], pad: int = 0,
     return ranges
 
 
-# Context lines blamed around each requested line. -M scores a moved block by
-# the size of the blame entry it sits in, so a bare -L range can make a short
-# moved block miss the threshold and be blamed on the mover instead. ±20 lines
-# matched full-file blame on every line in the flask/itsdangerous fix history.
+# Context lines blamed around each requested line, so -M scores a short moved block as full-file blame would.
 BLAME_LINES_PAD = 20
 
 

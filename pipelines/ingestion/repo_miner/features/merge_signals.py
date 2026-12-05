@@ -1,42 +1,4 @@
-"""
-merge_signals.py — the AIDev feature catalog's merge-model features that the
-miner's own data can supply (ADR 0009 rows, ADR 0010 point-in-time rule).
-
-Per PR (from the PR object, its timeline and the clone at the base commit):
-  has_linked_issue        "fixes #N" / "closes owner/repo#N" / an issue URL in the body
-  body_headings, body_checklist_items, body_has_test_plan
-                          template structure of the body
-  agent_boilerplate       an agent watermark in the body ("Generated with Claude
-                          Code", "Co-authored-by: Copilot", ...)
-  agent_name              which coding agent opened it (claude_code, codex,
-                          copilot, cursor, devin, jules, ...), from the author
-                          login, head branch prefix, git identity and body
-                          watermark; null for none
-  head_branch_agent_prefix
-                          the head branch carries an agent prefix (codex/,
-                          copilot/, cursor/, ...): how the agent was detected
-  author_account_age_days days from the author's account creation to open
-  has_contributing, has_agents_md
-                          a contributing guide (root, .github/, docs/; any case)
-                          or an agent instructions file exists at the base commit
-
-Per repo, prior-only (compute_repo: only PRs closed strictly before this one
-opened, from the rows mined for the same repo):
-  repo_outside_merge_rate share of outsiders' (author_association not OWNER /
-                          MEMBER / COLLABORATOR) closed PRs that merged, with
-                          repo_outside_closed_count beside it
-  agent_recent_merge_rate share of the same agent's closed PRs that merged
-                          (agent rows only), with agent_recent_closed_count
-  repo_median_first_response_hours
-                          median hours from open to the first human non-author
-                          comment or review, over prior PRs that got one
-  repo_agent_pr_load_30d  agent PRs opened in the 30 days before this one
-  max_sim_open_prs        highest text similarity (title at open + body) to a
-                          PR open at the moment this one opened
-  max_sim_recent_merged   the same against PRs merged in the prior 90 days
-
-null = not enough history or not observable; 0 = measured, none.
-"""
+"""Merge-model features from the PR object, its timeline and the clone at the base commit, all as of PR open."""
 from __future__ import annotations
 
 import bisect

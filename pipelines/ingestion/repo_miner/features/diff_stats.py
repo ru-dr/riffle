@@ -1,7 +1,4 @@
-"""
-diff_stats.py — Source 4a/4b + the diff-derived Kamei metrics (Source 2a,
-the per-PR ones).  All computed from the base...head diff; no history lookup.
-"""
+"""Diff size and shape features, computed from the base...head diff."""
 from __future__ import annotations
 
 import math

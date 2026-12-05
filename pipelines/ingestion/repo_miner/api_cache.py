@@ -1,17 +1,4 @@
-"""
-api_cache.py — a small on-disk cache of what the miner reads from GitHub per PR, so a restarted
-PC does not read it again.
-
-One SQLite file per repo beside the other ci_cache files (`<owner>_<name>.api.sqlite`). A value is
-the JSON the API call returned (compressed), keyed by what was asked (`tl:<pr>` timeline,
-`rv:<pr>:<bots>` review activity, `cc:<pr>` commit count). Only complete answers are stored: an
-unreadable or truncated read is never cached, so a gap is retried, not remembered.
-
-A cached answer is what the first read saw, the same way the pinned PR selection is. Entries
-older than MAX_AGE_S are ignored, so a long-lived cache cannot hide new events for ever. The timeline of a closed
-or merged PR is kept CLOSED_KEEP_S (90 days): it costs one GitHub call of a 5,000 an hour quota to read again.
-RIFFLE_NO_API_CACHE=1 turns it off. Every failure here falls back to reading GitHub.
-"""
+"""On-disk SQLite cache of per-PR GitHub reads, so a restarted run does not read them again. Only complete answers are stored."""
 from __future__ import annotations
 
 import json

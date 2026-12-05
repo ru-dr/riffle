@@ -1,4 +1,4 @@
-"""The mined_prs table (infra/db/migrations/*_mined_prs.sql, ADR 0029) holds mined_dataset rows: it must have every
+"""The mined_prs table (infra/db/migrations/*_mined_prs.sql) holds mined_dataset rows: it must have every
 column of contracts/mined_dataset.schema.json, no other miner column, and a Postgres type that can hold the
 contract's values. A column added to the contract without the table (or the other way round) fails here, before the
 trainer trains on a blank column or the scorer builds history without it.

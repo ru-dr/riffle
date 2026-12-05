@@ -1,28 +1,9 @@
-"""
-frames.py — the one place the miner's three tables become training frames.
-
-The miner writes three tables on purpose (one row per PR, per snapshot, per head
-commit) and they are joined here, at load time, not stored merged:
-
-    dataset          every closed PR              -> breakage frame
-    snapshots        a PR at a moment while open  -> merge-outcome frame
-    commit_features  one row per head commit      -> optional join onto snapshots
+"""Load the miner's three tables and join them into training frames.
 
     t = load_tables("dataset_merged.parquet")          # also finds _snapshots / _commit_features
     f = build_frames(t, by="pr", test_frac=0.2)
-    f.breakage_train, f.outcome_train, f.outcome_train["snapshot_weight"], f.inputs(f.outcome_train)
 
-Rules it enforces, so each consumer doesn't have to remember them:
-  - The train/test split is by PR (or repo) and decided once from a stable hash of
-    the lower-cased repo and PR number, so every table puts a PR on the same side and
-    a PR's snapshots never straddle it. PRs that share a head commit (a reopen or a
-    duplicate) are one unit, so they never straddle it either.
-  - Breakage frame: merged PRs whose label_bad was fully observed (label_bad_observed).
-  - Outcome frame: snapshots without near_decided, weighted by snapshot_weight.
-  - Rows whose at-open diff was not recoverable (open_snapshot == "final") get their
-    diff features nulled, because those may leak (ADR 0010).
-  - Columns the contract marks as outcomes, plus ids, provenance and bookkeeping, are
-    never inputs (inputs()). The snapshot table and its dataset must still match (check_fresh).
+The split is by a stable hash of repo and PR; outcome and bookkeeping columns are never inputs (inputs()).
 """
 from __future__ import annotations
 
@@ -33,14 +14,9 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-# Columns computed from the PR's diff range (mine_repo.mine_pr). When the at-open diff could not
-# be recovered (open_snapshot == "final") that range is the final one, so each of these may
-# carry what the PR became (ADR 0010) and is nulled. The contract can say so itself with an
-# `x-riffle-diff-derived: true` keyword on the column; when it does, that is read in addition
-# to this list (diff_derived_columns). The list is the complete set from reading mine_pr:
-# diff stats and path flags, base-size and per-file history aggregates, blame, hotspots,
-# percentiles of the diff's size, scanners, dependency and API checks, repo-local path
-# features, and the LLM flags that read only the diff.
+# Columns computed from the PR's diff range. When the at-open diff could not be recovered
+# (open_snapshot == "final") they may carry what the PR became, so they are nulled. A schema column marked
+# `x-riffle-diff-derived: true` is added to this list (diff_derived_columns).
 DIFF_FEATURES = (
     "AGE", "Entropy", "FIX", "LA", "LD", "LT", "ND", "NF", "NS", "REXP", "SEXP", "api_contract_change",
     "author_days_since_last_change", "author_file_familiarity", "authz_check_change",

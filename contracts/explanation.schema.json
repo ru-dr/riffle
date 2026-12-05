@@ -3,7 +3,7 @@
   "$id": "https://riffle.dev/contracts/explanation.schema.json",
   "title": "Explanation",
   "x-riffle-version": "1.1",
-  "description": "Why one ranked score is where it is: a row of the explanations table (infra/db/migrations), shown only on the dashboard (ADR 0020). The scorer writes the reasons after the score is stored and published, from SHAP values of the model's LightGBM outcome member on exactly the inputs the score used (ADR 0034); a failure leaves no row and never changes the score. The explainer may later add an LLM summary and review checklist, only when the installation opted in and the LLM is configured; otherwise the llm_* fields stay null. Since 1.1 the scorer also stores the full attribution of the rank (ADR 0035), which the dashboard draws. Null means not written, never empty.",
+  "description": "Why one ranked score is where it is: a row of the explanations table (infra/db/migrations), shown only on the dashboard. The scorer writes the reasons after the score is stored and published, from SHAP values of the model's LightGBM outcome member on exactly the inputs the score used; a failure leaves no row and never changes the score. The explainer may later add an LLM summary and review checklist, only when the installation opted in and the LLM is configured; otherwise the llm_* fields stay null. Since 1.1 the scorer also stores the full attribution of the rank, which the dashboard draws. Null means not written, never empty.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -24,7 +24,7 @@
   "x-riffle-code-checks": [
     "delivery_id is a ranked row of score_results: unranked scores have no explanation",
     "llm_summary, llm_model and llm_at are all set or all null",
-    "every number in llm_summary and llm_checklist appears in the reasons, the attribution or the PR facts it was given (ADR 0020), or nothing is stored",
+    "every number in llm_summary and llm_checklist appears in the reasons, the attribution or the PR facts it was given, or nothing is stored",
     "attribution: base + every features[] part + other + blend equals final for the rank and each probability (to 1e-6), and final is the score's stored rank_score and probabilities"
   ],
   "properties": {
@@ -55,12 +55,12 @@
     "explains": {
       "type": "string",
       "enum": ["rank_score"],
-      "description": "What the reasons push up or down. rank_score under merge_first: the chance the PR lands, clean counting more than after rework (ADR 0019)"
+      "description": "What the reasons push up or down. rank_score under merge_first: the chance the PR lands, clean counting more than after rework"
     },
     "method": {
       "type": "string",
       "enum": ["lgb_tree_shap"],
-      "description": "lgb_tree_shap: LightGBM's exact TreeSHAP (pred_contrib) on the outcome member, averaged over seeds. The XGBoost and logistic-regression members and the calibration are not included, so the reasons approximate the blend (ADR 0034)"
+      "description": "lgb_tree_shap: LightGBM's exact TreeSHAP (pred_contrib) on the outcome member, averaged over seeds. The XGBoost and logistic-regression members and the calibration are not included, so the reasons approximate the blend"
     },
     "reasons": {
       "type": "array",
@@ -102,7 +102,7 @@
     "attribution": {
       "type": ["object", "null"],
       "additionalProperties": false,
-      "description": "Since 1.1, optional. The rank and the three outcome probabilities taken apart from a base value to this score (ADR 0035): base + every features[] part + other + blend = final. Per input, LightGBM's TreeSHAP margins (as in reasons) become probability changes by integrating the softmax along the straight path from the base margins to this PR's margins, so the parts add up; an input's three outcome parts sum to 0 (it moves probability between outcomes). blend is the XGBoost and logistic-regression members and the calibration: the stored score minus the LightGBM member's output. Null or absent on rows written before 1.1, or when it could not be computed; the reasons still stand. Dashboard only",
+      "description": "Since 1.1, optional. The rank and the three outcome probabilities taken apart from a base value to this score: base + every features[] part + other + blend = final. Per input, LightGBM's TreeSHAP margins (as in reasons) become probability changes by integrating the softmax along the straight path from the base margins to this PR's margins, so the parts add up; an input's three outcome parts sum to 0 (it moves probability between outcomes). blend is the XGBoost and logistic-regression members and the calibration: the stored score minus the LightGBM member's output. Null or absent on rows written before 1.1, or when it could not be computed; the reasons still stand. Dashboard only",
       "required": ["base", "member", "final", "features", "other", "blend", "groups", "all", "n_features"],
       "properties": {
         "base": {
@@ -326,7 +326,7 @@
     "group": {
       "type": "string",
       "enum": ["size", "tests", "history", "author", "checks", "text", "other"],
-      "description": "Feature family, after the miner's ARCHITECTURE.md section 5 (services/scorer/scorer/explain.py GROUPS)"
+      "description": "Feature family (services/scorer/scorer/explain.py GROUPS)"
     }
   }
 }

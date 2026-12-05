@@ -1,15 +1,4 @@
-"""
-scanners.py — Source 4d static analysis on the diff.
-
-lizard: cyclomatic complexity of changed functions, base vs head (ccn_delta,
-        max_ccn_changed_func, n_funcs_modified).
-semgrep: new findings introduced by the PR (diff-new = head findings minus base
-         findings on changed files), by severity, plus a high-confidence
-         security count and a Top-25 CWE flag.
-
-Both are optional (Settings toggles). If a tool isn't installed the features
-come back as None so the model treats them as missing rather than zero.
-"""
+"""Static analysis on the diff: lizard complexity deltas and semgrep findings new in the PR. Missing tools give None."""
 from __future__ import annotations
 
 import json

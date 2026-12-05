@@ -1,16 +1,4 @@
-"""
-consistency.py — do a dataset and the snapshot table built from it still match?
-
-Every snapshot row carries the columns of the at-open row it was built from.
-If the dataset is re-mined afterwards without rebuilding the snapshots, those
-copies go stale and nothing else would say so. A re-mine changes `mined_at`
-(and maybe `miner_version`, the at-open `head_sha` or the outcome), so comparing
-those per PR catches it.
-
-pipelines/training/frames.py carries the same check; the two trees don't share
-code, so keep them in step (tests/test_merge_shards.py and training's test_frames.py
-use the same cases).
-"""
+"""Check that a dataset and the snapshot table built from it still match (same mined_at, version, head and outcome per PR)."""
 from __future__ import annotations
 
 KEY = ("repo", "pr_number")

@@ -1,22 +1,4 @@
-"""
-setup_cache.py: results of the per-repo setup stages that cost hours on a big repo and used to be redone on every start.
-
-`author index`, `concurrency` and the SZZ "relevant commits" set (which the SZZ cache check needs before it can say
-"from cache") each walk every PR of the repo through git. For n8n (23k PRs) that was about 2,700 s, 1,100 s and 4,700 s
-on every restart, so each interrupted run paid about 2.5 h before it mined a PR. Their answers only change when the PR
-list or the clone's history changes, so they are kept in one file per repo, `ci_cache/<owner>_<name>.setup.json`:
-
-    {"v": 1, "sections": {"author_index": {"key": "<sha256>", "data": ...}, "concurrency": {...}, "szz_relevant": {...}}}
-
-A section is used only when its key matches. The key is a hash of: this file's version, the section's name, the repo's
-HEAD and whether the clone is shallow (a deeper clone or a fetch changes what git answers), the merge style the base
-resolver chose, and, for every PR, the fields those stages read (number, timestamps, merge/head/base SHAs, unmerged
-and stale-open flags, the at-open head and base). Anything else misses and the stage runs as before. Output is the
-same either way: the cache stores what the stage returned.
-
-Never fatal: an unreadable, torn or foreign file is a miss, and a failed write is a warning. Written atomically.
-`--remine-repo` and a clean repo write remove the file, like the pinned selection.
-"""
+"""Cache of the per-repo setup stages (author index, concurrency, SZZ relevant commits), keyed by the PR list and the clone's head."""
 from __future__ import annotations
 
 import hashlib

@@ -1,13 +1,4 @@
-"""
-line_history.py — Source 3, line-level blame history.
-
-For each changed file, blame the exact lines this PR deletes/modifies (as of
-the base commit) and derive: age of those lines, how many distinct people
-wrote them, the author's own share, and how close past bug-fixes came to them.
-These are the only history features anchored to specific lines, so they also
-drive inline tags. Novel as inputs — validate with an ablation before claiming
-lift.
-"""
+"""Line-level blame history of the lines a PR deletes or modifies, as of the base commit."""
 from __future__ import annotations
 
 from datetime import datetime

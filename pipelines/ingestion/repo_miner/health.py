@@ -1,11 +1,4 @@
-"""
-health.py — a per-repo check after mining (proposal Part 3).
-
-Summarises the rows a repo produced and flags repos that look wrong before
-they reach training: almost no unmerged outside PRs (PRs probably land
-outside the merge button), mostly bot PRs, too few rows, LLM columns missing
-on rows in LLM scope, or CI labels mostly unobserved.
-"""
+"""Per-repo check after mining: flags repos whose rows look wrong before they reach training."""
 from __future__ import annotations
 
 import json

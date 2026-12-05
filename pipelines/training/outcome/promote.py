@@ -1,39 +1,11 @@
-"""
-promote.py - which registered version serves (@champion), and which old versions are removed (ADR 0030).
+"""Decide which registered model version serves (@champion), prune old versions, and roll back.
 
     python promote.py --tracking-uri http://mlflow:5000            # show what it would do
-    python promote.py --tracking-uri http://mlflow:5000 --apply    # do it (the daily CronJob)
-    python promote.py --rollback riffle-outcome-acme-payments --apply
+    python promote.py --tracking-uri http://mlflow:5000 --apply    # do it
+    python promote.py --rollback riffle-outcome-<owner>-<repo> --apply
 
-The trainer (services/trainer) registers each version without an alias: "the registry decides". This is that
-decision, for every registered model named riffle-outcome-*: the global riffle-outcome-setup-g and each repo's own.
-
-1. Promote. The newest version with no alias and no `promotion` tag is the candidate. It becomes @champion only if
-   its validation skill is not worse than the version it replaces by more than model_gates.MAX_SKILL_DROP; the
-   replaced version becomes @previous. Otherwise the candidate is tagged promotion=rejected with the reason and
-   @champion stays where it was, so a weaker model never replaces a better one.
-     - A repo model is compared on its seen_repos_val_skill with the better of: the repo's current champion, and the
-       global champion scored by the trainer on the same held-out rows (champion_on_the_same_rows_val_skill). A
-       repo model that cannot beat the global model is never served.
-     - A global model is compared on new_repos_val_skill (trainer) or by_repo_skill (register_model.py). It is held,
-       not decided, until its version carries gates=passed: the bias gates of model_gates.py run on the notebook's
-       eval reports, which a trainer run does not write.
-     - A version with no validation skill is rejected.
-2. Prune. Keeps @champion, @previous and the newest KEEP versions of each model; deletes the other versions older
-   than MAX_AGE_DAYS, and marks their runs deleted (`mlflow gc` on the server frees their files).
-3. Rollback. @champion back to @previous, and @previous to the version that one replaced, when it is still there.
-   By hand (--rollback), or automatically (ADR 0037) when the champion's live numbers, written on the version by
-   the daily health job (health.py: live_skill, live_outcomes, live_checked_at), meet the model's auto_rollback
-   rule: live skill below its validation skill by more than max_skill_drop, on at least min_outcomes outcomes,
-   measured in the last LIVE_MAX_AGE_HOURS. A repo model follows its tenant's rule (org_rules model.lifecycle,
-   the registered-model tag riffle_lifecycle that health.py keeps current); the global model follows the
-   platform's (RIFFLE_GLOBAL_AUTO_ROLLBACK, off unless set), never one tenant's. Too few outcomes, or no live
-   numbers, is not enough data: nothing happens. A run that rolls a model back decides its candidate next time.
-   The tenant's promotion rule also applies to its repo models: max_skill_drop in place of MAX_SKILL_DROP, and a
-   candidate whose validation calibration error is above calibration_limit is rejected.
-
-Every decision is written on the version as tags (promotion, promoted_at, replaces, compared_with, reason), so the
-registry records why each version serves or does not. Needs mlflow (mlflow-skinny is enough).
+A candidate becomes @champion only if its validation skill does not drop by more than model_gates.MAX_SKILL_DROP;
+the replaced version becomes @previous. A repo model must also beat the global champion on the same rows.
 """
 from __future__ import annotations
 

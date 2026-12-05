@@ -1,17 +1,4 @@
-"""
-maintainers.py — who is a maintainer, confirmed from the repo's own history
-(proposal 2.2).
-
-author_association reflects today, and GitHub reports an org member with
-private membership as CONTRIBUTOR, so company-run repos look more "outside"
-than they are. The repo's timelines say more: anyone who merged or closed
-someone else's PR is a maintainer from that moment on. This is the evidence:
-{login: the first time they did}, built from every timeline the miner reads
-(mined PRs, stale-open PRs, the lead-in), and asked point-in-time.
-
-It catches the people who triage. An employee who never merges or closes
-others' PRs still shows as an outside contributor.
-"""
+"""Who is a maintainer, from the repo's own timelines: anyone who merged or closed someone else's PR, from that moment on."""
 from __future__ import annotations
 
 import json

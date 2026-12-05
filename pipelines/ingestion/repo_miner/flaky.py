@@ -1,18 +1,4 @@
-"""
-flaky.py — flaky-check detection for label_ci_fail (rules.mining.flaky_detection).
-
-A required check that failed on a commit and then passed when re-run there is
-a rerun-pass. A check is flaky at a moment when it had at least
-flaky_min_rerun_passes rerun-passes in the flaky_lookback_days before it
-(contract defaults 3 and 90), counted over the repo's mined merge commits. A
-merge-commit CI failure that comes only from checks flaky at merge time does
-not count: label_ci_fail becomes False, label_bad is recomputed, and
-ci_fail_flaky_only says so.
-
-Point-in-time: only rerun-passes strictly before a PR's merge count, so a
-label never uses CI history from after its own merge. Runs once per repo,
-after every row is mined (labels.py records each row's checks in a sidecar).
-"""
+"""Flaky-check detection for label_ci_fail: a merge-commit CI failure only from checks flaky at merge time does not count."""
 from __future__ import annotations
 
 import bisect

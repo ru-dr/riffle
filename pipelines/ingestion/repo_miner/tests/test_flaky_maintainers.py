@@ -1,5 +1,5 @@
 """Flaky-check detection (rules.mining.flaky_detection) and maintainers
-confirmed from history (proposal 2.2)."""
+confirmed from history."""
 from __future__ import annotations
 
 import os
