@@ -25,7 +25,7 @@ spec:
   timeZone: Etc/UTC
   # Suspended until the outcome-trainer tag in kustomization.yaml is an image with riffle_trainer.dispatch
   # (this PR or later); the current tag would fail with "No module named riffle_trainer.dispatch" every hour.
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600 # a missed hour is skipped, not caught up
   successfulJobsHistoryLimit: 1

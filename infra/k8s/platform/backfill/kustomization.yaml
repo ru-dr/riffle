@@ -7,4 +7,4 @@ images:
   # build of PR 226 (ADR 0040) and later.
   - name: pr-miner
     newName: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/pr-miner
-    newTag: sha-7a3c2967a2ba
+    newTag: sha-e6fa21a37dd7
