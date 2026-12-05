@@ -1,9 +1,9 @@
-"""setup.sh without a cloud: syntax, help, and a full --dry-run from the example answers."""
+"""infra/setup/setup-legacy.sh (the bash wizard) without a cloud: syntax, help, and a full --dry-run from the example answers."""
 import os
 import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-SETUP = os.path.join(ROOT, "setup.sh")
+SETUP = os.path.join(ROOT, "infra", "setup", "setup-legacy.sh")
 EXAMPLE = os.path.join(ROOT, "infra", "setup", "answers.example.env")
 
 

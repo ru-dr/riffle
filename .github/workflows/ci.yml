@@ -127,12 +127,31 @@ jobs:
       - name: shellcheck
         run: |
           pip install shellcheck-py
-          shellcheck setup.sh
+          shellcheck setup.sh infra/setup/setup-legacy.sh
 
       - name: Helpers and dry run
         run: |
           pip install pytest
           python -m pytest infra/setup/tests -q
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: tools/setup/go.mod
+          cache-dependency-path: tools/setup/go.sum
+
+      - name: Go wizard (gofmt, vet, test)
+        working-directory: tools/setup
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test ./...
+
+      - name: Go wizard dry run
+        env:
+          NO_COLOR: "1"
+        run: |
+          (cd tools/setup && go build -o "$RUNNER_TEMP/riffle-setup" ./cmd/riffle-setup)
+          "$RUNNER_TEMP/riffle-setup" cloud --dry-run --yes --answers infra/setup/answers.example.env
 
   # Schemas, their flat form, and the repo miner's tables matching their contracts, on core dependencies only.
   contracts:
