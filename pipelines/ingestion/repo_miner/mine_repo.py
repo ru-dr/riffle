@@ -1285,7 +1285,7 @@ def _ckpt_stamp(st: config.Settings, obs_cutoff: datetime) -> dict:
     """What a row's values depend on besides the PR: the LLM, the CI-history and SZZ switches, the day
     outcomes were observed through, and the flags in _STAMP_FLAGS. NOT the miner's version: a new miner never
     throws earlier work away by itself. Each row keeps its own `miner_version` column, and a repo is mined
-    again only when someone asks (--remine-repo, the TUI's "Re-mine repos")."""
+    again only when someone asks (--remine-repo)."""
     stamp = {"llm": bool(st.enable_llm),
              "llm_model": st.llm_model if st.enable_llm else None,
              "ci_history": bool(st.enable_ci_history), "szz": bool(st.enable_szz),
@@ -2295,7 +2295,7 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        # Stop / skip from the TUI: finished PRs are already in the checkpoint
+        # Stop / skip: finished PRs are already in the checkpoint
         print("[stop] interrupted; finished PRs stay in the checkpoint, so a rerun resumes",
               file=sys.stderr, flush=True)
         sys.exit(130)

@@ -388,7 +388,7 @@ def build_szz_index(repo: str, st: config.Settings,
     repo. Each fix commit blames only its changed lines (-L), fix commits run
     in a process pool (st.workers), and finished ones are checkpointed to
     <cache>.partial.jsonl so a crash resumes. on_progress(done, total), if
-    given, is called as fix commits finish (for the TUI). Blame honors the run's
+    given, is called as fix commits finish. Blame honors the run's
     configure_blame() flags (-w/-M and optional ignore-revs), so formatting
     sweeps and moves are less likely to be mis-blamed as bug-introducing.
     Noisy by nature (~0.6 precision) — an additional, softer label.
@@ -484,7 +484,7 @@ def build_szz_index(repo: str, st: config.Settings,
         t0 = time.time()
         blame_calls = blame_fails = 0
         log_every = max(1, len(todo) // 100)        # a log line per 1%
-        emit_every = max(1, len(todo) // 1000)      # a TUI update per 0.1%
+        emit_every = max(1, len(todo) // 1000)      # a progress event per 0.1%
         ck = None
         if ckpt:
             os.makedirs(os.path.dirname(ckpt) or ".", exist_ok=True)

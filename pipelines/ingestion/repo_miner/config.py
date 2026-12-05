@@ -437,7 +437,7 @@ def subsystem_of(path: str) -> str:
 
 
 def stop_on_break() -> None:
-    """A Stop is one interrupt, whatever sends it. The TUI signals the whole group and the batch
+    """A Stop is one interrupt, whatever sends it. A controller may signal the whole group and the batch
     driver signals its child again, so the child gets two: the second must not land in the
     middle of the first one's cleanup (a stray traceback at interpreter exit). Interrupts within
     5 s of the first are ignored; a later one (a person pressing ctrl+c again) still goes through.

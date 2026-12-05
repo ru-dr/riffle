@@ -476,7 +476,7 @@ def _team_store_check() -> tuple[str, str, str, str | None]:
     r = sync.whoami(url, token)
     if r["ok"] and not os.path.isfile(os.path.join(os.path.dirname(ENV_PATH), ".join.json")):
         return ("Join token", WARN, f"{r['name']} works, but there is no saved join code, so the lead's settings are not applied "
-                                    f"on this PC. Paste the join code again (here, or in the TUI after Leave)", "join")
+                                    f"on this PC. Paste the join code again", "join")
     if r["ok"]:
         return ("Join token", OK, f"{r['name']} · split {r.get('split') or 'any'} · output is sent after each repo", None)
     return ("Join token", WARN, f"{r['why']}. The run still works and keeps everything locally; "
@@ -507,7 +507,7 @@ def _admin_token_check() -> tuple[str, str, str, str | None] | None:
         return None
     r = sync.whoami(url, token) if url else {"ok": False, "why": "needs RIFFLE_SYNC_URL"}
     if r.get("kind") == "admins":
-        return ("Admin token", OK, f"{r['name']} · can issue and revoke PC tokens (TUI Lead tools, F3)", None)
+        return ("Admin token", OK, f"{r['name']} · can issue and revoke PC tokens", None)
     return ("Admin token", WARN, r["why"] if not r.get("kind") else f"that is a {str(r['kind']).rstrip('s')} token, not an admin token", None)
 
 
@@ -632,7 +632,7 @@ def _fix_pip(plat: Platform) -> None:
     if os.getenv("RIFFLE_NO_INSTALL"):
         print("  RIFFLE_NO_INSTALL is set; skipping install.")
         return
-    deps.ensure(require_textual=False)
+    deps.ensure(strict=False)
 
 
 def _fix_token(plat: Platform) -> None:
@@ -690,12 +690,12 @@ def _fix_join(plat: Platform) -> None:
             return
         os.environ["RIFFLE_SYNC_URL"], os.environ["RIFFLE_SYNC_TOKEN"] = doc["u"], doc["t"]
         print(f"  {_sym(OK)} joined as {r['name']} (PC {doc['k']} of {doc['n']}) · saved to {ENV_PATH}")
-        print(f"  Run this, exactly: {join.command(doc)}   (or open the TUI: it fills the form from the code)")
+        print(f"  Run this, exactly: {join.command(doc)}")
         return
 
 
 def _fix_read(plat: Platform) -> None:
-    """Save a read token so the TUI can copy it and open the store's pages."""
+    """Save a read token for the store's pages."""
     import sync
     url = _env("RIFFLE_SYNC_URL")
     if not url:
@@ -714,8 +714,7 @@ def _fix_read(plat: Platform) -> None:
             print(f"  {_sym(FAIL)} {why}; try again.")
             continue
         _set_env_value("RIFFLE_READ_TOKEN", tok)
-        print(f"  {_sym(OK)} read token for {r['name']} saved to {ENV_PATH}. Open {url} and paste it to sign in "
-              f"(in the TUI: F4 copies it and opens the page).")
+        print(f"  {_sym(OK)} read token for {r['name']} saved to {ENV_PATH}. Open {url} and paste it to sign in.")
         return
 
 
@@ -803,49 +802,6 @@ FIXERS: dict[str, tuple[str, Callable[[Platform], None]]] = {
 
 
 # ---------------------------------------------------------------------- main
-def countdown(seconds: int = 5) -> bool:
-    """Pause before the TUI opens so the report can be read. Enter opens now.
-    Returns False if cancelled with Ctrl+C. Skipped (True) without a terminal."""
-    if not (sys.stdin.isatty() and sys.stdout.isatty()) or os.getenv("RIFFLE_NO_WAIT"):
-        return True
-    try:
-        for left in range(seconds, 0, -1):
-            sys.stdout.write(f"\r  {_c('Opening the miner TUI in', 'dim')} {_c(str(left), 'bold')}"
-                             f"{_c('s…  (Enter: now, Ctrl+C: cancel)', 'dim')}   ")
-            sys.stdout.flush()
-            if _key_pressed(1.0):
-                break
-        sys.stdout.write("\r" + " " * 70 + "\r")
-        return True
-    except KeyboardInterrupt:
-        sys.stdout.write("\n")
-        return False
-
-
-def _key_pressed(timeout: float) -> bool:
-    """Wait up to `timeout` s; True if the user pressed Enter (a key on Windows)."""
-    if os.name == "nt":
-        import msvcrt
-        import time
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
-            if msvcrt.kbhit():
-                msvcrt.getwch()
-                return True
-            time.sleep(0.05)
-        return False
-    import select
-    try:
-        ready, _, _ = select.select([sys.stdin], [], [], timeout)
-    except (OSError, ValueError):
-        import time
-        time.sleep(timeout)
-        return False
-    if ready:
-        sys.stdin.readline()
-    return bool(ready)
-
-
 def _safe_checks(plat: Platform) -> list[Result]:
     """run_checks that never takes the launcher down: a bug here becomes a warning."""
     try:
@@ -863,7 +819,7 @@ def auto_update(root: str | None = None, version_file: str | None = None, reexec
     Pulling and restarting runs new code the user has not reviewed, so it is opt-in: by default this only fetches
     origin/main and reports (return "available"). With RIFFLE_AUTO_UPDATE=1 every PC mines with the same miner version.
 
-    Runs once per launch (the TUI, `doctor.py` and `build_dataset.py` all call it; RIFFLE_UPDATE_CHECKED stops a child
+    Runs once per launch (`doctor.py` and `build_dataset.py` both call it; RIFFLE_UPDATE_CHECKED stops a child
     process from checking again). It fetches origin/main and fast-forwards, and only when that is safe: on `main`, no
     uncommitted changes to tracked files, and the checkout is simply behind. Anything else is reported, never forced, so
     nobody's work is touched. After an update it restarts the program once (RIFFLE_NO_AUTO_UPDATE=1 turns all of this off).
@@ -921,8 +877,7 @@ def auto_update(root: str | None = None, version_file: str | None = None, reexec
 
 def run(interactive: bool | None = None) -> tuple[bool, list[Result]]:
     """Check, offer fixes, re-check. Returns (usable, final results); usable is
-    False if a required check still fails (tui.py then exits instead of opening
-    a broken UI)."""
+    False if a required check still fails."""
     if interactive is None:
         interactive = sys.stdin.isatty() and sys.stdout.isatty()
     auto_update()                                              # first: everything below should check the newest miner
@@ -961,13 +916,13 @@ def run(interactive: bool | None = None) -> tuple[bool, list[Result]]:
         print("Ready (warnings above are optional features).")
     else:
         print(_c("All good.", "green", "bold"))
-    # only these make the miner/TUI unusable; a missing token or LLM still runs
+    # only these make the miner unusable; a missing token or LLM still runs
     blocking = {"Python", "Environment", "git", "Python packages"}
     return not any(r.name in blocking for r in failed), results
 
 
 if __name__ == "__main__":
-    deps.use_project_venv()          # check the environment the TUI will really use
+    deps.use_project_venv()          # check the environment the miner will really use
     check_only = "--check" in sys.argv[1:]
     usable, final = run(interactive=False if check_only else None)
     if check_only:      # strict: any failure (token too) is a non-zero exit

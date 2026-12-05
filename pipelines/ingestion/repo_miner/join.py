@@ -90,7 +90,7 @@ SHARED_DESTS = {k for k in SHAPING if k != "shard"} | {"out", "out_prefix", "out
 
 
 def shared_argv(argv: list[str]) -> list[str]:
-    """The part of a command line every PC should run with: the TUI's whole command, filtered."""
+    """The part of a command line every PC should run with: the whole command, filtered."""
     import build_dataset
     actions = build_dataset.build_parser()._option_string_actions
     out, i = [], 0
@@ -152,7 +152,7 @@ STATE_FILE = ".join.json"
 
 
 def save_state(path: str, doc: dict) -> None:
-    """Remember the join code's contents (the lead's flags, this PC's number) beside .env, so a restart of the TUI
+    """Remember the join code's contents (the lead's flags, this PC's number) beside .env, so a restart
     still shows and enforces the lead's settings. It holds the write token too, so it is private like .env."""
     fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:

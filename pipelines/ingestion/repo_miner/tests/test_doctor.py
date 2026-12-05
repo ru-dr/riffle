@@ -115,10 +115,6 @@ def test_checks_crash_becomes_a_warning(monkeypatch):
     assert r[0].status == doctor.WARN and "RuntimeError" in r[0].detail
 
 
-def test_countdown_is_skipped_without_a_terminal():
-    assert doctor.countdown(5) is True        # pytest has no TTY: returns at once
-
-
 def test_team_store_line_reads_dot_env_and_never_fails(monkeypatch):
     import doctor
     monkeypatch.delenv("RIFFLE_SYNC_URL", raising=False)

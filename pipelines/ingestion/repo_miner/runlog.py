@@ -19,7 +19,7 @@ STALL_S = 300.0
 
 
 def honour_sigint() -> None:
-    """Stop is SIGINT (the TUI's Stop, ctrl+c, `kill -INT`). A miner started in the background of a non-interactive
+    """Stop is SIGINT (ctrl+c, `kill -INT`). A miner started in the background of a non-interactive
     shell (`cmd &`, or nohup in a script) inherits SIGINT as ignored, and Python then never installs its KeyboardInterrupt
     handler, so Stop would do nothing. Put the handler back. A miner that was started normally is untouched."""
     import signal
@@ -40,7 +40,7 @@ def _env_float(name: str, default: float, low: float = 1.0, high: float = 86400.
     return v if low <= v <= high else default
 
 
-HEARTBEAT_S = _env_float("RIFFLE_HEARTBEAT_S", 120.0)   # a watched run (tui.py "Track this run") sets 10
+HEARTBEAT_S = _env_float("RIFFLE_HEARTBEAT_S", 120.0)   # a watched run sets 10
 
 _LOCK = threading.Lock()
 _FH = None

@@ -313,7 +313,7 @@ def _mined_repos(out: str) -> dict[str, int]:
     rerun after a stop skips finished repos. A repo only lands in --out after
     a clean, complete mine (a stopped one stays in its .partial.jsonl
     checkpoint), so presence here means done. Checks the .jsonl fallback too.
-    Returns {repo: rows already mined}, so the TUI can count them as done."""
+    Returns {repo: rows already mined}, so callers can count them as done."""
     found: dict[str, int] = {}
     cands = [out]
     if out.endswith(".parquet"):
@@ -643,8 +643,8 @@ def _cached_timelines(cache_dir: str, stem: str) -> int | None:
 def _redo_report(out: str, cache_dir: str, repos: list[str] | None = None) -> dict[str, list[str]]:
     """Say which repos in progress hold work from another miner version. Nothing is redone: a new miner version
     never throws earlier work away by itself (checkpointed PRs and the pinned PR list are kept), so this is a
-    notice, naming each repo, for whoever decides to mine one again by hand (--remine-repo, the TUI's
-    "Re-mine repos"). `_audit` cannot see them, since it reads --out and these repos are not in it yet.
+    notice, naming each repo, for whoever decides to mine one again by hand (--remine-repo). `_audit` cannot see
+    them, since it reads --out and these repos are not in it yet.
     `repos` ("owner/name") limits it to this run's repos; None means every repo with a checkpoint or a
     selection. Prints and returns {repo: [reasons]}."""
     major = __version__.split(".")[0]
@@ -676,7 +676,7 @@ def _redo_report(out: str, cache_dir: str, repos: list[str] | None = None) -> di
         for repo, why in found.items():
             for w in why:
                 print(f"  {repo}: {w}", flush=True)
-        print("  To mine one again, type it in the TUI's \"Re-mine repos\" box (--remine-repo owner/name).", flush=True)
+        print("  To mine one again, rerun with --remine-repo owner/name.", flush=True)
     elif repos is None:
         print("[version] no checkpoint or pinned selection from another miner version", flush=True)
     return found
@@ -762,7 +762,7 @@ _CONTROL = os.getenv("RIFFLE_CONTROL")
 
 
 def _skip_requested(repo: str) -> bool:
-    """Is `repo` named in the skip-control file? The TUI rewrites that file (truncate, then write), so a
+    """Is `repo` named in the skip-control file? A writer may rewrite that file (truncate, then write), so a
     read can land on an empty file between the two: an empty read is tried once more before it counts."""
     if not _CONTROL:
         return False
@@ -1334,7 +1334,7 @@ def _export_child_settings(args) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """The command line, on its own so join.py and the TUI can parse a command the way the miner will."""
+    """The command line, on its own so join.py can parse a command the way the miner will."""
     ap = argparse.ArgumentParser(
         description="Clone a list of GitHub repos and mine them into one dataset.",
         allow_abbrev=False)                                 # _run_flags and join.py match flags by their full names
@@ -1495,8 +1495,8 @@ def main():
         sys.exit("[options] " + "\n[options] ".join(problems) + "\nNothing was cloned or changed.")
     _export_child_settings(args)
     if sys.stdin.isatty() and not (args.test or args.shard_plan or args.audit):
-        import doctor                                       # a run started from a terminal starts on the newest main (not under the TUI,
-        doctor.auto_update()                                # which already checked, and not in automation: no TTY)
+        import doctor                                       # a run started from a terminal starts on the newest main (not in
+        doctor.auto_update()                                # automation: no TTY)
     if args.llm and not (args.shard_plan or args.audit):     # plan and audit need no LLM
         import config
         from features import llm_flags
@@ -1692,7 +1692,7 @@ def main():
         why = ("big" if args.skip_big and not args.test and commits > args.skip_big
                else "requested" if _skip_requested(f"{owner}/{name}") else None)
         if why:
-            note = f"~{commits:,} commits > {args.skip_big:,}" if why == "big" else "skipped from the TUI"
+            note = f"~{commits:,} commits > {args.skip_big:,}" if why == "big" else "skipped by request"
             print(f"[skip] {owner}/{name}: {note}; not mined this run\n", flush=True)
             skipped.append(f"{owner}/{name} ({why})")
             progress.emit("repo_done", repo=f"{owner}/{name}", rows=0, status="skipped",
@@ -1871,7 +1871,7 @@ def run():
     try:
         main()
     except KeyboardInterrupt:
-        # Stop from the TUI or ctrl+c: finished repos are in --out and finished
+        # Stop (ctrl+c or SIGINT): finished repos are in --out and finished
         # PRs in each repo's checkpoint, so this is not an error
         print("[stop] batch interrupted; finished repos and PRs are kept, so a rerun "
               "resumes", file=sys.stderr, flush=True)

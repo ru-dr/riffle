@@ -24,7 +24,4 @@ semgrep>=1.0          # static security/lint findings (Source 4d) — optional, 
 # LLM_BASE_URL in .env. Enable the stage at runtime with the --llm flag.
 openai>=1.0            # optional; only needed with --llm
 
-# TUI (tui.py) — optional
-textual>=8.0
-psutil>=5.9           # TUI RAM/CPU readout
-segno>=1.6            # TUI QR code for the web view
+psutil>=5.9           # memory readout off Linux

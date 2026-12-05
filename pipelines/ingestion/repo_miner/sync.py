@@ -75,7 +75,7 @@ _OPENER = urllib.request.build_opener(_SameHostRedirect)
 
 
 def this_run_logs() -> list[str]:
-    """This run's trace (RIFFLE_TRACE) and the .log the TUI writes beside it, if
+    """This run's trace (RIFFLE_TRACE) and the .log beside it, if
     any. logs/ also holds earlier runs' files; those are not this run's output."""
     trace = os.environ.get("RIFFLE_TRACE") or ""
     if not trace.endswith(".trace.jsonl"):
@@ -454,7 +454,7 @@ def put_status(prefix: str, status: dict, cfg: tuple[str, str] | None = None) ->
 
 
 def report(r: dict, why: str) -> None:
-    """One log line for a finished sync, and an event for the TUI's status line."""
+    """One log line for a finished sync, and a progress event."""
     if r["stopped"] == "off":
         return
     progress.emit("sync", why=why, sent=r["sent"], skipped=r["skipped"], failed=len(r["failed"]),
