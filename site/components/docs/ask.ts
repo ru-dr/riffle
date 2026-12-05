@@ -49,7 +49,7 @@ export async function retrieve(question: string, limit = 8) {
 export function prompt(question: string, context: string) {
   return `You answer questions about Riffle using only its documentation, given below as numbered excerpts.
 
-Riffle is a GitHub App that orders a pull request queue by risk. It is in development: the design is settled, the implementation is in progress.
+Riffle is a self-hosted GitHub App that orders a pull request queue by risk.
 
 Rules:
 - Use only the excerpts. If they do not answer the question, say the docs do not cover it and suggest the closest page. Never guess or add outside knowledge.

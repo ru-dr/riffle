@@ -158,7 +158,7 @@ export function ServicesBlock() {
                   <p className="font-geist text-[16px] leading-[1.55] text-pretty" style={{ color: T.darkNickel }}>
                     {s.body}
                   </p>
-                  <a href={`${REPO}#architecture`} className="rf-btn rf-btn--sm mt-5 w-fit">
+                  <a href={`${REPO}#how-it-works`} className="rf-btn rf-btn--sm mt-5 w-fit">
                     Explore {s.name}
                   </a>
                 </div>

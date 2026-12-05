@@ -61,7 +61,7 @@ export default function Page() {
             </span>
             <span style={{ color: T.grey }}>main</span>
             <span style={{ color: T.grey }}>/</span>
-            <span style={{ color: T.nickel }}>in development</span>
+            <span style={{ color: T.nickel }}>self-hosted</span>
           </div>
 
           {/* One element, so the shine clips across both lines at once and

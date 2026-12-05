@@ -46,7 +46,7 @@ export default function DocsLayout({ children }: { children: React.ReactNode }) 
           &copy; 2026 Riffle contributors. Apache-2.0.
         </p>
         <p className="font-mono text-[11px] tracking-[0.04em]" style={{ color: "var(--rf-grey)" }}>
-          Riffle is in development. These docs track the settled design.
+          Riffle is self-hosted. These docs track the main branch.
         </p>
       </footer>
       <ToTop />

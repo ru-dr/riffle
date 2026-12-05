@@ -11,7 +11,7 @@ import "./globals.css";
 const url = "https://rifffle.vercel.app";
 const title = "Riffle — review what matters first";
 const description =
-  "Riffle is an open-source GitHub App, in development, that ranks your pull request queue by risk — trained on your own repository's history.";
+  "Riffle is an open-source, self-hosted GitHub App that ranks your pull request queue by risk — trained on your own repository's history.";
 
 
 

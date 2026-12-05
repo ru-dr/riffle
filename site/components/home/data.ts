@@ -80,20 +80,20 @@ export const SERVICE_PANELS = [
     art: "/art/streak-indigo.webp",
     lang: "Python",
     title: "Features, model, result",
-    body: "Consumes the event, extracts features, runs the tenant's own ranking model, asks the explainer for a sentence, writes the result.",
+    body: "Adds the repository's history to the mined row, scores it with the repository's own model or the global one, writes the result and its SHAP reasons.",
     budget: "1 model",
-    budgetLabel: "per tenant",
+    budgetLabel: "pinned per request",
     tone: ["#a5b4fc", "#4453b5"],
     code: [
       [["$ ", "dim"], ["riffle score ", "cmd"], ["--delivery ", "dim"], ["8f2c…a91", "val"]],
       [],
-      [["features       ", "key"], ["100–300 ", "val"], ["planned", "dim"]],
-      [["model          ", "key"], ["tenant:4192 ", "val"], ["v7", "str"]],
-      [["fallback       ", "key"], ["global base", "dim"]],
+      [["inputs         ", "key"], ["161", "val"]],
+      [["model          ", "key"], ["acme/payments ", "val"], ["@champion", "str"]],
+      [["fallback       ", "key"], ["setup-g (global)", "dim"]],
       [],
-      [["risk_score     ", "key"], ["0.81", "val"]],
+      [["rank_score     ", "key"], ["0.81", "val"]],
       [["rank_band      ", "key"], ["review_first", "warn"]],
-      [["model_version  ", "key"], ["v7 ", "val"], ["(pinned)", "dim"]],
+      [["reasons        ", "key"], ["top 5 ", "val"], ["(SHAP)", "dim"]],
     ],
   },
   {
@@ -102,18 +102,18 @@ export const SERVICE_PANELS = [
     art: "/art/streak-violet.webp",
     lang: "Python",
     title: "Allowed to fail",
-    body: "LLM inference behind an API. Warm GPU, cached, rate-limited, and a hard timeout to a deterministic template. Never on the correctness path.",
+    body: "An optional AI summary of a score's reasons, written only when someone clicks Ask AI. Off by default, cached, rate-limited, and never on the scoring path.",
     budget: "null",
     budgetLabel: "valid answer",
     tone: ["#c4b5fd", "#6d4fb8"],
     code: [
-      [["POST ", "dim"], ["/explain", "cmd"], ["   900ms", "dim"]],
+      [["POST ", "dim"], ["/explain", "cmd"]],
       [["→ ", "dim"], ["cache      ", "key"], ["miss", "dim"]],
-      [["→ ", "dim"], ["inference  ", "key"], ["timeout", "warn"]],
-      [["→ ", "dim"], ["fallback   ", "key"], ["template", "str"]],
+      [["→ ", "dim"], ["llm        ", "key"], ["timeout", "warn"]],
+      [["→ ", "dim"], ["stored     ", "key"], ["nothing", "str"]],
       [],
-      [["explanation  ", "key"], ["null", "val"]],
-      [["✓ ", "ok"], ["rank still valid", "dim"]],
+      [["502 ", "warn"], ["no_summary", "val"]],
+      [["✓ ", "ok"], ["rank and reasons still valid", "dim"]],
     ],
   },
   {
@@ -200,7 +200,7 @@ export const SURGE = {
   ] as const,
 } as const;
 
-// The corpus as the dataset plan has it (docs: dataset-plan.md, ADR 0007):
+// The corpus as the dataset plan has it (docs: dataset-plan.md):
 // two versions of 50 repositories each. PR counts are measured; rust-lang/
 // rust and envoyproxy/envoy are not yet, so the total covers 98 of the 100.
 export const STATS = {
@@ -284,6 +284,6 @@ export const RESOURCES = [
 
 export const FOOTER_LINKS = [
   ["Project", [["Repository", REPO], ["Issues", `${REPO}/issues`], ["Licence", `${REPO}/blob/main/LICENSE`]]],
-  ["Docs", [["Architecture", `${REPO}#architecture`], ["Invariants", `${REPO}#invariants`], ["Contracts", `${REPO}#contracts`]]],
-  ["Status", [["In development", REPO], ["Self-hosted", `${REPO}#deployment`], ["Apache-2.0", `${REPO}#license`]]],
+  ["Docs", [["How it works", `${REPO}#how-it-works`], ["Invariants", `${REPO}#invariants`], ["Contracts", `${REPO}/tree/main/contracts`]]],
+  ["Status", [["Self-hosted", `${REPO}#deploy-your-own`], ["Configuration", `${REPO}#configuration`], ["Apache-2.0", `${REPO}#license`]]],
 ] as const;
