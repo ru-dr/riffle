@@ -23,7 +23,7 @@ region `us-east4`) and what is left, by who picks it up. Terraform is written an
 | Database | `infra/db/migrations` | `tenants`, `repos`, `score_results`, `tenant_keys`, `mined_prs` (the miner's 210 columns, checked against the contract); row-level security on every table; `riffle_readonly` for people |
 | Contracts | `contracts/` | `pr_event`, `installation_event`, `pr_features`, `score_result`, `score_log`, the miner tables, config |
 | Monitoring | `infra/terraform/modules/monitoring`, `infra/k8s/platform/dashboards` | Cloud Monitoring alerts (uptime, dead letters, backlog, intake, scorer, score log); Grafana "Riffle: live path" and "Riffle: logs" |
-| Automatic staging deploys | `infra/k8s/apps/staging/17-image-updater.yaml` (ADR 0036) | Argo CD Image Updater moves each service Application to its newest `sha-*` image within a minute of the push: no deploy PR. The running tag is a Helm parameter on the Application, not in git. Argo CD polls git every 60s |
+| Automatic staging deploys | `infra/k8s/apps/staging/17-image-updater.yaml` (ADR 0042) | Argo CD Image Updater moves each service Application to its newest `sha-*` image within a minute of the push: no deploy PR. The running tag is a Helm parameter on the Application, not in git. Argo CD polls git every 60s |
 | Logging | `infra/k8s/apps/staging/12-alloy.yaml` | Every Riffle and platform pod's logs and the Kubernetes events to Loki (30 days), one `level` label for every format; a second copy in Cloud Logging. `infra/k8s/README.md`, Logs |
 
 The live path, and what is missing from it:
@@ -69,11 +69,11 @@ Steps in `infra/terraform/README.md`, Applying:
 2. Add the hand-filled secrets (`terraform output secrets_to_fill_by_hand`): the GitHub App private key and client secret.
 3. Set the three repository variables for `images.yml` (`GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_CI_IMAGES_SERVICE_ACCOUNT`, `GCP_IMAGE_REGISTRY`).
 4. Merge to `main`: Argo CD deploys only from `main`.
-5. Service images need no tag change: Argo CD Image Updater deploys the newest `sha-*` build of each (ADR 0036; `infra/k8s/README.md`, Deploying a service). Only the training image's tag is put by hand, in `infra/k8s/platform/training/kustomization.yaml` (`newTag`).
+5. Service images need no tag change: Argo CD Image Updater deploys the newest `sha-*` build of each (ADR 0042; `infra/k8s/README.md`, Deploying a service). Only the training image's tag is put by hand, in `infra/k8s/platform/training/kustomization.yaml` (`newTag`).
 6. `infra/fetch-credentials.sh` writes every password to `infra/credentials.local.md` (gitignored). Never commit it.
 7. Change the Argo CD admin password, then delete `argocd-initial-admin-secret`. This is left until testing is done.
 
-### Turning on automatic deploys on a running cluster (ADR 0036)
+### Turning on automatic deploys on a running cluster (ADR 0042)
 
 The cluster already runs. Apply steps 1 and 2 from the PR's branch **before** merging it, so the root
 Application already ignores the parameters when the updater first writes them; then merge:
@@ -185,7 +185,7 @@ tenant steps still without commands), and ADR 0024 leaves the score log's retent
   raw-string markers; keep curly-brace pairs out of comments there.
 - **The model's inputs are never stored in Postgres** (ADR 0024); they are in the score log only.
 - **The Cloud SQL Proxy sidecar's health server is on 9801**, not its default 9090, which is the services' metrics port (`infra/k8s/charts/riffle-service`).
-- **For staging, git does not say which build runs** (ADR 0036). The tag is a Helm parameter on each
+- **For staging, git does not say which build runs** (ADR 0042). The tag is a Helm parameter on each
   service Application, written by Image Updater; the `image.tag` in `infra/k8s/apps/staging` is only the
   starting value. A future production environment keeps deploy PRs.
 - **Rules that apply to every change:** ADR rules in `docs/adr/PROMPT.md`; contract changes need

@@ -5,7 +5,7 @@
 # It logs in as the GitHub App: GITHUB_APP_PRIVATE_KEY comes from pr-miner-secrets
 # (infra/k8s/platform/secrets), GITHUB_APP_ID below. The /tmp emptyDir that holds the repo copies
 # has no size limit: the shared chart has no option for one (services/pr-miner/README.md).
-# New builds deploy themselves: Image Updater (17-image-updater.yaml, ADR 0036).
+# New builds deploy themselves: Image Updater (17-image-updater.yaml, ADR 0042).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -15,7 +15,7 @@ metadata:
     riffle/auto-deploy: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '4'
-    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0036): the newest
+    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0042): the newest
     # sha-<12 hex> build of this image, set as the Helm parameters image.repository and image.tag.
     argocd-image-updater.argoproj.io/image-list: pr-miner=us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/pr-miner
     argocd-image-updater.argoproj.io/write-back-method: argocd

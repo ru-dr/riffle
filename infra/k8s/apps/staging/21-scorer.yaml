@@ -2,7 +2,7 @@
 # infra/k8s/charts/riffle-service: reads pr-features, ranks each PR with the model registered in
 # MLflow as riffle-outcome-setup-g@champion, writes score_results, publishes score-results and
 # score-log. A queue worker: KEDA scales it on the subscription's backlog, never below one warm pod.
-# New builds deploy themselves: Image Updater (17-image-updater.yaml, ADR 0036). Until a
+# New builds deploy themselves: Image Updater (17-image-updater.yaml, ADR 0042). Until a
 # model is uploaded (services/scorer/README.md) every PR is stored unranked, model_unavailable.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -13,7 +13,7 @@ metadata:
     riffle/auto-deploy: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '4'
-    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0036): the newest
+    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0042): the newest
     # sha-<12 hex> build of this image, set as the Helm parameters image.repository and image.tag.
     argocd-image-updater.argoproj.io/image-list: scorer=us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/scorer
     argocd-image-updater.argoproj.io/write-back-method: argocd

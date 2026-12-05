@@ -1,4 +1,4 @@
-# 0036: Staging deploys new images automatically
+# 0042: Staging deploys new images automatically
 
 - **Date:** 2026-12-03
 - **Status:** Accepted

@@ -16,7 +16,7 @@ name: images
 #
 # Tags are immutable in the registry, so every image is tagged with the commit it was built
 # from (sha-<12 characters>), never "latest". Staging deploys each pushed service image by
-# itself: Argo CD Image Updater (infra/k8s/apps/staging/17-image-updater.yaml, ADR 0036) picks
+# itself: Argo CD Image Updater (infra/k8s/apps/staging/17-image-updater.yaml, ADR 0042) picks
 # the newest sha-* tag within about a minute, so no PR is needed. The training image is the
 # exception: its tag is still put by hand in infra/k8s/platform/training/kustomization.yaml (newTag).
 #
@@ -212,7 +212,7 @@ jobs:
               if [ "$IMAGE" = "outcome-training" ]; then
                 echo "To deploy it, set \`newTag: $TAG\` in infra/k8s/platform/training/kustomization.yaml."
               else
-                echo "Staging deploys it by itself (Argo CD Image Updater, ADR 0036) in a minute or two."
+                echo "Staging deploys it by itself (Argo CD Image Updater, ADR 0042) in a minute or two."
               fi
             else
               echo "Built, not pushed (pull request, branch other than main, or the GCP repository variables are not set yet)."

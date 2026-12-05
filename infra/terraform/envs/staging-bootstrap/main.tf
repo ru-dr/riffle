@@ -57,7 +57,7 @@ resource "helm_release" "root_app" {
           syncOptions = ["RespectIgnoreDifferences=true"]
         }
         # Argo CD Image Updater sets image.repository and image.tag as Helm parameters on the
-        # service Applications (ADR 0036). Git never has spec.source.helm.parameters, so without
+        # service Applications (ADR 0042). Git never has spec.source.helm.parameters, so without
         # this a self-heal or a sync of a changed Application could put back git's version and
         # roll the service back to the fallback tag.
         ignoreDifferences = [{

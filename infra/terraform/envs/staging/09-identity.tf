@@ -156,7 +156,7 @@ module "identity" {
       description   = "Reads Pub/Sub backlog metrics to scale services"
       project_roles = ["roles/monitoring.viewer"]
     }
-    # Argo CD Image Updater (infra/k8s/apps/staging/17-image-updater.yaml, ADR 0036): lists the
+    # Argo CD Image Updater (infra/k8s/apps/staging/17-image-updater.yaml, ADR 0042): lists the
     # tags of the service images to deploy the newest. Reads the registry only (below).
     image-updater = {
       namespace   = "argocd"

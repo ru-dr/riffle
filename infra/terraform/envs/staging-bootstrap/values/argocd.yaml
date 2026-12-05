@@ -13,7 +13,7 @@ configs:
     # outside its folder.
     kustomize.buildOptions: --load-restrictor LoadRestrictionsNone
     # Look at git every 60s (the chart's default is 120s, plus up to 60s jitter), so a merge to
-    # main is in the cluster within about a minute and a half (ADR 0036). The controller and repo
+    # main is in the cluster within about a minute and a half (ADR 0042). The controller and repo
     # server read it at start; the chart's checksum/cm annotation restarts them when it changes.
     timeout.reconciliation: 60s
     timeout.reconciliation.jitter: 30s

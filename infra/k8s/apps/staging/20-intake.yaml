@@ -1,6 +1,6 @@
 # Wave 4, after the platform. intake, the webhook front door (services/intake), from the shared
 # chart infra/k8s/charts/riffle-service. The Gateway sends /webhook and /healthz to it.
-# New builds deploy themselves: Image Updater (17-image-updater.yaml, ADR 0036).
+# New builds deploy themselves: Image Updater (17-image-updater.yaml, ADR 0042).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -10,7 +10,7 @@ metadata:
     riffle/auto-deploy: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '4'
-    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0036): the newest
+    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0042): the newest
     # sha-<12 hex> build of this image, set as the Helm parameters image.repository and image.tag.
     argocd-image-updater.argoproj.io/image-list: intake=us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/intake
     argocd-image-updater.argoproj.io/write-back-method: argocd

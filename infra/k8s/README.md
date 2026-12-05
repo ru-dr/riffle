@@ -116,7 +116,7 @@ and KEDA, or with KEDA but no subscription.
 
 Services still to write follow `services/<name>/README.md`.
 
-### New builds deploy themselves (ADR 0036)
+### New builds deploy themselves (ADR 0042)
 
 A merge to `main` is live in staging in about five minutes, with no deploy PR:
 

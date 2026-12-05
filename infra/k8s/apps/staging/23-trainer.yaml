@@ -11,7 +11,7 @@
 #
 # The global model is trained by the weekly CronJob (platform/training), not here. The image
 # (infra/docker/outcome-trainer) is built by .github/workflows/images.yml and deployed by Image
-# Updater (17-image-updater.yaml, ADR 0036): the next scale-up runs the newest build.
+# Updater (17-image-updater.yaml, ADR 0042): the next scale-up runs the newest build.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -21,7 +21,7 @@ metadata:
     riffle/auto-deploy: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '4'
-    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0036): the newest
+    # Deployed by Argo CD Image Updater (17-image-updater.yaml, ADR 0042): the newest
     # sha-<12 hex> build of this image, set as the Helm parameters image.repository and image.tag.
     argocd-image-updater.argoproj.io/image-list: trainer=us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-trainer
     argocd-image-updater.argoproj.io/write-back-method: argocd

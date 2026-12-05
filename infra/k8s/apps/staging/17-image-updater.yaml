@@ -1,5 +1,5 @@
 # Wave 3, before the services. Argo CD Image Updater: staging deploys each new image by itself
-# (ADR 0036). Every minute it lists the sha-<12 hex> tags of each service's image in Artifact
+# (ADR 0042). Every minute it lists the sha-<12 hex> tags of each service's image in Artifact
 # Registry and, when a newer build is there, sets image.repository and image.tag as Helm
 # parameters on that service's Application (write-back "argocd": through the Kubernetes API, no
 # commit). The Application then rolls it out. The image.tag in each apps/staging file is only the
