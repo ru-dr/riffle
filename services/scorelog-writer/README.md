@@ -96,8 +96,8 @@ python -m pytest tests -q     # the Postgres tests skip without WRITER_TEST_DATA
 
 ## Not done yet
 
-- **No reader yet.** ADR 0024's training loader for the log (beside `pipelines/training/frames.py`)
-  is not built.
+- **Nothing reads the log in training yet.** The reader is `pipelines/training/score_log.py`;
+  layer fits and `riffle_tenant_model_auc` do not call it yet.
 - **Rotating `tenant-kek`.** New KMS key versions are used automatically, but re-wrapping existing
   data keys is not built.
 - **Retention.** How long rows are kept is still open in ADR 0024. The bucket moves files to

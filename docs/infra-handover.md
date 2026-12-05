@@ -145,7 +145,7 @@ Steps in `infra/terraform/README.md`, Applying:
 | Weekly CronJob | Registers its run now (`mlflow-skinny` is in the training image); the image is tagged, but it stays suspended until a data release is at `gs://riffle-infra-platform-staging-snapshots/releases/dataset_merged.parquet` (the bucket was empty on 2026-12-03) |
 | `mlflow gc` | Weekly CronJob `mlflow-gc` (`infra/k8s/platform/mlflow/gc.yaml`): runs deleted more than 30 days ago are purged with their files. Not yet run against the live server; check the first Job's log |
 | Live-accuracy rollback | Promotion uses validation skill; rolling back on live accuracy needs the outcome labeller |
-| Score log reader | ADR 0024's loader beside `pipelines/training/frames.py` |
+| Training on the score log | The reader is built (`pipelines/training/score_log.py`: decrypts a tenant's files, one row per `delivery_id`, point-in-time joins onto `frames.py`'s frames). Nothing calls it yet: layer fits, `riffle_tenant_model_auc` and the drift monitor still need it wired in, and the trainer and training images carry no `cryptography` or `google-cloud-storage`/`google-cloud-kms`. The `trainer` account already reads the bucket and may use `tenant-kek` |
 | Repo-specific model | For premium; the scorer serves `new_repos` only (`layer_weight` 0) |
 
 ## Open points in accepted decisions

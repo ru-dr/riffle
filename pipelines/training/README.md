@@ -36,6 +36,29 @@ metadata columns as inputs (read from the contract), and refuses snapshots that 
 longer match their dataset (`check_fresh=False` to skip). Run
 `python -m pytest pipelines/training/tests`.
 
+## Reading the score log
+
+`score_log.py` is ADR 0024's loader: it reads the files `services/scorelog-writer` makes (one row per score,
+with the features the scorer saw) for one tenant and a range of days, from the score-log bucket or a local
+copy, and decrypts them with the tenant's data key from `tenant_keys`, unwrapped by KMS `tenant-kek`
+(ADR 0028).
+
+```python
+import score_log as SL
+keys = SL.TenantKeys(SL.PostgresKeys(conninfo), SL.KmsUnwrapper())    # or fakes with get() and unwrap()
+log = SL.load(SL.store("gs://<score-log bucket>"), "48213", keys, start="2026-11-01", end="2026-11-30",
+              as_of="2026-12-01T00:00:00Z", triggers=("opened",), miner_version="7.2.2")
+f = SL.join(frame, log, head_col="snapshot_head_sha", time_col="snapshot_at")   # adds scored_* columns
+```
+
+- **One row per `delivery_id`:** the writer can store a message delivered twice in two files.
+- **Point-in-time:** `as_of` drops rows scored after it. `join` matches a row on `repo`, `pr_number` and its
+  head commit (`head_col=None`: the PR alone) and takes the latest score made at or before `time_col`, or,
+  without one, the first score of that head, never a later rescore.
+- **Nulls stay null:** an unranked row's empty `features` gives null features, not zeros.
+- **Reading never makes a key:** a tenant without one raises `LookupError`.
+- Needs `pyarrow` and `cryptography`; the bucket and KMS clients only when used.
+
 ## Slice report
 
 `slices.py` shows label balance per slice of the dataset table, to find groups the model would learn badly
