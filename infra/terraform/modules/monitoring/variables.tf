@@ -4,7 +4,7 @@ variable "project_id" {
 }
 
 variable "name" {
-  description = "Environment name prefix (riffle-staging); also the prefix of the Pub/Sub subscriptions watched."
+  description = "Environment name prefix (riffle-prod); also the prefix of the Pub/Sub subscriptions watched."
   type        = string
 }
 

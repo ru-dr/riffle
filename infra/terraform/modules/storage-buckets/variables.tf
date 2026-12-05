@@ -52,7 +52,7 @@ variable "soft_delete_days" {
 }
 
 variable "force_destroy" {
-  description = "Let terraform destroy delete buckets that still hold objects. On in staging only."
+  description = "Let terraform destroy delete buckets that still hold objects. Off in prod."
   type        = bool
 }
 

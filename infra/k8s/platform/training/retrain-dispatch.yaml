@@ -1,17 +1,3 @@
-# The hourly dispatcher of "Retrain now" requests (ADR 0045): python -m riffle_trainer.dispatch.
-# A small pod (50m CPU, 192 MiB) checks, per active tenant and under row-level security, whether a retrain_requests
-# row waits (pending, or running past the 5-hour stale lease of riffle_trainer.retrain). None: it exits 0 and
-# nothing else starts. Some: it creates one Job from the suspended CronJob retrain-requests (retrain-requests.yaml)
-# as `kubectl create job --from=cronjob/retrain-requests` would, unless a Job of that CronJob is still active
-# (waiting in Kueue or running), which claims every request before it ends. That Job keeps the Kueue queue label;
-# this pod has none and does not go through Kueue.
-#
-# It logs in to Postgres as riffle-staging-trainer (the trainer Kubernetes account): reading the tenant list needs
-# riffle_lifecycle and the requests riffle_retrain_worker, both granted to that login only (db-migrate/grants.sql).
-# A dispatcher account of its own would need a new Google account, its Workload Identity binding and its Cloud SQL
-# user in Terraform (09-identity.tf binds one Kubernetes account per Google account) and new grants. Of the pods
-# that run as trainer, only this one mounts a token for the Kubernetes API (automountServiceAccountToken), so only
-# it can use the Role below.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -23,8 +9,6 @@ metadata:
 spec:
   schedule: "30 * * * *" # hourly: a request waits at most an hour, plus Kueue admission
   timeZone: Etc/UTC
-  # Suspended until the outcome-trainer tag in kustomization.yaml is an image with riffle_trainer.dispatch
-  # (this PR or later); the current tag would fail with "No module named riffle_trainer.dispatch" every hour.
   suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600 # a missed hour is skipped, not caught up
@@ -44,7 +28,7 @@ spec:
             app.kubernetes.io/name: retrain-dispatch
             app.kubernetes.io/part-of: riffle
         spec:
-          serviceAccountName: trainer # Google account riffle-staging-trainer: its Postgres login
+          serviceAccountName: trainer # Google account riffle-__ENVIRONMENT__-trainer: its Postgres login
           automountServiceAccountToken: true # the Kubernetes API token for the Role below; only this pod
           priorityClassName: riffle-batch
           restartPolicy: Never
@@ -87,7 +71,7 @@ spec:
               command: [python, -m, riffle_trainer.dispatch]
               env:
                 - name: RIFFLE_DB_DSN
-                  value: host=127.0.0.1 port=5432 dbname=riffle user=riffle-staging-trainer@riffle-infra-platform.iam sslmode=disable
+                  value: host=127.0.0.1 port=5432 dbname=riffle user=riffle-__ENVIRONMENT__-trainer@__GCP_PROJECT__.iam sslmode=disable
                 - { name: RIFFLE_DB_RETRIES, value: "3" }
                 - { name: HOME, value: /tmp }
               securityContext:
@@ -105,8 +89,6 @@ spec:
             - name: tmp
               emptyDir: {}
 ---
-# What the dispatcher may do with the Kubernetes API: read the template CronJob, list Jobs to see whether one is
-# active, create one. Nothing else, and only in riffle-ml.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

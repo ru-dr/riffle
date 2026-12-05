@@ -14,7 +14,7 @@ output "dns_endpoint" {
 }
 
 output "workload_pool" {
-  description = "Workload Identity pool, for binding Kubernetes service accounts (phase 9)."
+  description = "Workload Identity pool, for binding Kubernetes service accounts."
   value       = google_container_cluster.this.workload_identity_config[0].workload_pool
 }
 

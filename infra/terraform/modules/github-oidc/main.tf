@@ -1,8 +1,4 @@
-# GitHub Actions access without keys (diagram: "CI/CD · GitHub Actions · Terraform"). GitHub
-# gives each workflow run a short-lived signed token; Google checks it against this pool and
-# lets the run act as one of two accounts for about an hour. No key is stored in GitHub.
-
-# Pool ids stay reserved for 30 days after deletion; a random suffix lets staging be rebuilt.
+# Pool ids stay reserved for 30 days after deletion.
 resource "random_id" "suffix" {
   byte_length = 2
 }
@@ -29,19 +25,15 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.repository" = "assertion.repository"
     "attribute.ref"        = "assertion.ref"
     "attribute.actor"      = "assertion.actor"
-    # Repository and branch in one value, so a binding can require both (see ci_terraform).
-    "attribute.repo_ref" = "assertion.repository + '@' + assertion.ref"
+    "attribute.repo_ref"   = "assertion.repository + '@' + assertion.ref"
   }
 
-  # Tokens from any other repository are refused before any binding is looked at.
   attribute_condition = "assertion.repository == '${var.repository}'"
 }
 
 locals {
   principals = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}"
 }
-
-# ---- ci-images: build and push images, from any branch of the repository ----
 
 resource "google_service_account" "ci_images" {
   project      = var.project_id
@@ -62,8 +54,6 @@ resource "google_artifact_registry_repository_iam_member" "ci_images" {
   role       = "roles/artifactregistry.writer"
   member     = "serviceAccount:${google_service_account.ci_images.email}"
 }
-
-# ---- ci-terraform: plan and apply, only from one branch (main by default) ----
 
 resource "google_service_account" "ci_terraform" {
   project      = var.project_id

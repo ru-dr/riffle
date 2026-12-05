@@ -1,4 +1,3 @@
-# Lets the `images` list in kustomization.yaml set the image of a WorkflowTemplate's steps, as it does for Jobs.
 images:
 - path: spec/templates/container/image
   kind: WorkflowTemplate

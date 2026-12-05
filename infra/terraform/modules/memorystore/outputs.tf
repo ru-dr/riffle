@@ -9,7 +9,7 @@ output "port" {
 }
 
 output "auth_string" {
-  description = "The AUTH password. Stored in Secret Manager in phase 7; never print it."
+  description = "The AUTH password. Stored in Secret Manager; never print it."
   value       = google_redis_instance.this.auth_string
   sensitive   = true
 }

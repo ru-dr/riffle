@@ -46,7 +46,6 @@ variable "services" {
   }
 }
 
-# Lookups from the other modules: short name => name or id in GCP.
 variable "topics" {
   description = "Topic name per topics.json name (pubsub module output)."
   type        = map(string)

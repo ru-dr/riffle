@@ -52,7 +52,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "sum by (result) (rate(riffle_intake_events_total{namespace=\"riffle-serving\"}[5m]))",
       "step": "60s"
      },
@@ -90,7 +90,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "histogram_quantile(0.5, sum by (le) (rate(riffle_intake_latency_seconds_bucket{namespace=\"riffle-serving\"}[5m])))",
       "step": "60s"
      },
@@ -104,7 +104,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "histogram_quantile(0.99, sum by (le) (rate(riffle_intake_latency_seconds_bucket{namespace=\"riffle-serving\"}[5m])))",
       "step": "60s"
      },
@@ -155,7 +155,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "max by (model_version, miner_version) (riffle_scorer_model_info{namespace=\"riffle-serving\"})",
       "step": "60s"
      },
@@ -202,7 +202,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "sum(rate(riffle_scorer_messages_total{namespace=\"riffle-serving\", result=\"ranked\"}[15m])) / sum(rate(riffle_scorer_messages_total{namespace=\"riffle-serving\", result=~\"ranked|model_unavailable|scoring_failed|invalid_input\"}[15m]))",
       "step": "60s"
      },
@@ -230,7 +230,7 @@
    "id": 7,
    "type": "stat",
    "title": "Score log rows dropped (1 h)",
-   "description": "ADR 0024: the score still posted; the row is missing from the score log",
+   "description": "The score still posted; the row is missing from the score log",
    "datasource": {
     "type": "stackdriver",
     "uid": "gmp"
@@ -250,7 +250,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "sum(increase(riffle_score_log_dropped_total{namespace=\"riffle-serving\"}[1h]))",
       "step": "60s"
      },
@@ -296,7 +296,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "sum by (result) (rate(riffle_scorer_messages_total{namespace=\"riffle-serving\"}[5m]))",
       "step": "60s"
      },
@@ -334,7 +334,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "histogram_quantile(0.5, sum by (le) (rate(riffle_scorer_latency_seconds_bucket{namespace=\"riffle-serving\", result=\"ranked\"}[5m])))",
       "step": "60s"
      },
@@ -348,7 +348,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "histogram_quantile(0.95, sum by (le) (rate(riffle_scorer_latency_seconds_bucket{namespace=\"riffle-serving\", result=\"ranked\"}[5m])))",
       "step": "60s"
      },
@@ -386,7 +386,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "sum by (tenant) (rate(riffle_scorer_messages_total{namespace=\"riffle-serving\"}[5m]))",
       "step": "60s"
      },
@@ -424,7 +424,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "sum by (tenant) (rate(riffle_scorer_fair_share_deferred_total{namespace=\"riffle-serving\"}[5m]))",
       "step": "60s"
      },
@@ -475,8 +475,8 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
-      "expr": "sum by (subscription_id) (pubsub_googleapis_com:subscription_num_undelivered_messages{monitored_resource=\"pubsub_subscription\", subscription_id=~\"riffle-staging-.*\", subscription_id!~\".*-dead-letter-hold\"})",
+      "projectName": "__GCP_PROJECT__",
+      "expr": "sum by (subscription_id) (pubsub_googleapis_com:subscription_num_undelivered_messages{monitored_resource=\"pubsub_subscription\", subscription_id=~\"riffle-__ENVIRONMENT__-.*\", subscription_id!~\".*-dead-letter-hold\"})",
       "step": "60s"
      },
      "legendFormat": "{{subscription_id}}"
@@ -511,8 +511,8 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
-      "expr": "max by (subscription_id) (pubsub_googleapis_com:subscription_oldest_unacked_message_age{monitored_resource=\"pubsub_subscription\", subscription_id=~\"riffle-staging-.*\", subscription_id!~\".*-dead-letter-hold\"})",
+      "projectName": "__GCP_PROJECT__",
+      "expr": "max by (subscription_id) (pubsub_googleapis_com:subscription_oldest_unacked_message_age{monitored_resource=\"pubsub_subscription\", subscription_id=~\"riffle-__ENVIRONMENT__-.*\", subscription_id!~\".*-dead-letter-hold\"})",
       "step": "60s"
      },
      "legendFormat": "{{subscription_id}}"
@@ -549,8 +549,8 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
-      "expr": "sum by (subscription_id) (pubsub_googleapis_com:subscription_num_undelivered_messages{monitored_resource=\"pubsub_subscription\", subscription_id=~\"riffle-staging-.*-dead-letter-hold\"})",
+      "projectName": "__GCP_PROJECT__",
+      "expr": "sum by (subscription_id) (pubsub_googleapis_com:subscription_num_undelivered_messages{monitored_resource=\"pubsub_subscription\", subscription_id=~\"riffle-__ENVIRONMENT__-.*-dead-letter-hold\"})",
       "step": "60s"
      },
      "legendFormat": "{{subscription_id}}"
@@ -564,7 +564,7 @@
   {
    "id": 18,
    "type": "row",
-   "title": "Score log writer (ADR 0024)",
+   "title": "Score log writer",
    "collapsed": false,
    "gridPos": {
     "h": 1,
@@ -604,7 +604,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "sum by (result) (rate(riffle_score_log_rows_total{namespace=\"riffle-workers\"}[5m]))",
       "step": "60s"
      },
@@ -640,7 +640,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "sum(rate(riffle_score_log_files_total{namespace=\"riffle-workers\"}[5m]))",
       "step": "60s"
      },
@@ -654,7 +654,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "sum(rate(riffle_score_log_write_failures_total{namespace=\"riffle-workers\"}[5m]))",
       "step": "60s"
      },
@@ -690,7 +690,7 @@
      },
      "queryType": "promQL",
      "promQLQuery": {
-      "projectName": "riffle-infra-platform",
+      "projectName": "__GCP_PROJECT__",
       "expr": "sum(riffle_score_log_buffered_rows{namespace=\"riffle-workers\"})",
       "step": "60s"
      },

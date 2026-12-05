@@ -1,0 +1,88 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argo-workflows
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://argoproj.github.io/argo-helm
+    chart: argo-workflows
+    targetRevision: 2.0.20 # Argo Workflows v4.1.7
+    helm:
+      releaseName: argo-workflows
+      valuesObject:
+        images:
+          pullPolicy: IfNotPresent
+        crds:
+          install: true
+          keep: true
+          full: false
+        server:
+          enabled: false
+        controller:
+          workflowNamespaces: [riffle-workers] # RBAC for workflow pods is made there
+          extraArgs:
+          - --namespaced
+          - --managed-namespace=riffle-workers
+          logging:
+            format: json # JSON lines with `level`, which Alloy turns into Loki's level label
+          parallelism: 5 # at most 5 workflows running at once; the rest wait (riffle-workers has a quota)
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+          workflowDefaults:
+            spec:
+              serviceAccountName: tenant-workflow
+              podPriorityClassName: riffle-workers
+              podMetadata:
+                labels:
+                  app.kubernetes.io/name: tenant-workflow # what the network rules and Loki's `service` label use
+                  app.kubernetes.io/part-of: riffle
+              securityContext:
+                runAsNonRoot: true
+                seccompProfile:
+                  type: RuntimeDefault
+              podGC:
+                strategy: OnPodSuccess # a failed pod stays until the workflow's TTL, for kubectl logs
+              ttlStrategy:
+                secondsAfterSuccess: 86400   # 1 day
+                secondsAfterFailure: 604800  # 7 days
+        executor:
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+        workflow:
+          serviceAccount:
+            create: false          # tenant-workflow is made by platform/identity
+            name: tenant-workflow
+          rbac:
+            create: true           # lets tenant-workflow pods report their results (workflowtaskresults)
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argo
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true
+    - CreateNamespace=true

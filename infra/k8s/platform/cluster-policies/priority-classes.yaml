@@ -1,5 +1,3 @@
-# When the cluster is short of room, lower classes wait or are evicted first: live ranking
-# always wins over background work, and training never pushes anything out.
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
 metadata:

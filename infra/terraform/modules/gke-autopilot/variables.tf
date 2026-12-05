@@ -50,6 +50,6 @@ variable "release_channel" {
 }
 
 variable "deletion_protection" {
-  description = "Refuse terraform destroy on the cluster. Off in staging, on in prod."
+  description = "Refuse terraform destroy on the cluster. Recommended on in prod."
   type        = bool
 }

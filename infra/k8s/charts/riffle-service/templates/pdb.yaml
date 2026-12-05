@@ -1,5 +1,4 @@
 {{- if .Values.pdb.enabled }}
-# Upgrades and scale-downs may not take the last pod away.
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:

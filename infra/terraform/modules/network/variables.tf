@@ -9,7 +9,7 @@ variable "region" {
 }
 
 variable "name" {
-  description = "Prefix for every resource name, e.g. riffle-staging."
+  description = "Prefix for every resource name, e.g. riffle-prod."
   type        = string
 }
 

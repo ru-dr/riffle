@@ -1,6 +1,3 @@
-# The private network everything runs in (diagram: the "Any cloud" boundary and the NAT
-# gateway). Nothing here has a public address except the NAT's one egress IP.
-
 resource "google_compute_network" "this" {
   project                 = var.project_id
   name                    = var.name
@@ -8,8 +5,6 @@ resource "google_compute_network" "this" {
   routing_mode            = "REGIONAL"
 }
 
-# One subnet for the cluster. GKE takes pod and service addresses from the two secondary
-# ranges, so they never collide with node addresses.
 resource "google_compute_subnetwork" "this" {
   project                  = var.project_id
   name                     = "${var.name}-${var.region}"
@@ -28,8 +23,6 @@ resource "google_compute_subnetwork" "this" {
   }
 }
 
-# Private services access: Cloud SQL and Memorystore get private addresses inside this
-# range, reachable only from the VPC.
 resource "google_compute_global_address" "private_services" {
   project       = var.project_id
   name          = "${var.name}-private-services"
@@ -46,8 +39,6 @@ resource "google_service_networking_connection" "private_services" {
   reserved_peering_ranges = [google_compute_global_address.private_services.name]
 }
 
-# Cloud NAT with one reserved IP: every outbound call (GitHub API, check runs) leaves from
-# this address, which customers can allow-list.
 resource "google_compute_address" "egress" {
   project = var.project_id
   name    = "${var.name}-egress"

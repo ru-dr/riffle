@@ -1,5 +1,3 @@
-# Build context for infra/docker/outcome-training/Dockerfile (BuildKit reads <Dockerfile>.dockerignore): everything
-# is excluded except what the image copies, so the repo's data, clones and models never reach the build.
 *
 !infra/docker/outcome-training/
 !pipelines/training/outcome_features.py

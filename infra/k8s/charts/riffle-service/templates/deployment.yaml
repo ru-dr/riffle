@@ -17,8 +17,6 @@ spec:
   selector:
     matchLabels:
       {{- include "riffle.selector" . | nindent 6 }}
-  # Never go below the current number of ready pods during a rollout: a new pod must be ready
-  # before an old one stops, so the warm replica is never lost.
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -29,9 +27,6 @@ spec:
       labels:
         {{- include "riffle.labels" . | nindent 8 }}
     spec:
-      # Made in infra/k8s/platform/identity and linked to the Google account
-      # riffle-staging-<name> (Workload Identity). Its token is not mounted: GKE's metadata
-      # server gives Google credentials without it.
       serviceAccountName: {{ include "riffle.serviceAccount" . }}
       automountServiceAccountToken: false
       priorityClassName: {{ .Values.priorityClassName }}
@@ -43,7 +38,6 @@ spec:
         {{- end }}
         seccompProfile:
           type: RuntimeDefault
-      # Spread over the region's zones, so one zone failing leaves the rest running.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -53,8 +47,6 @@ spec:
               {{- include "riffle.selector" . | nindent 14 }}
       {{- if .Values.cloudSql.enabled }}
       initContainers:
-        # Native sidecar: starts first, runs beside the service, logs in to Cloud SQL as the
-        # pod's Google account (no password). The service connects to 127.0.0.1:5432.
         - name: cloud-sql-proxy
           image: {{ .Values.cloudSql.proxyImage }}
           restartPolicy: Always
@@ -65,8 +57,7 @@ spec:
             - --structured-logs
             - --health-check
             - --http-address=0.0.0.0
-            # Not the proxy's default 9090: that is the service's metrics port, and the containers
-            # of a pod share one network, so both cannot listen on it.
+            # Not the default 9090: the service uses it for metrics and the pod shares one network.
             - --http-port=9801
             - $(DB_CONNECTION_NAME)
           envFrom:
@@ -113,7 +104,7 @@ spec:
             - name: DB_PORT
               value: "5432"
             - name: DB_USER
-              value: riffle-staging-{{ include "riffle.serviceAccount" . }}@riffle-infra-platform.iam
+              value: riffle-__ENVIRONMENT__-{{ include "riffle.serviceAccount" . }}@__GCP_PROJECT__.iam
             {{- end }}
             {{- range $k, $v := .Values.env }}
             - name: {{ $k }}
@@ -146,7 +137,6 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
-          # The root filesystem is read-only; /tmp is the one writable place.
           volumeMounts:
             - name: tmp
               mountPath: /tmp

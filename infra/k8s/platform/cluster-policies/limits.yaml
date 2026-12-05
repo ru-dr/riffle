@@ -1,6 +1,3 @@
-# Default requests for containers that set none (Autopilot bills requests, so the default is
-# small), and quotas that cap background and training work so it cannot take what the live
-# path needs. riffle-serving has no quota: it must always be able to scale.
 apiVersion: v1
 kind: LimitRange
 metadata:

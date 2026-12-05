@@ -1,0 +1,60 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: scorelog-writer
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '4'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: __REPO_URL__
+    targetRevision: main
+    path: infra/k8s/charts/riffle-service
+    helm:
+      releaseName: scorelog-writer
+      valuesObject:
+        name: scorelog-writer
+        image:
+          repository: __IMAGE_REGISTRY__/scorelog-writer
+          tag: __IMAGE_TAG__
+        priorityClassName: riffle-workers
+        port: 8080
+        metricsPort: 9090
+        probes:
+          readinessPath: /readyz
+          livenessPath: /healthz
+        cloudSql:
+          enabled: true
+        env:
+          BATCH_ROWS: '500'
+          FLUSH_SECONDS: '60'
+          KEY_CACHE_SECONDS: '600'
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+        autoscaling:
+          keda:
+            enabled: true
+            subscriptionEnv: SUBSCRIPTION_SCORE_LOG_WRITER
+            messagesPerReplica: 2000
+            minReplicas: 1
+            maxReplicas: 3
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: riffle-workers
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true

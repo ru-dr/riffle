@@ -68,7 +68,7 @@ variable "backups_retained" {
 }
 
 variable "deletion_protection" {
-  description = "Refuse deletion (in Terraform and in GCP) and keep backups after a delete. Off in staging."
+  description = "Refuse deletion (in Terraform and in GCP) and keep backups after a delete. Recommended on in prod."
   type        = bool
 }
 
@@ -79,7 +79,7 @@ variable "databases" {
 }
 
 variable "iam_users" {
-  description = "Google identities that may log in, keyed by a short name: service accounts (filled in phase 9) and people, e.g. { migrate = { email = \"...@...iam.gserviceaccount.com\", database_roles = [\"cloudsqlsuperuser\"] }, divyam = { email = \"...@northeastern.edu\", database_roles = [] } }."
+  description = "Google identities that may log in, keyed by a short name: service accounts and people, e.g. { migrate = { email = \"...@...iam.gserviceaccount.com\", database_roles = [\"cloudsqlsuperuser\"] }, you = { email = \"you@example.com\", database_roles = [] } }."
   type = map(object({
     email          = string
     database_roles = list(string)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The outcome model's training run inside the container: notebook, bias, mitigation, SHAP, gates; results to $OUT.
+# Training run in the container: notebook, bias, mitigation, SHAP, gates; results to $OUT.
 set -uo pipefail
 OUT="${OUT:-/out}"
 : "${RIFFLE_DATA:?mount the data release and set RIFFLE_DATA, e.g. -e RIFFLE_DATA=/data/dataset_merged.parquet}"

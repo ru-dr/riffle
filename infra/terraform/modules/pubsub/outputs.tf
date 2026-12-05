@@ -1,5 +1,5 @@
 output "topics" {
-  description = "Topic name in GCP per topics.json name, e.g. { pr-events = \"riffle-staging-pr-events\" }."
+  description = "Topic name in GCP per topics.json name, e.g. { pr-events = \"riffle-prod-pr-events\" }."
   value       = { for k, t in google_pubsub_topic.main : k => t.name }
 }
 

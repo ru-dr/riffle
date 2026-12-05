@@ -1,13 +1,3 @@
-# Daily automatic retrains of repo models (ADR 0037): python -m riffle_trainer.retrain --apply.
-# model-health (05:00) marks a tenant's repo due in that day's model_health row: on the tenant's schedule with
-# enough new outcomes, or at once when the repo drifted (org_rules model.lifecycle.retrain). This Job trains each
-# due repo in turn as an ordinary repo run (services/trainer, with the tenant's calibration method) and registers a
-# version without an alias; promote-models decides whether it serves, the next morning. A day with nothing due ends
-# in seconds. The global model is still trained by global-training.
-# The trainer image and account, as the trainer Deployment (apps/staging/23-trainer.yaml): Postgres through the
-# Cloud SQL Proxy sidecar as riffle-staging-trainer (riffle_app and riffle_lifecycle), MLflow and the models bucket.
-# Admitted by Kueue (queue "training") on Spot capacity, like global-training. Run it now:
-#   kubectl -n riffle-ml create job --from=cronjob/retrain-models retrain-now
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -44,7 +34,7 @@ spec:
             app.kubernetes.io/name: trainer
             app.kubernetes.io/part-of: riffle
         spec:
-          serviceAccountName: trainer # Google account riffle-staging-trainer
+          serviceAccountName: trainer # Google account riffle-__ENVIRONMENT__-trainer
           automountServiceAccountToken: false
           priorityClassName: riffle-batch
           restartPolicy: Never
@@ -86,7 +76,7 @@ spec:
               args: [--apply]
               env:
                 - name: RIFFLE_DB_DSN
-                  value: host=127.0.0.1 port=5432 dbname=riffle user=riffle-staging-trainer@riffle-infra-platform.iam sslmode=disable
+                  value: host=127.0.0.1 port=5432 dbname=riffle user=riffle-__ENVIRONMENT__-trainer@__GCP_PROJECT__.iam sslmode=disable
                 - { name: RIFFLE_DB_TABLE, value: mined_prs }
                 - { name: RIFFLE_HISTORY_DAYS, value: "365" }
                 - { name: RIFFLE_RETRAIN_ROWS, value: "20000" }
@@ -103,8 +93,6 @@ spec:
                 - { name: tmp, mountPath: /tmp }
               resources:
                 requests:
-                  # A repo model trains on that repo's own rows (thousands at most): 1 CPU and 4 GiB fit on
-                  # the regular nodes through the on-demand flavor, without a new node (project CPU quota).
                   cpu: "1"
                   memory: 4Gi
           volumes:

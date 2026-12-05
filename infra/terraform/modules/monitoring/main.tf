@@ -1,8 +1,3 @@
-# Uptime check and alerts (diagram: "Uptime checks", "Alertmanager · SLO burn · queue · drift",
-# "On-call"). On GKE the alerting is Cloud Monitoring's: it evaluates PromQL over Managed
-# Prometheus (riffle_* metrics) and over Google's own metrics (Pub/Sub), and notifies the
-# channels below. No Alertmanager to run.
-
 resource "google_monitoring_notification_channel" "email" {
   for_each = toset(var.alert_emails)
 
@@ -18,8 +13,6 @@ locals {
   channels = [for c in google_monitoring_notification_channel.email : c.id]
 }
 
-# Calls intake's /healthz through the load balancer from several places in the world, every
-# minute: the same path GitHub's webhooks take.
 resource "google_monitoring_uptime_check_config" "intake" {
   project      = var.project_id
   display_name = "${var.name} intake /healthz"
@@ -75,7 +68,6 @@ resource "google_monitoring_alert_policy" "uptime" {
   }
 }
 
-# A message reached a dead-letter topic: a consumer failed it max_delivery_attempts times.
 resource "google_monitoring_alert_policy" "dead_letter" {
   project               = var.project_id
   display_name          = "${var.name}: messages in dead letter"
@@ -103,7 +95,6 @@ resource "google_monitoring_alert_policy" "dead_letter" {
   }
 }
 
-# A consumer has stopped keeping up: the oldest unacknowledged message is getting old.
 resource "google_monitoring_alert_policy" "backlog_age" {
   project               = var.project_id
   display_name          = "${var.name}: queue falling behind"
@@ -131,7 +122,6 @@ resource "google_monitoring_alert_policy" "backlog_age" {
   }
 }
 
-# GitHub allows 10 s for a webhook answer; intake must stay far below.
 resource "google_monitoring_alert_policy" "intake_latency" {
   project               = var.project_id
   display_name          = "${var.name}: intake slow"
@@ -142,10 +132,9 @@ resource "google_monitoring_alert_policy" "intake_latency" {
   conditions {
     display_name = "intake p99 latency above ${var.intake_p99_seconds} s"
     condition_prometheus_query_language {
-      query               = "histogram_quantile(0.99, sum by (le) (rate(riffle_intake_latency_seconds_bucket{namespace=\"riffle-serving\"}[5m]))) > ${var.intake_p99_seconds}"
-      duration            = "600s"
-      evaluation_interval = "60s"
-      # The metric appears once intake runs; until then the policy waits.
+      query                     = "histogram_quantile(0.99, sum by (le) (rate(riffle_intake_latency_seconds_bucket{namespace=\"riffle-serving\"}[5m]))) > ${var.intake_p99_seconds}"
+      duration                  = "600s"
+      evaluation_interval       = "60s"
       disable_metric_validation = true
     }
   }
@@ -161,8 +150,6 @@ resource "google_monitoring_alert_policy" "intake_latency" {
   }
 }
 
-# intake answered GitHub 503 because Pub/Sub did not take the message. GitHub does not redeliver
-# by itself, so those PRs are missing until someone redelivers them from the App's settings.
 resource "google_monitoring_alert_policy" "intake_publish_failed" {
   project               = var.project_id
   display_name          = "${var.name}: intake cannot publish"
@@ -191,14 +178,10 @@ resource "google_monitoring_alert_policy" "intake_publish_failed" {
   }
 }
 
-# ---- scorer (services/scorer). Its metrics exist once it runs; until then these policies wait.
-# Every PR is stored and shown either way (fail open); these say when PRs stop being ranked.
-
 locals {
   scorer = "namespace=\"riffle-serving\""
 }
 
-# PRs arrive and no model is loaded: none uploaded to MLflow yet, or MLflow never answered.
 resource "google_monitoring_alert_policy" "scorer_no_model" {
   project               = var.project_id
   display_name          = "${var.name}: scorer has no model"
@@ -227,7 +210,6 @@ resource "google_monitoring_alert_policy" "scorer_no_model" {
   }
 }
 
-# PRs that should have been ranked end unranked: scoring failed three times, or the row was invalid.
 resource "google_monitoring_alert_policy" "scorer_failing" {
   project               = var.project_id
   display_name          = "${var.name}: scorer failing PRs"
@@ -256,7 +238,6 @@ resource "google_monitoring_alert_policy" "scorer_failing" {
   }
 }
 
-# The scorer cannot store or publish: Postgres or Pub/Sub. Messages wait and are redelivered.
 resource "google_monitoring_alert_policy" "scorer_errors" {
   project               = var.project_id
   display_name          = "${var.name}: scorer cannot store or publish"
@@ -285,7 +266,6 @@ resource "google_monitoring_alert_policy" "scorer_errors" {
   }
 }
 
-# Score log rows dropped (ADR 0024): the score still posted, but monitoring and retraining lose the row.
 resource "google_monitoring_alert_policy" "score_log_dropped" {
   project               = var.project_id
   display_name          = "${var.name}: score log rows dropped"
@@ -314,7 +294,6 @@ resource "google_monitoring_alert_policy" "score_log_dropped" {
   }
 }
 
-# Scoring is slow (history download, model, Postgres).
 resource "google_monitoring_alert_policy" "scorer_latency" {
   project               = var.project_id
   display_name          = "${var.name}: scorer slow"
@@ -343,8 +322,6 @@ resource "google_monitoring_alert_policy" "scorer_latency" {
   }
 }
 
-# The score-log writer cannot write files: Postgres (the tenant's key), KMS or the bucket. Rows wait
-# in the queue; after max_delivery_attempts they go to the dead letter.
 resource "google_monitoring_alert_policy" "score_log_writer_failing" {
   project               = var.project_id
   display_name          = "${var.name}: score log files not written"

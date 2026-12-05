@@ -1,9 +1,5 @@
 -- migrate:up
 
--- The role every service connects through (ADR 0025). It cannot log in, cannot bypass
--- row-level security and owns nothing; each environment grants it to its own login (the
--- local stack's init script, Terraform on GCP). Created here only if the environment has
--- not already made it, because roles belong to the whole server, not to one database.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'riffle_app') THEN
@@ -12,15 +8,10 @@ BEGIN
 END
 $$;
 
--- The tenant a connection works for, set by the service per connection or transaction:
---   SET app.tenant_id = '<installation id>'
--- Unset or empty gives NULL, and NULL matches no row, so a service that forgets to set it
--- sees nothing and can write nothing (it fails closed, never open).
 CREATE FUNCTION riffle_current_tenant() RETURNS text
   LANGUAGE sql STABLE
   AS $$ SELECT NULLIF(current_setting('app.tenant_id', true), '') $$;
 
--- One row per GitHub App installation. tenant_id is the installation id, as in PrEvent.
 CREATE TABLE tenants (
   tenant_id     text PRIMARY KEY,
   account_login text NOT NULL,
@@ -30,7 +21,6 @@ CREATE TABLE tenants (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 
--- The repositories an installation gave Riffle access to.
 CREATE TABLE repos (
   tenant_id      text NOT NULL REFERENCES tenants (tenant_id) ON DELETE CASCADE,
   repo_id        bigint NOT NULL,
@@ -41,10 +31,6 @@ CREATE TABLE repos (
   UNIQUE (tenant_id, full_name)
 );
 
--- One row per score the scorer writes. Append-only: a rescore is a new delivery and a new
--- row, never an update. delivery_id is the key, so scoring is idempotent per delivery.
--- A PR is either ranked (score, band and model_version all set) or unranked with a
--- reason (fail open). Null means "not ranked", never 0.
 CREATE TABLE score_results (
   delivery_id     text PRIMARY KEY,
   tenant_id       text NOT NULL REFERENCES tenants (tenant_id) ON DELETE CASCADE,
@@ -65,11 +51,8 @@ CREATE TABLE score_results (
   )
 );
 
--- The dashboard and the app read the latest score of each PR.
 CREATE INDEX score_results_latest_per_pr ON score_results (tenant_id, repo, pr_number, scored_at DESC);
 
--- Row-level security on every table. FORCE applies it to the table owner too, so only a
--- real superuser (never a service) can read across tenants.
 ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenants FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON tenants

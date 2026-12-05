@@ -1,0 +1,44 @@
+dex:
+  enabled: false
+
+notifications:
+  enabled: false
+
+configs:
+  cm:
+    # db-migrate reads infra/db/migrations, outside its folder.
+    kustomize.buildOptions: --load-restrictor LoadRestrictionsNone
+    # Report child Application health so sync waves are really waited on.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil and obj.status.health ~= nil then
+        hs.status = obj.status.health.status
+        if obj.status.health.message ~= nil then
+          hs.message = obj.status.health.message
+        end
+      end
+      return hs
+  repositories:
+    kueue:
+      name: kueue
+      type: helm
+      url: registry.k8s.io/kueue/charts
+      enableOCI: "true"
+
+controller:
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+server:
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+repoServer:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+applicationSet:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+redis:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }

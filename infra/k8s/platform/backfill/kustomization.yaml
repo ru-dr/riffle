@@ -1,10 +1,8 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - repo-backfill.yaml # history backfill when a repo is enabled (ADR 0040)
+  - repo-backfill.yaml
 images:
-  # The pr-miner image (services/pr-miner), pushed by the images workflow. `python -m pr_miner backfill` is in the
-  # build of PR 226 (ADR 0040) and later.
   - name: pr-miner
-    newName: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/pr-miner
-    newTag: sha-81176703d1a0
+    newName: __IMAGE_REGISTRY__/pr-miner
+    newTag: __IMAGE_TAG__

@@ -1,5 +1,5 @@
 output "ids" {
-  description = "Secret id per key, e.g. { redis-auth = \"riffle-staging-redis-auth\" }: what External Secrets reads."
+  description = "Secret id per key, e.g. { redis-auth = \"riffle-prod-redis-auth\" }: what External Secrets reads."
   value       = { for k, s in google_secret_manager_secret.this : k => s.secret_id }
 }
 
@@ -9,6 +9,6 @@ output "set_by_hand" {
 }
 
 output "resource_ids" {
-  description = "Full resource id per key, for permissions (phase 9)."
+  description = "Full resource id per key, for permissions."
   value       = { for k, s in google_secret_manager_secret.this : k => s.id }
 }

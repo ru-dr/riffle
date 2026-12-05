@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (gitignored). Nothing here is secret; secrets go in Secret Manager.
+project_id        = "your-gcp-project"
+region            = "us-central1"
+environment       = "staging"
+github_repository = "your-github-user/riffle"
+state_bucket      = "YOUR-STATE-BUCKET"
+
+# Optional
+# alert_emails = ["oncall@example.com"]
+# team_members = ["user:you@example.com"]
+# db_people    = { you = { email = "you@example.com", database_roles = ["riffle_readonly"] } }

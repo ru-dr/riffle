@@ -1,0 +1,62 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pr-miner
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '4'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: __REPO_URL__
+    targetRevision: main
+    path: infra/k8s/charts/riffle-service
+    helm:
+      releaseName: pr-miner
+      valuesObject:
+        name: pr-miner
+        image:
+          repository: __IMAGE_REGISTRY__/pr-miner
+          tag: __IMAGE_TAG__
+        priorityClassName: riffle-workers
+        secrets: true
+        port: 8080
+        metricsPort: 9090
+        probes:
+          readinessPath: /readyz
+          livenessPath: /healthz
+        env:
+          GITHUB_APP_ID: '__GITHUB_APP_ID__'
+          CACHE_DIR: /tmp/pr-miner
+          WORKERS: '2'
+          TENANT_MAX_IN_FLIGHT: '1'
+          MINER_GIT_WORKERS: '2'
+          OPEN_PR_LIMIT: '200'
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+        autoscaling:
+          keda:
+            enabled: true
+            subscriptionEnv: SUBSCRIPTION_PR_MINER_PR_EVENTS
+            messagesPerReplica: 5
+            minReplicas: 1
+            maxReplicas: 3
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: riffle-workers
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true

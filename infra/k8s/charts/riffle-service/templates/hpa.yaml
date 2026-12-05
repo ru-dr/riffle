@@ -1,5 +1,4 @@
 {{- if .Values.autoscaling.hpa.enabled }}
-# More pods when CPU is high, never fewer than minReplicas (the warm replica).
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

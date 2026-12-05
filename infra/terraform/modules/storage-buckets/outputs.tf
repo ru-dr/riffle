@@ -1,5 +1,5 @@
 output "names" {
-  description = "Bucket name per key, e.g. { score-log = \"riffle-infra-platform-staging-score-log\" }."
+  description = "Bucket name per key, e.g. { score-log = \"<project>-<env>-score-log\" }."
   value       = { for k, b in google_storage_bucket.this : k => b.name }
 }
 

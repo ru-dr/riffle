@@ -1,0 +1,63 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: scorer
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '4'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: __REPO_URL__
+    targetRevision: main
+    path: infra/k8s/charts/riffle-service
+    helm:
+      releaseName: scorer
+      valuesObject:
+        name: scorer
+        image:
+          repository: __IMAGE_REGISTRY__/scorer
+          tag: __IMAGE_TAG__
+        priorityClassName: riffle-serving
+        port: 8080
+        metricsPort: 9090
+        probes:
+          readinessPath: /readyz
+          livenessPath: /healthz
+        cloudSql:
+          enabled: true
+        env:
+          MLFLOW_TRACKING_URI: http://mlflow.riffle-ml.svc:5000
+          MODEL_NAME: riffle-outcome-setup-g
+          MODEL_ALIAS: champion
+          MODEL_VARIANT: new_repos
+          WORKERS: '16'
+          TENANT_MAX_IN_FLIGHT: '4'
+        resources:
+          requests:
+            cpu: 500m
+            memory: 1Gi
+        autoscaling:
+          keda:
+            enabled: true
+            subscriptionEnv: SUBSCRIPTION_SCORER_PR_FEATURES
+            messagesPerReplica: 20
+            minReplicas: 1
+            maxReplicas: 10
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: riffle-serving
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true

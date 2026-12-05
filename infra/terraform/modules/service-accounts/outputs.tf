@@ -4,7 +4,7 @@ output "emails" {
 }
 
 output "kubernetes_annotations" {
-  description = "Annotation each Kubernetes service account needs (Helm values, phase 12): iam.gke.io/gcp-service-account = <email>."
+  description = "Annotation each Kubernetes service account needs: iam.gke.io/gcp-service-account = <email>."
   value       = { for k, sa in google_service_account.this : k => { "iam.gke.io/gcp-service-account" = sa.email } }
 }
 

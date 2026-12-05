@@ -51,7 +51,7 @@ variable "redis_version" {
 }
 
 variable "deletion_protection" {
-  description = "Refuse deleting the instance. Off in staging."
+  description = "Refuse deleting the instance. Recommended on in prod."
   type        = bool
 }
 

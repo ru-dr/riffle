@@ -1,11 +1,3 @@
-# Weekly `mlflow gc` (ADR 0030, Open): permanently removes runs that have been in the deleted state for more than
-# 30 days, with their files in the models bucket. promote-models (platform/training/promote.yaml) deletes old model
-# versions and marks their runs deleted; without this the files stay in the bucket. The 30 days are the window in
-# which a run deleted by mistake can still be restored (mlflow runs restore, or the UI).
-#
-# Same image, account, database and bucket as the server (mlflow.yaml): it reads Postgres through the proxy
-# sidecar and deletes run files through the server (MLFLOW_TRACKING_URI). Run it now:
-#   kubectl -n riffle-ml create job --from=cronjob/mlflow-gc mlflow-gc-now
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -34,7 +26,7 @@ spec:
             app.kubernetes.io/name: mlflow-gc
             app.kubernetes.io/part-of: riffle
         spec:
-          serviceAccountName: mlflow # Google account riffle-staging-mlflow: the mlflow database and the models bucket
+          serviceAccountName: mlflow # Google account riffle-__ENVIRONMENT__-mlflow: the mlflow database and the models bucket
           automountServiceAccountToken: false
           priorityClassName: riffle-workers
           restartPolicy: Never
@@ -70,10 +62,7 @@ spec:
               command: [mlflow, gc]
               args:
                 - --older-than=30d
-                - --backend-store-uri=postgresql+psycopg2://riffle-staging-mlflow%40riffle-infra-platform.iam@127.0.0.1:5432/mlflow
-                # Run files are mlflow-artifacts:/ URIs served by the server. MLflow's own instructions for a
-                # server with artifact proxying: set MLFLOW_TRACKING_URI, so gc resolves and deletes them through
-                # it (the network rules let mlflow-gc pods reach it); the destination is the server's own.
+                - --backend-store-uri=postgresql+psycopg2://riffle-__ENVIRONMENT__-mlflow%40__GCP_PROJECT__.iam@127.0.0.1:5432/mlflow
                 - --artifacts-destination=gs://$(BUCKET_MODELS)/mlflow
               envFrom:
                 - configMapRef: { name: riffle-platform-settings }

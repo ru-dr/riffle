@@ -9,7 +9,7 @@ variable "region" {
 }
 
 variable "name_prefix" {
-  description = "Prefix of every topic and subscription name, e.g. riffle-staging."
+  description = "Prefix of every topic and subscription name, e.g. riffle-prod."
   type        = string
 }
 

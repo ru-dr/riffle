@@ -1,0 +1,56 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: intake
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '4'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: __REPO_URL__
+    targetRevision: main
+    path: infra/k8s/charts/riffle-service
+    helm:
+      releaseName: intake
+      valuesObject:
+        name: intake
+        image:
+          repository: __IMAGE_REGISTRY__/intake
+          tag: __IMAGE_TAG__
+        # Distroless names its user (nonroot); runAsNonRoot needs the number.
+        runAsUser: 65532
+        priorityClassName: riffle-serving
+        secrets: true
+        port: 8080
+        metricsPort: 9090
+        probes:
+          readinessPath: /readyz
+          livenessPath: /healthz
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        autoscaling:
+          hpa:
+            enabled: true
+            minReplicas: 1
+            maxReplicas: 5
+            targetCPU: 70
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: riffle-serving
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true

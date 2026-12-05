@@ -1,0 +1,69 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: trainer
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '4'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: __REPO_URL__
+    targetRevision: main
+    path: infra/k8s/charts/riffle-service
+    helm:
+      releaseName: trainer
+      valuesObject:
+        name: trainer
+        image:
+          repository: __IMAGE_REGISTRY__/outcome-trainer
+          tag: __IMAGE_TAG__
+        replicas: 0
+        runAsUser: 10002            # the image's user riffle
+        priorityClassName: riffle-batch
+        port: 8081
+        metricsPort: 0              # /metrics is on 8081 with the API; nothing to scrape while at 0 replicas
+        probes:
+          readinessPath: /health
+          livenessPath: /health
+        pdb:
+          enabled: false            # 0 replicas by design
+        cloudSql:
+          enabled: true
+        env:
+          RIFFLE_DB_DSN: host=127.0.0.1 port=5432 dbname=riffle user=riffle-__ENVIRONMENT__-trainer@__GCP_PROJECT__.iam sslmode=disable
+          RIFFLE_DB_TABLE: mined_prs
+          RIFFLE_HISTORY_DAYS: '365'
+          MLFLOW_TRACKING_URI: http://mlflow.riffle-ml.svc:5000
+          RIFFLE_WORK_DIR: /tmp/trainer   # the root filesystem is read-only; /tmp is the writable volume
+          HOME: /tmp
+          RIFFLE_THREADS: '8'
+        resources:
+          requests:
+            cpu: "8"
+            memory: 32Gi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: riffle-ml
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true
+    - RespectIgnoreDifferences=true
+  # Scaled by hand between runs; self-heal must not undo it.
+  ignoreDifferences:
+  - group: apps
+    kind: Deployment
+    name: trainer
+    jsonPointers:
+    - /spec/replicas
