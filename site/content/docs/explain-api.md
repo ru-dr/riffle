@@ -4,7 +4,7 @@ network policy lets only the dashboard reach it. The dashboard checks the
 user's session and access before calling.
 
 > The scorer never calls it. Reasons are written by the scorer itself; this
-> endpoint only adds the optional AI summary (ADR 0038).
+> endpoint only adds the optional AI summary.
 
 ## Request
 

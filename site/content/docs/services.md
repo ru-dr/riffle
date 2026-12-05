@@ -5,7 +5,7 @@ separate processes, and why no service reaches into another's storage.
 | Service | Language | Owns | Allowed to fail? |
 | --- | --- | --- | --- |
 | `intake` | Go | Webhook verification, deduplication, publishing | No: GitHub allows 10 seconds |
-| `pr-miner` | Python | The PR as a row of the miner's dataset, made by the miner's own code | Slow is fine; a failure is retried, then the PR is left unranked |
+| `pr-miner` | Python | The PR as a row of the miner's dataset, made by the miner's own code; the history backfill | Slow is fine; a failure is retried, then the PR is left unranked |
 | `scorer` | Python | History, model, ranking, writing the result, SHAP reasons | No: an unranked PR is a broken promise |
 | `scorelog-writer` | Python | The score log, encrypted per tenant | Yes: rows wait in the queue |
 | `outcome-labeler` | Python | What happened to each PR, as labels in `mined_prs` | Yes: labels arrive later |
@@ -15,8 +15,8 @@ separate processes, and why no service reaches into another's storage.
 | `trainer` | Python | Repo models on request and on schedule | Yes: the current model keeps serving |
 
 Everything that crosses a boundary is defined in [contracts](/docs/architecture/contracts).
-The operator's view of all of them, with runbooks, is the
-[handbook](https://github.com/ru-dr/riffle/blob/main/docs/handbook.md).
+Each service's README in `services/` lists its settings, metrics and how
+to run it.
 
 ## intake
 
@@ -69,7 +69,7 @@ short summary and review checklist. See [Explanations](/docs/concepts/explanatio
 ## app-github
 
 Posts one check run named Riffle on each PR's head commit, always neutral,
-showing the band only (ADR 0020). An unranked PR gets a neutral check that
+showing the band only. An unranked PR gets a neutral check that
 says why. See [GitHub App](/docs/integrations/github).
 
 ## app
@@ -85,6 +85,17 @@ Continues the global model on one repository's PRs to make that repository's
 own model, on request or when the daily health check marks it due. It never
 promotes a version itself. See [Model lifecycle](/docs/architecture/model-lifecycle).
 
+## Scheduled jobs
+
+| Job | When | What it does |
+| --- | --- | --- |
+| `repo-backfill` | Every 5 minutes | Mines a newly enabled repository's recent history and rescores its open PRs, with the pr-miner image. See [History backfill](/docs/architecture/backfill) |
+| `model-health`, `promote-models`, `retrain-models` | Daily | Drift and live skill, promotion and rollback, retraining of due repository models |
+| `retrain-dispatch` | Hourly | Starts a retrain Job when someone pressed "Retrain now"; otherwise nothing runs |
+| `global-training` | Weekly, once a data release is published | Trains the global model |
+
+See [Model lifecycle](/docs/architecture/model-lifecycle).
+
 ## Supporting infrastructure
 
 | Component | Used for |
@@ -93,7 +104,8 @@ promotes a version itself. See [Model lifecycle](/docs/architecture/model-lifecy
 | Redis (Memorystore) | intake's delivery claims |
 | Pub/Sub | The event bus, with a dead-letter topic per subscription |
 | MLflow | Model registry; `@champion` decides what serves |
-| Kueue | The bounded pool every training Job goes through |
+| Kueue | The bounded pool every training Job goes through: regular nodes first, then Spot |
+| Argo Workflows | Per-tenant workflow templates, such as `tenant-backfill` |
 | KEDA | Scales the queue workers on their subscription's backlog |
 | Argo CD | Deploys the cluster from git |
 | Loki, Grafana, Alloy | Logs and dashboards |

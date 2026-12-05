@@ -1,23 +1,39 @@
-Riffle is self-hosted: it runs in your infrastructure, and code, diffs and
-author identities never leave it. Outcome sharing is off by default.
+Riffle is self-hosted: it runs in your own Google Cloud project, and code,
+diffs and author identities never leave it. Outcome sharing is off by
+default.
 
-Today one environment exists, `staging`, on Google Cloud. Terraform
-(`infra/terraform`) creates the cloud resources, and Argo CD deploys what runs
-in the cluster from `infra/k8s` on every merge to `main`. A local Docker
-Compose stack for the services, and a production environment, are not built
-yet. How to deploy, pause and operate it is in the
-[handbook](https://github.com/ru-dr/riffle/blob/main/docs/handbook.md).
+## Installing
+
+The setup wizard (`./setup.sh`, or `make setup`) is the way to install; see
+[Quickstart](/docs/getting-started/quickstart). It drives the same steps you
+can run by hand, which `infra/README.md` documents one by one:
+
+| Step | What | Where |
+| --- | --- | --- |
+| 1 | A Terraform state bucket | `gcloud storage buckets create` |
+| 2 | The cloud platform | `infra/terraform/envs/platform`, from `terraform.tfvars.example` and `backend.hcl.example` |
+| 3 | The secrets Terraform cannot make: the App's private key and client secret, and the LLM key | Secret Manager, `riffle-<env>-*` |
+| 4 | The images, built at one commit | The `images` workflow, with the repository variables `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_CI_IMAGES_SERVICE_ACCOUNT` and `GCP_IMAGE_REGISTRY` |
+| 5 | Your values filled into the manifests | `infra/config.env` (from `config.env.example`) and `infra/configure.sh` |
+| 6 | Argo CD and its root Application | `infra/terraform/envs/bootstrap` |
+
+Argo CD then deploys everything in the cluster from `infra/k8s/apps` in your
+fork, one Application per component, in sync waves. To deploy a new build,
+set `IMAGE_TAG` in `infra/config.env` to the tag the images workflow
+printed, run `infra/configure.sh` again, and push.
 
 ## What runs
 
 | Layer | Components |
 | --- | --- |
 | Services | `intake`, `pr-miner`, `scorer`, `scorelog-writer`, `outcome-labeler`, `app-github`, the dashboard and installation worker, and optionally the `explainer` |
+| Scheduled work | The history backfill, model health, promotion and retraining (see [Model lifecycle](/docs/architecture/model-lifecycle)) |
 | Cluster | GKE Autopilot, one region, private nodes |
-| State | Cloud SQL Postgres 17 (private address only), Memorystore Redis, Cloud Storage buckets |
+| State | Cloud SQL Postgres (private address only), Memorystore Redis, Cloud Storage buckets |
 | Messaging | Pub/Sub, with a dead-letter topic per subscription |
 | Keys | Cloud KMS for each tenant's data key; Secret Manager for credentials |
-| Models | MLflow, with scheduled health checks, promotion and retraining under Kueue |
+| Models | MLflow, with training bounded by Kueue |
+| Workflows | Argo Workflows, for per-tenant templates such as `tenant-backfill` |
 | Autoscaling | KEDA on each queue's backlog; a CPU autoscaler for intake |
 | Observability | Loki, Grafana, Alloy and Tempo in the cluster; alerts in Cloud Monitoring |
 
@@ -28,6 +44,20 @@ reached with `kubectl port-forward`.
 Services log in to the database and the cloud as their own Google service
 accounts, with no passwords or key files. People get a read-only database
 role that is still bound by row-level security.
+
+## Configuration values
+
+`infra/config.env` holds what the manifests need; none of it is secret.
+
+| Setting | Meaning |
+| --- | --- |
+| `REPO_URL` | The Git URL Argo CD deploys from (your fork) |
+| `GCP_PROJECT`, `GCP_REGION`, `ENVIRONMENT` | As in `terraform.tfvars`; resources are named `riffle-<ENVIRONMENT>-*` |
+| `IMAGE_REGISTRY` | Optional; defaults to the registry Terraform made |
+| `IMAGE_TAG` | The images workflow's tag, `sha-<12 characters>` |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID` | From the GitHub App's settings page |
+| `APP_BASE_URL` | Public URL of the dashboard |
+| `LLM_ENABLED`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_FALLBACK_MODELS` | The optional explainer |
 
 ## Data you keep
 
@@ -44,4 +74,6 @@ values.
 
 The explainer is optional and off by default. Without it, every ranked pull
 request still has its reasons from the scorer, and ranking is unaffected: the
-LLM is never on the correctness path. See [LLM providers](/docs/integrations/llm-providers).
+LLM is never on the scoring path. The secret `riffle-<env>-llm-api-key` must
+still exist; any text will do. See
+[LLM providers](/docs/integrations/llm-providers).

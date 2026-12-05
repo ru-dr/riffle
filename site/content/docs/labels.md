@@ -2,8 +2,6 @@ A model can only learn what it is shown. The labels decide what "a bad change"
 and "a change that won't land" mean, and maturity decides when an outcome is
 old enough to count.
 
-> **Accepted.** Both targets are recorded and accepted.
-
 Riffle learns two things from the same mined history, and never mixes them
 into one label:
 

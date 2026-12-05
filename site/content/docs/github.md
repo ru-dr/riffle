@@ -20,13 +20,13 @@ The App must subscribe to these events. Intake ignores everything else.
 | Pull requests: read | The PR, its files and diff, for mining and for the dashboard |
 | Checks: read and write | Posting the Riffle check run; reading CI |
 | Commit statuses: read | The CI panel on the dashboard |
+| Contents: read | The pr-miner, the outcome labeller and the history backfill clone each repository and read its commits as the App |
 | Metadata: read | Required by GitHub |
 | Organisation members: read | The Settings page's check that the user is an organisation owner |
 
-The pr-miner, the outcome labeller and the history backfill also read each
-repository as the App (a clone, the PR timeline, commits and CI), so the App
-needs read access to repository contents as well. The complete permission set
-of the staging App is not yet recorded in one place in the repository.
+The App subscribes to the events above, and "Expire user authorization
+tokens" is on. The [setup wizard](/docs/getting-started/quickstart) can
+create the App for you through GitHub's manifest flow.
 
 Each installation must accept a permission when it is added. Without
 Checks write, no check run appears; without Members read, the Settings page is
@@ -43,15 +43,15 @@ One check run named **Riffle** on each PR's head commit:
 
 The conclusion is always neutral, so the check never blocks a merge. Only the
 band is shown: the score, the probabilities and the reasons stay on the
-dashboard (ADR 0020). A later push gets a new check on its new head commit; a
+dashboard. A later push gets a new check on its new head commit; a
 redelivered or older result never brings an old band back.
 
 ## Signing in
 
 The dashboard uses the App's own OAuth (a user-to-server token), so GitHub
 limits every call to what both the user and the App may read. The App's
-settings need the callback URL `<base>/app/auth/callback`, the setup URL
-`<base>/app/setup` with "Redirect on update" on, and "Expire user
+settings need the callback URL `<APP_BASE_URL>/auth/callback`, the setup URL
+`<APP_BASE_URL>/setup` with "Redirect on update" on, and "Expire user
 authorization tokens" on.
 
 ## Webhook delivery

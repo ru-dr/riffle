@@ -1,6 +1,6 @@
 The pr-miner turns each pull request event into the row the model was
 trained on: a row of the `mined_dataset` contract, made by the repo miner's
-own code, published as a `PrFeatures` message for the scorer (ADR 0027).
+own code, published as a `PrFeatures` message for the scorer.
 
 ```mermaid
 %% caption: The pr-miner between intake and the scorer
@@ -38,7 +38,7 @@ leaves that PR unranked with `invalid_input`.
 
 The diff mined is the PR at the event's head commit against where it forked
 from its base. For an `opened` event that is exactly the at-open state the
-model was trained on (ADR 0010).
+model was trained on.
 
 ## What it never does
 
@@ -49,15 +49,24 @@ model was trained on (ADR 0010).
 - **It never fills a gap with zero.** An open PR's outcome fields are null,
   and any column whose input is missing stays null.
 
-## Known gaps
+## Repository-wide columns
+
+The maintainer and repository-wide columns (for example
+`repo_outside_merge_rate`) need the history state a batch run keeps. The
+[history backfill](/docs/architecture/backfill) writes that state, with the
+repository's earlier rows, to the snapshots bucket (`BUCKET_SNAPSHOTS`); the
+pr-miner downloads it, so live rows get those columns from the batch miner's
+own code, as training rows did. For a repository not backfilled yet, or
+without the bucket, the columns stay null: the model accepts nulls, and a null
+is never turned into zero.
+
+## Known limits
 
 - Repository copies live in the pod's temporary disk, so a new pod clones
   each repository again before its first PR.
-- The maintainer and repository-wide columns (for example
-  `repo_outside_merge_rate`) need the history state a batch run keeps. Until
-  that state is written for live repositories, those columns are null for
-  live rows while training rows had them. The model accepts nulls, but this is
-  a gap between training and serving (ADR 0027, Open).
+- One tenant's messages are handled one at a time (`TENANT_MAX_IN_FLIGHT`);
+  more are redelivered later, so one busy installation cannot starve the
+  rest.
 
 The full list of settings, metrics and columns is in
 `services/pr-miner/README.md`. The miner itself is documented on

@@ -29,24 +29,11 @@ export const SECTIONS: DocSection[] = [
   {
     id: "getting-started",
     title: "Getting started",
-    blurb: "What Riffle does, how a pull request moves through it, and how to run it locally.",
+    blurb: "What Riffle does, how a pull request moves through it, and how to install it.",
     pages: [
       { slug: "getting-started/introduction", title: "Introduction", description: "A review queue ordered by risk, learned from your repository's own history.", file: "introduction.md" },
       { slug: "getting-started/how-it-works", title: "How it works", description: "The path of one pull request, from webhook to ranked queue.", file: "how-it-works.md" },
-      { slug: "getting-started/quickstart", title: "Quickstart", description: "Run the local stack and score a fixture pull request.", file: "quickstart.md" },
-      {
-        slug: "getting-started/installation",
-        title: "Installation",
-        description: "Install the GitHub App on an organisation or a single repository.",
-        status: "draft",
-        outline: [
-          "Installing the GitHub App, organisation-wide or per repository",
-          "Permissions requested, and why each is needed",
-          "Webhook events subscribed",
-          "Verifying the installation in shadow mode",
-          "Uninstalling, and what data is removed",
-        ],
-      },
+      { slug: "getting-started/quickstart", title: "Quickstart", description: "Install Riffle with the setup wizard, or run the local stack to work on it.", file: "quickstart.md" },
     ],
   },
   {
@@ -55,10 +42,10 @@ export const SECTIONS: DocSection[] = [
     blurb: "The ideas the ranking rests on: bands, the model, labels, and the invariants that bound it.",
     pages: [
       { slug: "concepts/rank-bands", title: "Rank bands", description: "The three bands every pull request lands in, and how they are cut.", file: "rank-bands.md" },
-      { slug: "concepts/model", title: "The model", description: "One global model from the first pull request, with a per-repository layer that earns its weight.", status: "accepted", file: "model.md" },
-      { slug: "concepts/labels", title: "Labels and maturity", description: "What counts as a bad change, and when an outcome is old enough to learn from.", status: "proposed", file: "labels.md" },
+      { slug: "concepts/model", title: "The model", description: "One global model from the first pull request, and a repository's own model once it earns it.", file: "model.md" },
+      { slug: "concepts/labels", title: "Labels and maturity", description: "What counts as a bad change, and when an outcome is old enough to learn from.", file: "labels.md" },
       { slug: "concepts/invariants", title: "Invariants", description: "Nine rules that outrank the tests, and where each is held.", file: "invariants.md" },
-      { slug: "concepts/explanations", title: "Explanations", description: "SHAP reasons for every ranked PR, and an optional AI summary written only when asked.", status: "accepted", file: "explanations.md" },
+      { slug: "concepts/explanations", title: "Explanations", description: "SHAP reasons for every ranked PR, and an optional AI summary written only when asked.", file: "explanations.md" },
       {
         slug: "concepts/holdout-and-lift",
         title: "Holdout and lift",
@@ -137,11 +124,11 @@ export const SECTIONS: DocSection[] = [
     pages: [
       { slug: "architecture/services", title: "Services", description: "What each service owns, and where each one is allowed to fail.", file: "services.md" },
       { slug: "architecture/contracts", title: "Contracts", description: "The JSON shapes that cross every service boundary.", file: "contracts.md" },
-      { slug: "architecture/pr-miner", title: "PR miner", description: "Each live pull request as the row the model was trained on, made by the miner's own code.", status: "accepted", file: "pr-miner.md" },
-      { slug: "architecture/outcome-labeler", title: "Outcome labeller", description: "What happened to each pull request, written as labels with the miner's rules.", status: "accepted", file: "outcome-labeler.md" },
+      { slug: "architecture/pr-miner", title: "PR miner", description: "Each live pull request as the row the model was trained on, made by the miner's own code.", file: "pr-miner.md" },
+      { slug: "architecture/outcome-labeler", title: "Outcome labeller", description: "What happened to each pull request, written as labels with the miner's rules.", file: "outcome-labeler.md" },
       { slug: "architecture/dashboard", title: "Dashboard", description: "The ranked queue, the PR page, settings, and who may see and change what.", file: "dashboard.md" },
-      { slug: "architecture/model-lifecycle", title: "Model lifecycle", description: "Health checks, promotion, rollback and retraining, on a daily schedule.", status: "accepted", file: "model-lifecycle.md" },
-      { slug: "architecture/backfill", title: "History backfill", description: "A newly enabled repository's recent history, mined so it does not start from nothing.", status: "proposed", file: "backfill.md" },
+      { slug: "architecture/model-lifecycle", title: "Model lifecycle", description: "Health checks, promotion, rollback and retraining: daily, and on request with Retrain now.", file: "model-lifecycle.md" },
+      { slug: "architecture/backfill", title: "History backfill", description: "A newly enabled repository's recent history, mined so it does not start from nothing.", file: "backfill.md" },
       { slug: "architecture/repo-miner", title: "Repo miner", description: "The training-data miner: its three tables, how to run it, and every setting.", source: "../pipelines/ingestion/repo_miner/README.md" },
     ],
   },
@@ -220,8 +207,8 @@ export const SECTIONS: DocSection[] = [
     title: "Operations",
     blurb: "Running Riffle yourself: environments, and what to watch once it is live.",
     pages: [
-      { slug: "operations/self-hosting", title: "Self-hosting", description: "Environments, dependencies, and what runs where.", file: "self-hosting.md" },
-      { slug: "operations/observability", title: "Observability", description: "The metrics and logs that tell you Riffle is healthy.", file: "observability.md" },
+      { slug: "operations/self-hosting", title: "Self-hosting", description: "How an installation is set up, what runs where, and the values you choose.", file: "self-hosting.md" },
+      { slug: "operations/observability", title: "Observability", description: "The metrics, logs and dashboards that tell you Riffle is healthy.", file: "observability.md" },
       {
         slug: "operations/upgrading",
         title: "Upgrading",
@@ -241,7 +228,7 @@ export const SECTIONS: DocSection[] = [
     title: "Reference",
     blurb: "Terms defined once, every source cited, and what is changing.",
     pages: [
-      { slug: "reference/glossary", title: "Glossary", description: "Tenant, rank band, promotion, fallback, drift.", file: "glossary.md" },
+      { slug: "reference/glossary", title: "Glossary", description: "Tenant, rank band, promotion, fallback, drift, backfill.", file: "glossary.md" },
       { slug: "reference/dataset-plan", title: "Dataset plan: 100 repositories", description: "The next model's corpus: 100 repositories, 2,919,190 pull requests measured, and how they split.", status: "proposed", file: "dataset-plan.md" },
       { slug: "reference/sources", title: "Sources", description: "Every figure, dataset and paper these docs rely on, and what each is used for.", file: "sources.md" },
       { slug: "reference/diagrams", title: "Writing diagrams", description: "Draw a diagram in Mermaid; the site renders it in its own theme.", file: "diagrams.md" },

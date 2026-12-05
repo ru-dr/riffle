@@ -1,8 +1,7 @@
 Start from one delivery ID. Every service logs it, so in Grafana (Explore,
 Loki) `{namespace=~"riffle-.*"} | delivery_id="<id>"` shows one pull
 request's whole path. The dashboard's PR page shows the same lines as
-"Activity". The full runbooks are in the
-[handbook](https://github.com/ru-dr/riffle/blob/main/docs/handbook.md#runbooks).
+"Activity".
 
 ## Pull requests not scored
 

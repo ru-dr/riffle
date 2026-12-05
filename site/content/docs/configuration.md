@@ -5,8 +5,8 @@ into `model_version`.
 
 ## On the dashboard
 
-Some settings are edited on the dashboard's Settings page instead of a file
-(ADR 0036). Only the account's owner, or an owner of the organisation on
+Some settings are edited on the dashboard's Settings page instead of a file.
+Only the account's owner, or an owner of the organisation on
 GitHub, can save them; everyone else sees them read-only.
 
 | Setting | Key | Default |

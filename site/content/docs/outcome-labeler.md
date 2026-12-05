@@ -1,7 +1,7 @@
 The outcome labeller records what happened to each of a tenant's pull
 requests: merged or not and why, reverted, hotfixed, broke CI on merge. It
 writes these as the label columns of `mined_prs`, the table the trainer
-learns from and the health check measures live accuracy on (ADR 0033).
+learns from and the health check measures live accuracy on.
 
 ```mermaid
 %% caption: From GitHub events to labels

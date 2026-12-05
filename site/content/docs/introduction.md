@@ -3,9 +3,6 @@ pull request opens, Riffle scores the change and places it in one of three
 [rank bands](/docs/concepts/rank-bands), with a short explanation of what to
 check first.
 
-> **Riffle is in development.** The architecture, contracts and invariants on
-> these pages are settled; the implementation is in progress.
-
 ## The problem
 
 AI coding agents made writing code cheap. Reviewing it did not get cheaper. The
@@ -40,6 +37,7 @@ repository's own merge, revert and follow-up-fix history, on top of
 
 ## Where to go next
 
+- [Quickstart](/docs/getting-started/quickstart): install Riffle with the setup wizard.
 - [How it works](/docs/getting-started/how-it-works): the path of one pull request.
 - [Rank bands](/docs/concepts/rank-bands): what each band means and how it is cut.
 - [Configuration](/docs/configuration/overview): tune bands, floors and routing per repository.

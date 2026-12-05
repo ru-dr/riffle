@@ -1,7 +1,7 @@
 Every ranked pull request gets reasons: which of its inputs pushed its rank
 up or down, in plain words. An AI summary of those reasons is optional, off
 by default, and written only when someone asks for it. Neither can change a
-score (ADRs 0034, 0035 and 0038).
+score.
 
 ## Reasons, from the scorer
 
@@ -54,7 +54,7 @@ per score either: only a click sends anything.
 ## Where explanations are shown
 
 Only on the dashboard. The check run on GitHub shows the band and nothing
-else (ADR 0020).
+else.
 
 ## Providers
 

@@ -14,8 +14,8 @@ read-only transaction.
 | Sign in | GitHub sign-in through the App's own OAuth; then the installations you can access, or "install the App" |
 | Queue | The latest score of each open PR, highest rank first, one list per ranking mode; band, the three outcome probabilities, CI state, size and age. Filters by repository and band. Unranked PRs follow with their reason |
 | Pull request | How the rank and band were computed, the attribution graph and top reasons, the AI summary when asked for, the diff, CI, the services' log activity for this PR, and the score history |
-| Repositories | The installation's repositories and how much was scored in each |
-| Settings | Ranking mode, band shares, scored PRs before bands start, each repository on or off, the AI summary opt-in, the plan. A live preview recomputes the open PRs' bands |
+| Repositories | The installation's repositories, how much was scored in each, and each one's [history backfill](/docs/architecture/backfill): queued, running, done with how many PRs, or failed with the error |
+| Settings | Ranking mode, band shares, scored PRs before bands start, each repository on or off, the AI summary opt-in, the plan. A live preview recomputes the open PRs' bands. The Model section shows which model serves each repository, its live skill, calibration and drift, its last and next retrain, and a "Retrain now" button per repository |
 
 ## Who may see and change what
 
@@ -28,7 +28,7 @@ read-only transaction.
   the page is read-only.
 - **Settings never change what the model sees.** They change the order and
   the bands only. A repository turned off is still scored and listed,
-  unranked with `repo_disabled` (ADR 0036). The scorer applies a change within
+  unranked with `repo_disabled`. The scorer applies a change within
   a minute.
 
 The session is one encrypted cookie holding the user's GitHub token, which
@@ -39,9 +39,9 @@ lasts eight hours. The App's private key is never used by the dashboard.
 Each installation is on `free` or `pro`. Free ranks five of its enabled
 repositories with the global model and shows 30 days of score history; pro
 ranks every repository, uses a repository's own model when one is
-registered, and shows 365 days. PRs of repositories outside the plan are
-still listed, unranked. There is no billing yet: a plan is set by an
-administrator in the database.
+registered (and can ask for one to be retrained now), and shows 365 days.
+PRs of repositories outside the plan are still listed, unranked. Riffle has
+no billing: the operator sets a plan in the database.
 
 ## Installing and uninstalling
 
@@ -52,13 +52,13 @@ administrator in the database.
 | Suspended, unsuspended | The tenant's status follows |
 | Repositories added or removed | The `repos` rows follow |
 
-Deleting a tenant's data after the 30-day grace period is not built yet
-(ADR 0032).
+Deleting a tenant's data after the 30-day grace period is not automated
+yet.
 
-## Not built yet
+## Limits
 
-- PR comments, teams and roles inside Riffle, billing, an audit log of
-  settings changes, and metrics for the dashboard itself.
+- There are no PR comments, teams or roles inside Riffle, no audit log of
+  settings changes, and no metrics for the dashboard itself.
 - Of the organisation configuration, only the keys on the Settings page are
   per installation; the rest use their defaults.
 

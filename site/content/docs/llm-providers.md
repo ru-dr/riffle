@@ -8,6 +8,12 @@ the scoring path, and Riffle ranks every pull request with no LLM at all.
 | `anthropic` (default) | Claude, through the Anthropic Messages API (`ANTHROPIC_API_KEY`, `LLM_MODEL`) |
 | `openai_compatible` | Any OpenAI-compatible chat completions API at `LLM_BASE_URL`, with `LLM_MODEL` tried first and `LLM_FALLBACK_MODELS` after it |
 
+The operator sets these in `infra/config.env` (`LLM_ENABLED=true` turns the
+explainer on) and puts the provider's key in one Secret Manager secret,
+`riffle-<env>-llm-api-key`, which the explainer receives as both
+`ANTHROPIC_API_KEY` and `LLM_API_KEY`. The setup wizard asks whether to turn
+the LLM on; with it off, the secret holds any placeholder text.
+
 With `openai_compatible`, a rate limit, a server error, a timeout or an empty
 answer moves on to the next model. All models go to the one `LLM_BASE_URL`.
 

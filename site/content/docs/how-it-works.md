@@ -46,9 +46,9 @@ so scoring is idempotent: the same delivery ID can never produce two scores.
 the scorer writes its top SHAP reasons as template sentences and an
 attribution, time-boxed; the dashboard draws the attribution as one radial
 graph from every input through its group and the three outcomes to the rank,
-whose parts add up exactly to the score (ADR 0035). The optional AI summary is written by the explainer only when someone clicks
-"Ask AI" on the PR page, for installations that opted in (ADR 0038). Either can be missing and the rank is still valid. Reasons are
-shown only on the dashboard, never on GitHub (ADR 0020).
+whose parts add up exactly to the score. The optional AI summary is written by the explainer only when someone clicks
+"Ask AI" on the PR page, for installations that opted in. Either can be missing and the rank is still valid. Reasons are
+shown only on the dashboard, never on GitHub.
 
 ## What each pull request produces
 
