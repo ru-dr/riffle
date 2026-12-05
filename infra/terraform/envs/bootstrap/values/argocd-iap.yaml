@@ -1,0 +1,7 @@
+# Added when the platform has iap_enabled: Argo CD at /argocd behind IAP (infra/k8s/platform/gateway/iap).
+# Port-forward then: kubectl -n argocd port-forward svc/argocd-server 8080:80, http://localhost:8080/argocd
+configs:
+  params:
+    server.insecure: true
+    server.rootpath: /argocd
+    server.basehref: /argocd

@@ -202,3 +202,34 @@ variable "state_bucket" {
   description = "The Terraform state bucket (created by hand); team members may read it."
   type        = string
 }
+
+variable "iap_enabled" {
+  description = "Put Grafana (/grafana) and Argo CD (/argocd) behind Identity-Aware Proxy on the load balancer. Needs HTTPS and a hand-made OAuth client (infra/README.md, Admin tools behind IAP)."
+  type        = bool
+  default     = false
+}
+
+variable "iap_members" {
+  description = "Who may pass IAP, e.g. [\"user:a@example.com\", \"group:ops@example.com\"]. Granted roles/iap.httpsResourceAccessor on the project."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for m in var.iap_members : can(regex("^(user|group|serviceAccount|domain):", m))])
+    error_message = "Every iap_members entry must start with user:, group:, serviceAccount: or domain:."
+  }
+}
+
+variable "iap_oauth_client_id" {
+  description = "Client ID of the OAuth client created by hand in the console (APIs & Services > Credentials). Also IAP_OAUTH_CLIENT_ID in infra/config.env."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "iap_oauth_client_secret" {
+  description = "Secret of that OAuth client; stored in Secret Manager as <name>-iap-oauth-client-secret."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

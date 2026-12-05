@@ -121,3 +121,8 @@ output "alert_policies" {
   description = "Cloud Monitoring alert policies."
   value       = module.monitoring.alert_policies
 }
+
+output "iap_enabled" {
+  description = "Admin tools behind IAP; envs/bootstrap then serves Argo CD under /argocd."
+  value       = var.iap_enabled
+}

@@ -127,10 +127,11 @@ module "identity" {
       description = "Stores traces in the tempo bucket"
       buckets     = { tempo = "roles/storage.objectUser" }
     }
+    # Also reads the IAP client secret when iap_enabled (infra/k8s/platform/gateway/iap).
     grafana = {
       namespace     = "observability"
       description   = "Dashboards; reads metrics from Managed Prometheus through Cloud Monitoring"
-      secrets       = ["grafana-admin"]
+      secrets       = concat(["grafana-admin"], var.iap_enabled ? ["iap-oauth-client-secret"] : [])
       project_roles = ["roles/monitoring.viewer"]
     }
     keda = {

@@ -1,0 +1,71 @@
+# IAP on each admin backend. The OAuth client is created by hand (see infra/README.md); its secret comes
+# from Secret Manager (riffle-<env>-iap-oauth-client-secret) through client-secret.yaml, key "key".
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: grafana
+  namespace: observability
+spec:
+  default:
+    securityPolicy: riffle-__ENVIRONMENT__-edge
+    iap:
+      enabled: true
+      clientID: __IAP_OAUTH_CLIENT_ID__
+      oauth2ClientSecret:
+        name: iap-oauth-client
+  targetRef:
+    group: ""
+    kind: Service
+    name: grafana
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: argocd-server
+  namespace: argocd
+spec:
+  default:
+    securityPolicy: riffle-__ENVIRONMENT__-edge
+    iap:
+      enabled: true
+      clientID: __IAP_OAUTH_CLIENT_ID__
+      oauth2ClientSecret:
+        name: iap-oauth-client
+  targetRef:
+    group: ""
+    kind: Service
+    name: argocd-server
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: grafana
+  namespace: observability
+spec:
+  default:
+    config:
+      type: HTTP
+      httpHealthCheck:
+        requestPath: /grafana/api/health # Grafana serves everything under /grafana
+        port: 3000
+  targetRef:
+    group: ""
+    kind: Service
+    name: grafana
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: argocd-server
+  namespace: argocd
+spec:
+  default:
+    config:
+      type: HTTP
+      httpHealthCheck:
+        requestPath: /healthz
+        port: 8080 # argocd-server runs with server.insecure: TLS ends at the load balancer
+  targetRef:
+    group: ""
+    kind: Service
+    name: argocd-server

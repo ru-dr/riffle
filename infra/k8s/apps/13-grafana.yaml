@@ -26,6 +26,11 @@ spec:
             cpu: 100m
             memory: 128Mi
         grafana.ini:
+          # Served under /grafana so the optional IAP route (platform/gateway/iap) needs no rewrite.
+          # Port-forward: http://localhost:3000/grafana/
+          server:
+            root_url: '%(protocol)s://%(domain)s:%(http_port)s/grafana/'
+            serve_from_sub_path: true
           analytics:
             reporting_enabled: false
             check_for_updates: false

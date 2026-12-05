@@ -1,0 +1,44 @@
+# Path-based: /grafana and /argocd on the shared Gateway. Both tools serve under these paths
+# (Grafana: serve_from_sub_path in apps/13-grafana.yaml; Argo CD: server.rootpath, set by
+# terraform/envs/bootstrap when the platform has iap_enabled), so no rewrite is needed.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: admin-tools
+  namespace: riffle-serving # the Gateway only accepts routes from gateway-access namespaces
+spec:
+  parentRefs:
+    - name: riffle
+      namespace: riffle-gateway
+      sectionName: https # IAP needs HTTPS: only with the tls component (configure.sh enforces it)
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: /grafana }
+      backendRefs:
+        - { name: grafana, namespace: observability, port: 80 }
+    - matches:
+        - path: { type: PathPrefix, value: /argocd }
+      backendRefs:
+        - { name: argocd-server, namespace: argocd, port: 80 }
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: admin-tools-route
+  namespace: observability
+spec:
+  from:
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: riffle-serving }
+  to:
+    - { group: "", kind: Service, name: grafana }
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: admin-tools-route
+  namespace: argocd
+spec:
+  from:
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: riffle-serving }
+  to:
+    - { group: "", kind: Service, name: argocd-server }

@@ -17,3 +17,9 @@ state_bucket      = "YOUR-STATE-BUCKET"
 # alert_webhook_url           = "https://hooks.example.com/riffle?token=..."
 # team_members = ["user:you@example.com"]
 # db_people    = { you = { email = "you@example.com", database_roles = ["riffle_readonly"] } }
+
+# Optional: Grafana and Argo CD behind Identity-Aware Proxy (needs HTTPS; see infra/README.md).
+# iap_enabled         = true
+# iap_members         = ["user:you@example.com", "group:ops@example.com"]
+# iap_oauth_client_id = "123-abc.apps.googleusercontent.com" # OAuth client made by hand in the console
+# Pass the secret as TF_VAR_iap_oauth_client_secret rather than writing it here.

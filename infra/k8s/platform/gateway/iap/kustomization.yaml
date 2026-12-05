@@ -1,0 +1,8 @@
+# Admin tools (Grafana, Argo CD) behind Identity-Aware Proxy. Off by default: configure.sh adds this
+# component when IAP_ENABLED=true, always after tls (IAP needs HTTPS; the route uses the https listener).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - routes.yaml
+  - backend-policies.yaml
+  - client-secret.yaml

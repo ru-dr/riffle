@@ -13,7 +13,11 @@ resource "helm_release" "argocd" {
   chart            = "argo-cd"
   version          = var.argocd_chart_version
 
-  values = [file("${path.module}/values/argocd.yaml")]
+  values = concat(
+    [file("${path.module}/values/argocd.yaml")],
+    # Behind IAP: served at /argocd over plain HTTP (TLS ends at the load balancer).
+    try(local.platform.iap_enabled, false) ? [file("${path.module}/values/argocd-iap.yaml")] : [],
+  )
 
   wait    = true
   timeout = 900

@@ -102,6 +102,7 @@ and run it again: it rewrites every image tag. `infra/configure.sh --check` list
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID` | From the GitHub App's settings page; not secret |
 | `PUBLIC_DOMAIN`, `CERTMAP_NAME` | Optional [HTTPS](#https); empty `PUBLIC_DOMAIN` means HTTP only on the IP. `CERTMAP_NAME` defaults to `riffle-<env>-certmap` (output `certificate_map`) |
 | `APP_BASE_URL` | Public URL of the dashboard, `<public_url>/app`: `http://<ingress_ip>/app` without a domain, `https://<domain>/app` with one (the default when `PUBLIC_DOMAIN` is set). Set the App's callback URL to `<APP_BASE_URL>/auth/callback` and setup URL to `<APP_BASE_URL>/setup` |
+| `IAP_ENABLED`, `IAP_OAUTH_CLIENT_ID` | Optional [admin tools behind IAP](#admin-tools-behind-iap); needs `PUBLIC_DOMAIN` |
 | `LLM_ENABLED`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_FALLBACK_MODELS` | Optional explainer (see below) |
 
 ### HTTPS
@@ -176,9 +177,35 @@ are stored in the Terraform state bucket.
 - Webhook: `alert_webhook_url = "https://..."`; Cloud Monitoring POSTs the incident as JSON, so put any token in the
   URL.
 
+## Admin tools behind IAP
+
+Optional and off by default: Grafana at `/grafana` and Argo CD at `/argocd` on the load balancer, behind
+Identity-Aware Proxy (Google sign-in), so neither needs `kubectl port-forward`. IAP needs HTTPS: set up
+[HTTPS](#https) first; `configure.sh` refuses `IAP_ENABLED=true` without `PUBLIC_DOMAIN`. The admin route uses
+the HTTPS listener only.
+
+1. Create the OAuth client by hand: Google removed the API for IAP brands and clients for most organisations.
+   In the console, APIs & Services > OAuth consent screen (Internal if you have a Workspace organisation), then
+   Credentials > Create credentials > OAuth client ID, type Web application. Add the redirect URI
+   `https://iap.googleapis.com/v1/oauth/clientIds/<CLIENT_ID>:handleRedirect` once the ID is known.
+2. In `terraform/envs/platform/terraform.tfvars`: `iap_enabled = true`, `iap_members = ["user:a@example.com",
+   "group:ops@example.com"]`, `iap_oauth_client_id` and `iap_oauth_client_secret` (better as
+   `TF_VAR_iap_oauth_client_secret`). Apply: the secret goes to Secret Manager as
+   `riffle-<env>-iap-oauth-client-secret`, and the members get `roles/iap.httpsResourceAccessor` on the project
+   (project-wide: GKE names the backend services itself).
+3. Re-apply `terraform/envs/bootstrap`: it then serves Argo CD at `/argocd` over plain HTTP behind the load
+   balancer (`values/argocd-iap.yaml`).
+4. In `config.env`: `IAP_ENABLED=true` and `IAP_OAUTH_CLIENT_ID`, then run `configure.sh`. It adds the
+   `k8s/platform/gateway/iap` component after `tls` (HTTPRoute, ReferenceGrants, GCPBackendPolicies with IAP and Cloud
+   Armor, health checks, and an ExternalSecret for the client secret in `observability` and `argocd`).
+   To turn it off, set `IAP_ENABLED=false` and re-run `configure.sh`: it rewrites the gateway's `components`
+   line from `PUBLIC_DOMAIN` and `IAP_ENABLED` on every run, and leaves `k8s/platform/gateway/iap` unfilled.
+
+Grafana is always served under `/grafana`, so its port-forward URL is `http://localhost:3000/grafana/`.
+
 ## Operations
 
-- Grafana: `kubectl -n observability port-forward svc/grafana 3000:80`, user `admin`, password in
+- Grafana: `kubectl -n observability port-forward svc/grafana 3000:80`, then `http://localhost:3000/grafana/`, user `admin`, password in
   `riffle-<env>-grafana-admin`.
 - A new migration goes in `db/migrations` and in the file list of `k8s/platform/db-migrate/kustomization.yaml`.
 - A new service with a database login needs `database = true` in `terraform/envs/platform/09-identity.tf` and a

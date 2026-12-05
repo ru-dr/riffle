@@ -4,4 +4,5 @@ resources:
   - gateway.yaml
   - routes.yaml
   - backend-policies.yaml
-# HTTPS: configure.sh adds "components: [tls]" below when PUBLIC_DOMAIN is set, and removes it when not.
+# configure.sh rewrites the "components:" line below on every run: tls when PUBLIC_DOMAIN is set, and iap
+# (admin tools behind IAP, needs tls) when IAP_ENABLED=true.
