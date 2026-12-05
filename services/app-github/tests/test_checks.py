@@ -35,7 +35,7 @@ def test_ranked_result_creates_one_neutral_check_with_the_band_only(poster, fake
 
 
 def test_nothing_but_the_band_is_shown_on_the_pr(poster, fake):
-    """ADR 0020: never the score, a chance, the reasons or the explanation on the PR."""
+    """Never the score, a chance, the reasons or the explanation on the PR."""
     poster.handle(json.dumps(RESULT).encode())
     [run] = runs(fake)
     text = run["output"]["title"] + run["output"]["summary"]

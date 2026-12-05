@@ -1,7 +1,6 @@
-"""Postgres: outcome_prs (what the labeler knows about a tenant's closed PRs) and the label columns of mined_prs.
+"""Postgres: outcome_prs and the label columns of mined_prs.
 
-Every statement runs in a transaction with app.tenant_id set to the event's tenant, so row-level security keeps each
-tenant to its own rows (ADR 0025); the public corpus (tenant_id null) is never touched.
+Every statement runs with app.tenant_id set, so row-level security keeps each tenant to its own rows.
 """
 from __future__ import annotations
 
@@ -91,8 +90,7 @@ class Db:
         return [_state(r) for r in rows]
 
     def write_mined(self, tenant_id: str, repo: str, number: int, cols: dict) -> bool:
-        """Set the label columns of the tenant's mined_prs row; False when the PR has no row yet (the pr-miner or
-        the install backfill writes it), so the caller keeps the PR unsettled and writes it again later."""
+        """Set the label columns of the tenant's mined_prs row; False when the PR has no row yet."""
         names = list(cols)
         types = self._mined_types()
         sql = (f"UPDATE mined_prs SET {', '.join(json.dumps(n) + ' = %s' for n in names)} "
@@ -111,8 +109,7 @@ class Db:
 
 
 def to_column(v, data_type: str | None):
-    """A value in the column's type. The contract's flat form keeps some flags as numbers (label_ci_fail is a
-    double precision 1.0 / 0.0, as the miner's Parquet has it); null stays null."""
+    """A value in the column's type (some flags are stored as numbers); null stays null."""
     if v is None or isinstance(v, datetime):
         return v
     if data_type == "double precision" and isinstance(v, (bool, int)):

@@ -19,7 +19,7 @@ import (
 
 const project = "test"
 
-// The names in GCP carry the environment prefix; messages use the topics.json names.
+// GCP topic names differ from the logical names messages use.
 var topics = map[string]string{
 	mapping.TopicPrEvents:           "riffle-test-pr-events",
 	mapping.TopicInstallationEvents: "riffle-test-installation-events",

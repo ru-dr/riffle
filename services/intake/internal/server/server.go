@@ -1,5 +1,4 @@
-// Package server is intake's HTTP front door: verify, dedupe, publish, answer. Nothing else:
-// no database writes, no feature work, no GitHub calls (services/intake/README.md).
+// Package server is intake's HTTP front door: verify, dedupe, publish, answer.
 package server
 
 import (
@@ -64,8 +63,7 @@ func New(cfg Config) *Server {
 		cfg.Deadline = 8 * time.Second
 	}
 	s := &Server{cfg: cfg}
-	// Every riffle_ metric carries a tenant label (README, Observability); "unknown" before
-	// the payload is verified and read.
+	// tenant is "unknown" until the payload is verified and read.
 	s.requests = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "riffle_intake_events_total", Help: "Webhook deliveries by event and result.",
 	}, []string{"tenant", "event", "result"})
@@ -95,9 +93,7 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-// Metrics returns /metrics on its own handler, served on the port named "metrics": the
-// network rules let Managed Prometheus reach that port only, and the load balancer never
-// routes to it.
+// Metrics returns /metrics on its own handler, served on a separate, non-public port.
 func Metrics(gatherer prometheus.Gatherer) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", promhttp.HandlerFor(gatherer, promhttp.HandlerOpts{}))
@@ -173,8 +169,7 @@ func (s *Server) webhook(w http.ResponseWriter, r *http.Request) {
 	claimed := true
 	switch outcome, err := s.cfg.Dedupe.Claim(ctx, delivery); {
 	case err != nil:
-		// Redis is down or slow: publish anyway. A duplicate is caught again by the scorer's
-		// unique delivery_id; a dropped PR would be a broken promise.
+		// Fail open: the scorer also dedupes on delivery_id, and a dropped PR is worse.
 		log.Warn("dedupe unavailable, publishing without it", "error", err)
 		claimed = false
 	case outcome == dedupe.Duplicate:

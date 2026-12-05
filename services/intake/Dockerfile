@@ -1,5 +1,4 @@
-# intake: a static Go binary on distroless (no shell, no package manager, runs as non-root).
-# Build from this folder: docker build -t intake .  (CI: .github/workflows/images.yml)
+# Build from this folder: docker build -t intake .
 
 FROM golang:1.27.4-alpine AS build
 WORKDIR /src

@@ -9,15 +9,12 @@ import (
 	"strings"
 )
 
-// ErrBadSignature covers every way a signature can fail; the caller answers 401 and the
-// reason is only logged, so a caller learns nothing about which check failed.
+// ErrBadSignature covers every failure so a caller learns nothing about which check failed.
 var ErrBadSignature = errors.New("webhook signature does not match")
 
 const prefix = "sha256="
 
-// Verify checks the X-Hub-Signature-256 header: "sha256=" and the hex HMAC-SHA256 of the
-// exact request body, keyed with the App's webhook secret. The comparison takes the same
-// time whatever the input, so the secret cannot be guessed byte by byte.
+// Verify checks the X-Hub-Signature-256 header in constant time.
 func Verify(secret []byte, body []byte, header string) error {
 	if len(secret) == 0 {
 		return errors.New("webhook secret is empty")
@@ -37,8 +34,7 @@ func Verify(secret []byte, body []byte, header string) error {
 	return nil
 }
 
-// Sign returns the header value GitHub would send for body. For tests and for sending test
-// webhooks without the GitHub App.
+// Sign returns the header value GitHub would send for body (for tests).
 func Sign(secret []byte, body []byte) string {
 	mac := hmac.New(sha256.New, secret)
 	mac.Write(body)

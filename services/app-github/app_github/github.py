@@ -1,12 +1,4 @@
-"""GitHub as the App: a JWT signed with the App's private key, swapped for one installation token per tenant.
-
-Tokens are cached until five minutes before they expire. They are never logged and never put in an exception's
-message: errors carry the status code and GitHub's own short message only.
-
-Rate limits (a 429, or a 403 that says it is one): the installation is blocked until GitHub's reset time, so the
-other messages of that tenant wait without calling GitHub. A short wait is slept here; a long one raises
-RateLimited and the caller has the message redelivered later.
-"""
+"""GitHub as the App: an App JWT swapped for a cached installation token per tenant; tokens are never logged."""
 from __future__ import annotations
 
 import base64

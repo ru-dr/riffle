@@ -1,8 +1,4 @@
-// Package mapping turns a verified GitHub delivery into the messages intake publishes:
-// PrEvent on pr-events (contracts/pr_event.schema.json), InstallationEvent on
-// installation-events (contracts/installation_event.schema.json) and OutcomeEvent on
-// outcome-events (contracts/outcome_event.schema.json). It reads only identifiers and times
-// from the payload and never calls GitHub: intake's job ends at publish.
+// Package mapping turns a verified GitHub delivery into PrEvent, InstallationEvent and OutcomeEvent messages.
 package mapping
 
 import (
@@ -14,8 +10,7 @@ import (
 	"time"
 )
 
-// Topics by their name in infra/pubsub/topics.json. The publisher maps them to the names in
-// GCP (riffle-<environment>-<name>).
+// Logical topic names; the publisher maps them to the configured GCP topic names.
 const (
 	TopicPrEvents           = "pr-events"
 	TopicInstallationEvents = "installation-events"
@@ -32,8 +27,7 @@ type Message struct {
 	Data        []byte
 }
 
-// Result is what a delivery maps to. Ignored is set, and Messages empty, when the delivery
-// is valid but nothing downstream needs it (a closed PR, a check suite with no PR, ...).
+// Result is what a delivery maps to; Ignored is set when nothing downstream needs it.
 type Result struct {
 	Event    string
 	Action   string
@@ -42,8 +36,7 @@ type Result struct {
 	Ignored  string
 }
 
-// ErrMalformed means the payload lacks something every event of its kind has. GitHub does
-// not send these, so the caller answers 400 and logs it.
+// ErrMalformed means the payload lacks something every event of its kind has.
 var ErrMalformed = errors.New("malformed payload")
 
 // PrEvent is contracts/pr_event.schema.json. Field order follows the schema.
@@ -76,8 +69,7 @@ type Repository struct {
 	FullName string `json:"full_name"`
 }
 
-// OutcomeEvent is contracts/outcome_event.schema.json. Which keys are set depends on Kind;
-// the others are left out (omitempty), except the pr_closed keys that may be null.
+// OutcomeEvent is contracts/outcome_event.schema.json; which keys are set depends on Kind.
 type OutcomeEvent struct {
 	DeliveryID    string    `json:"delivery_id"`
 	TenantID      string    `json:"tenant_id"`
@@ -103,8 +95,7 @@ type prClosed struct {
 	MergedAt       *string `json:"merged_at"`
 }
 
-// MarshalJSON writes the always-present keys of pr_closed and check_suite, which may be null,
-// next to the omitempty ones.
+// MarshalJSON adds the nullable keys the contract requires for pr_closed and check_suite.
 func (e OutcomeEvent) MarshalJSON() ([]byte, error) {
 	type plain OutcomeEvent
 	base, err := json.Marshal(plain(e))
@@ -137,7 +128,7 @@ func (e OutcomeEvent) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
-// The pull_request actions that can change a PR's risk; every rescore.on trigger.
+// The pull_request actions that can change a PR's risk.
 var prActions = map[string]bool{
 	"opened": true, "synchronize": true, "reopened": true,
 	"ready_for_review": true, "edited": true, "labeled": true,
@@ -202,8 +193,7 @@ type payload struct {
 	RepositoriesRemoved []Repository `json:"repositories_removed"`
 }
 
-// Map maps one delivery. event is the X-GitHub-Event header, delivery the X-GitHub-Delivery
-// header (already checked against DeliveryID), now the time it was verified.
+// Map maps one delivery; delivery must already match DeliveryID.
 func Map(event, delivery string, body []byte, now time.Time) (Result, error) {
 	var p payload
 	if err := json.Unmarshal(body, &p); err != nil {
@@ -250,8 +240,7 @@ func Map(event, delivery string, body []byte, now time.Time) (Result, error) {
 		}
 
 	case "push":
-		// Only the default branch: a revert or hotfix that never reached it did not land
-		// (the repo miner searches the same history). A deleted branch brings no commits.
+		// Only the default branch: a revert or hotfix that never reached it did not land.
 		if p.Repository.DefaultBranch == "" || p.Ref != "refs/heads/"+p.Repository.DefaultBranch {
 			r.Ignored = "not_default_branch"
 			return r, nil
@@ -277,8 +266,7 @@ func Map(event, delivery string, body []byte, now time.Time) (Result, error) {
 			r.Ignored = "action_not_scored"
 			return r, nil
 		}
-		// A suite on the default branch is the CI of what landed there, for the labeler
-		// (label_ci_fail is the merge commit's CI).
+		// A suite on the default branch is the CI of what landed there, for the labeler.
 		if br := p.CheckSuite.HeadBranch; br != nil && *br != "" && *br == p.Repository.DefaultBranch {
 			m, err := outcomeMessage(OutcomeEvent{DeliveryID: delivery, TenantID: r.TenantID, Repo: p.Repository.FullName,
 				Kind: "check_suite", HeadSHA: p.CheckSuite.HeadSHA, DefaultBranch: *br,
@@ -288,8 +276,7 @@ func Map(event, delivery string, body []byte, now time.Time) (Result, error) {
 			}
 			r.Messages = append(r.Messages, m)
 		}
-		// A fork's PRs are not listed in its check suite, and finding them would need a
-		// GitHub call, which intake never makes. Those PRs are rescored on their next push.
+		// Fork PRs are not listed here; intake makes no GitHub calls, so they rescore on their next push.
 		if len(p.CheckSuite.PullRequests) == 0 {
 			if len(r.Messages) == 0 {
 				r.Ignored = "no_pull_requests"
@@ -355,8 +342,7 @@ func prMessage(ev PrEvent) (Message, error) {
 		DeliveryID: ev.DeliveryID, TenantID: ev.TenantID, Schema: "pr_event/1.0", Data: data}, nil
 }
 
-// closedKeys reads a closed PR's merge and close facts. GitHub fills merge_commit_sha for an
-// unmerged PR too (its test merge), so it is kept only when the PR was merged.
+// closedKeys reads a closed PR's merge facts; merge_commit_sha is kept only when merged (GitHub sets a test merge otherwise).
 func closedKeys(p payload) (*prClosed, error) {
 	c := &prClosed{Merged: p.PullRequest.Merged}
 	var err error

@@ -1,12 +1,4 @@
-"""The outcome labeler process: reads outcome-events, writes mined_prs labels, health on 8080, metrics on 9090.
-
-    python -m outcome_labeler                       # run
-    python -m outcome_labeler settle <tenant_id>... # rewrite those tenants' unsettled PRs now
-
-A message is acknowledged once its labels are stored, or when it breaks the contract (retrying cannot help). When
-GitHub or Postgres cannot be reached it is not acknowledged, so Pub/Sub delivers it again and, after five tries, keeps
-it on the dead-letter topic (infra/pubsub/topics.json). On SIGTERM it stops pulling and finishes what it holds.
-"""
+"""outcome-labeler entry point: `python -m outcome_labeler` consumes events; `settle <tenant_id>...` rewrites now."""
 from __future__ import annotations
 
 import json
@@ -92,8 +84,7 @@ def serve_health(port: int, ready: threading.Event, stopping: threading.Event):
 
 
 class Handler:
-    """One Pub/Sub message: check it against the contract, label, ack or nack. Kept apart from the client for
-    tests."""
+    """One Pub/Sub message: check it against the contract, label, ack or nack."""
 
     def __init__(self, lab, check, metric=None):
         self.lab, self.check, self.metric = lab, check, metric

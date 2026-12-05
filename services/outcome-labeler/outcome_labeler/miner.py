@@ -1,7 +1,4 @@
-"""The repo miner's own label code, imported as it is (pipelines/ingestion/repo_miner): the labels the labeler writes
-are the ones the model was trained on, by construction. The image copies those modules to /app/repo_miner
-(MINER_DIR); a repo checkout finds them in place.
-"""
+"""The repo miner's own label code, imported as is, so labels match what the model was trained on (MINER_DIR)."""
 from __future__ import annotations
 
 import os

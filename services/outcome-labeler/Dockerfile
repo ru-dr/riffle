@@ -1,6 +1,4 @@
-# outcome-labeler: outcome-events to mined_prs labels, with the repo miner's own label code (ADR 0033).
-# Build from the repo root, for the miner's modules and the contract:
-#
+# Build from the repo root (the image includes the miner's label modules and the contract):
 #   docker build -f services/outcome-labeler/Dockerfile -t riffle-outcome-labeler .
 FROM python:3.12-slim-bookworm
 
@@ -11,8 +9,6 @@ COPY services/outcome-labeler/requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt && rm /tmp/requirements.txt
 
 WORKDIR /app
-# The contract it checks messages against, the miner's label and GitHub modules (standard library only; no clone,
-# so no git), and the service.
 COPY contracts/outcome_event.schema.json contracts/
 COPY pipelines/ingestion/repo_miner/config.py pipelines/ingestion/repo_miner/gitio.py \
      pipelines/ingestion/repo_miner/runlog.py pipelines/ingestion/repo_miner/api_cache.py \

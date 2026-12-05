@@ -1,6 +1,4 @@
-# app-github: shows each PR's review-queue band as a neutral check run (ADR 0020). Build from the repo root, for
-# the contract it checks messages against:
-#
+# Build from the repo root (the image includes the contract):
 #   docker build -f services/app-github/Dockerfile -t riffle-app-github .
 FROM python:3.12-slim-bookworm
 

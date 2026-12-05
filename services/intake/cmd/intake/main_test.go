@@ -5,17 +5,15 @@ import (
 	"testing"
 )
 
-// The names intake reads must be the ones riffle-platform-settings (Terraform) and the
-// intake-secrets ExternalSecret (infra/k8s/platform/secrets) provide.
 func setEnv(t *testing.T, extra map[string]string) {
 	t.Helper()
 	base := map[string]string{
 		"WEBHOOK_SECRET":            "s",
-		"PUBSUB_PROJECT_ID":         "riffle-infra-platform",
-		"TOPIC_PR_EVENTS":           "riffle-staging-pr-events",
-		"TOPIC_INSTALLATION_EVENTS": "riffle-staging-installation-events",
-		"TOPIC_OUTCOME_EVENTS":      "riffle-staging-outcome-events",
-		"REDIS_HOST":                "10.40.0.5",
+		"PUBSUB_PROJECT_ID":         "example-project",
+		"TOPIC_PR_EVENTS":           "riffle-pr-events",
+		"TOPIC_INSTALLATION_EVENTS": "riffle-installation-events",
+		"TOPIC_OUTCOME_EVENTS":      "riffle-outcome-events",
+		"REDIS_HOST":                "10.0.0.1",
 		"REDIS_PORT":                "6378",
 		"REDIS_AUTH":                "auth",
 		"REDIS_ADDR":                "",
@@ -35,9 +33,9 @@ func TestLoadReadsThePlatformSettingNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.redisAddr != "10.40.0.5:6378" || c.topics["pr-events"] != "riffle-staging-pr-events" ||
-		c.topics["installation-events"] != "riffle-staging-installation-events" ||
-		c.topics["outcome-events"] != "riffle-staging-outcome-events" || c.redisAuth != "auth" {
+	if c.redisAddr != "10.0.0.1:6378" || c.topics["pr-events"] != "riffle-pr-events" ||
+		c.topics["installation-events"] != "riffle-installation-events" ||
+		c.topics["outcome-events"] != "riffle-outcome-events" || c.redisAuth != "auth" {
 		t.Fatalf("got %+v", c)
 	}
 }

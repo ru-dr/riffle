@@ -1,5 +1,4 @@
-// Package publish sends mapped messages to Pub/Sub (or the emulator, when
-// PUBSUB_EMULATOR_HOST is set: the client library picks that up by itself).
+// Package publish sends mapped messages to Pub/Sub (or the emulator via PUBSUB_EMULATOR_HOST).
 package publish
 
 import (
@@ -12,15 +11,12 @@ import (
 	"github.com/ru-dr/riffle/services/intake/internal/mapping"
 )
 
-// PubSub publishes to one publisher per topic, with message ordering on: events of one PR
-// (or one installation) carry the same ordering key and must arrive in order.
+// PubSub holds one ordered publisher per topic; events sharing an ordering key arrive in order.
 type PubSub struct {
 	publishers map[string]*pubsub.Publisher
 }
 
-// New opens a publisher per topic. topics maps the names in infra/pubsub/topics.json
-// (mapping.TopicPrEvents, ...) to the topic names in GCP (riffle-staging-pr-events, ...),
-// which come from the riffle-platform-settings ConfigMap.
+// New opens a publisher per topic; topics maps logical names (mapping.TopicPrEvents, ...) to GCP topic names.
 func New(client *pubsub.Client, topics map[string]string) *PubSub {
 	ps := &PubSub{publishers: map[string]*pubsub.Publisher{}}
 	for logical, actual := range topics {
@@ -34,9 +30,6 @@ func New(client *pubsub.Client, topics map[string]string) *PubSub {
 }
 
 // Publish sends one message and waits until Pub/Sub has stored it, or ctx ends.
-//
-// After a failure the client pauses every later message with the same ordering key, to keep
-// the order; ResumePublish lifts that, so GitHub's redelivery can be published.
 func (ps *PubSub) Publish(ctx context.Context, m mapping.Message) error {
 	p, ok := ps.publishers[m.Topic]
 	if !ok {
@@ -49,6 +42,7 @@ func (ps *PubSub) Publish(ctx context.Context, m mapping.Message) error {
 	})
 	if _, err := result.Get(ctx); err != nil {
 		if m.OrderingKey != "" {
+			// A failure pauses the ordering key; resume so GitHub's redelivery can be published.
 			p.ResumePublish(m.OrderingKey)
 		}
 		return fmt.Errorf("publish to %s: %w", m.Topic, err)

@@ -1,9 +1,4 @@
-"""The app-github process: reads score-results and shows each PR's band as a neutral check run. Health on 8080,
-metrics on 9090.
-
-    python -m app_github               # run
-    python -m app_github healthcheck   # exit 0 if /healthz answers (for a local docker run)
-"""
+"""app-github entry point: `python -m app_github` runs the consumer, `healthcheck` probes /healthz."""
 from __future__ import annotations
 
 import json

@@ -1,20 +1,6 @@
-"""Turns outcome events into the label columns of mined_prs, with the repo miner's own label code (ADR 0033).
+"""Turns outcome events into the label columns of mined_prs, with the repo miner's own label code.
 
-    pr_closed    read the PR, its timeline, commits and files as the GitHub App; merge-outcome labels
-                 (merge_labels.build_merge_labels, rules only: the LLM is never called); for an unmerged PR the
-                 head commit's CI decides label_ci_technical, as in the miner
-    pr_reopened  clear the PR's outcome: an open PR's labels are null
-    push         read each pushed commit and test it against the repo's PRs merged within the lookahead (90 days)
-                 with the miner's revert and hotfix rules (labels.revert_matcher, labels.hotfix_matcher)
-    check_suite  a suite finished on a merge commit: read its CI as the miner does (push runs only)
-
-After each change the PR's columns are recomputed with labels.outcome_labels, observed through now, and written to
-its mined_prs row. Windows close with time, not with events: the tenant's unsettled PRs are rewritten at most once per
-SETTLE_SECONDS, when one of its events arrives (and by `python -m outcome_labeler settle <tenant>`).
-
-Null is not a pass: a CI verdict never seen stays null (ci_observed false), a timeline that could not be read leaves
-the timeline labels null, and a delay not found is null (days_to_revert), with revert_window_closed saying whether
-that null is final.
+Unobserved labels stay null, never coerced to a pass.
 """
 from __future__ import annotations
 
@@ -30,7 +16,7 @@ log = logging.getLogger("outcome_labeler")
 
 POST_MERGE = tuple(miner.labels.POST_MERGE_COLUMNS)
 MERGE = tuple(miner.merge_labels.COLUMNS)
-# Everything the labeler writes to mined_prs. Never features, never mined_at (when the row's features were made).
+# Everything the labeler writes to mined_prs; never features, never mined_at.
 WRITTEN = ("closed_at", "merged_at", *MERGE, *POST_MERGE, "observed_through")
 
 
@@ -200,8 +186,7 @@ class Labeler:
         return found
 
     def settle(self, tenant: str) -> int:
-        """Rewrite the tenant's unsettled PRs, so observed_through and the window flags move forward with time
-        and a row the pr-miner wrote after the close gets its labels."""
+        """Rewrite the tenant's unsettled PRs so windows move forward with time and late rows get their labels."""
         self._settled_at[tenant] = self.clock()
         n = 0
         for s in self.store.unsettled(tenant):

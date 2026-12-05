@@ -1,9 +1,4 @@
-"""outcome_prs and mined_prs on a real Postgres with the real migrations, as a riffle_app login (row-level security
-on). Skipped unless LABELER_TEST_DATABASE_URL points at an empty database as an admin:
-
-    docker run -d --name pg -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres:17
-    LABELER_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:5432/postgres python -m pytest tests
-"""
+"""outcome_prs and mined_prs on a real Postgres with row-level security; needs LABELER_TEST_DATABASE_URL (admin)."""
 import os
 
 import pytest

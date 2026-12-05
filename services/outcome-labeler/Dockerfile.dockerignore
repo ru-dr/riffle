@@ -1,5 +1,4 @@
-# Build context for services/outcome-labeler/Dockerfile (BuildKit reads <Dockerfile>.dockerignore):
-# everything is excluded except what the image copies.
+# Exclude everything except what the image copies.
 *
 !services/outcome-labeler/requirements.txt
 !services/outcome-labeler/outcome_labeler/

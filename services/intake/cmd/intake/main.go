@@ -1,11 +1,4 @@
-// Command intake is Riffle's webhook front door: it verifies a GitHub delivery, drops
-// duplicates, publishes it and answers within GitHub's 10 seconds.
-//
-//	intake               serve webhooks on INTAKE_ADDR (:8080) and metrics on METRICS_ADDR (:9090)
-//	intake healthcheck   exit 0 if the local server answers /healthz (the image has no shell)
-//
-// In the cluster its settings come from the riffle-platform-settings ConfigMap and its
-// secrets from the intake-secrets Secret (infra/k8s/README.md).
+// Command intake verifies, dedupes and publishes GitHub webhook deliveries; `intake healthcheck` probes /healthz.
 package main
 
 import (
@@ -39,8 +32,7 @@ func main() {
 		os.Exit(healthcheck())
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "intake")
-	// go-redis logs on its own, in plain text; send it through the JSON logger so every line
-	// Loki receives is JSON.
+	// Route go-redis's plain-text logs through the JSON logger.
 	redis.SetLogger(redisLog{log.With("component", "redis")})
 	if err := run(log); err != nil {
 		log.Error("intake stopped", "error", err)
@@ -48,7 +40,7 @@ func main() {
 	}
 }
 
-// config is read from the environment; services/intake/README.md lists every variable.
+// config is read from the environment (see README).
 type config struct {
 	addr, metricsAddr string
 	secret            string
@@ -106,8 +98,7 @@ func load() (config, error) {
 	return c, nil
 }
 
-// redisOptions: Memorystore in GCP needs the AUTH string and TLS checked against its CA
-// (REDIS_CA_CERT); without a CA, a plain connection (a local Redis).
+// redisOptions uses TLS only when REDIS_CA_CERT is set; otherwise a plain connection.
 func redisOptions(c config) (*redis.Options, error) {
 	o := &redis.Options{Addr: c.redisAddr, Password: c.redisAuth,
 		// A slow Redis must never eat GitHub's 10 s: fail fast and publish without dedupe.
@@ -130,7 +121,7 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// Credentials: the pod's Google service account through Workload Identity; no key file.
+	// Credentials come from Application Default Credentials.
 	client, err := pubsub.NewClient(ctx, cfg.project)
 	if err != nil {
 		return fmt.Errorf("pubsub client: %w", err)

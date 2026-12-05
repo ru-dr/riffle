@@ -1,8 +1,4 @@
-// Package dedupe makes sure one GitHub delivery is published once.
-//
-// A delivery is claimed before publishing and marked done after. The claim expires on its
-// own, so a crash between the two never blocks a redelivery for long; a failed publish
-// releases it at once, so GitHub's redelivery is published, not dropped as a duplicate.
+// Package dedupe makes sure one GitHub delivery is published once, using expiring Redis claims.
 package dedupe
 
 import (
@@ -33,8 +29,7 @@ const (
 	done    = "done"
 )
 
-// release deletes the key only while it is still this pending claim, so it never removes a
-// "done" mark written meanwhile.
+// release deletes the key only while it is still pending, never a "done" mark.
 var release = redis.NewScript(`if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0`)
 
 // Store keeps claims in Redis.
@@ -44,17 +39,14 @@ type Store struct {
 	doneTTL    time.Duration
 }
 
-// New returns a Store. pendingTTL bounds how long a crashed request blocks its delivery;
-// doneTTL is how long a published delivery is remembered (GitHub redelivers for days).
+// New returns a Store; pendingTTL bounds a crashed claim, doneTTL how long a delivery is remembered.
 func New(rdb redis.UniversalClient, pendingTTL, doneTTL time.Duration) *Store {
 	return &Store{rdb: rdb, pendingTTL: pendingTTL, doneTTL: doneTTL}
 }
 
 func key(delivery string) string { return "riffle:intake:delivery:" + delivery }
 
-// Claim tries to take the delivery. An error means Redis could not answer: the caller
-// publishes anyway (the scorer is idempotent on delivery_id too), because dropping a PR is
-// worse than scoring it twice.
+// Claim tries to take the delivery. On error the caller publishes anyway: dropping a PR is worse than scoring it twice.
 func (s *Store) Claim(ctx context.Context, delivery string) (Outcome, error) {
 	ok, err := s.rdb.SetNX(ctx, key(delivery), pending, s.pendingTTL).Result()
 	if err != nil {

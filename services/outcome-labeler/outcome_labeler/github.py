@@ -1,9 +1,4 @@
-"""Reading GitHub as the GitHub App: an installation token per tenant, and the miner's GitHubAPI with it.
-
-The calls that make labels (the PR, its timeline, CI conclusions) are the miner's own (github_api.GitHubAPI), so they
-read and classify exactly as in training. This module adds the App login and the three reads the miner does on its
-clone instead (a PR's commits and files, one commit's message and files).
-"""
+"""Reading GitHub as the App: an installation token per tenant, used with the miner's own GitHubAPI."""
 from __future__ import annotations
 
 import base64
@@ -26,8 +21,7 @@ def _b64(b: bytes) -> str:
 
 
 class AppTokens:
-    """Installation tokens for the GitHub App (GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY), cached until 5 minutes
-    before they expire (they last one hour)."""
+    """Installation tokens for the GitHub App, cached until 5 minutes before they expire."""
 
     def __init__(self, app_id: str, private_key_pem: str, opener=None, now=time.time):
         from cryptography.hazmat.primitives import serialization

@@ -1,13 +1,6 @@
-"""One ScoreResult to one check run named "Riffle" on the PR's head commit.
+"""One ScoreResult to one neutral check run named "Riffle" on the PR's head commit, showing the band only.
 
-What the check shows is fixed by ADR 0020: the band only. Never the score, a chance, the reasons or the explanation;
-those are for the dashboard. The conclusion is always `neutral`, so the check can never block or fail a PR, and an
-unranked result gets a neutral check that says why (fail open).
-
-Idempotent: a head commit has at most one Riffle check run of this App. A result for a commit that already has one
-updates it (external_id is the latest delivery_id), so a redelivered message rewrites the same text. A result older
-than the one shown (its scored_at is before the check's completed_at) is skipped, so redelivery out of order never
-puts an old band back.
+Idempotent per commit: an existing run is updated, and an older result than the one shown is skipped.
 """
 from __future__ import annotations
 
@@ -73,7 +66,7 @@ def _iso(dt: datetime) -> str:
 
 
 def render(result: dict) -> dict:
-    """The check run's output for one ScoreResult: title and summary. Only the band (ADR 0020)."""
+    """The check run's output for one ScoreResult: title and summary, band only."""
     when = _iso(_utc(result["scored_at"]))
     if result["unranked_reason"] is None and result["rank_band"] is not None:
         band = BAND_LABELS[result["rank_band"]]
@@ -106,9 +99,9 @@ class Poster:
         return self._locks[hash(key) % len(self._locks)]
 
     def handle(self, data: bytes) -> str:
-        """Post or update the check for one message. Returns the result for the metrics; raises Retry when the
-        message should be delivered again. Anything GitHub refuses for good (no repo, no permission, uninstalled)
-        is acknowledged and logged: delivering it again would not change the answer."""
+        """Post or update the check for one message; returns the metrics result or raises Retry.
+
+        Permanent GitHub refusals are acknowledged and logged: redelivery would not change the answer."""
         try:
             result = json.loads(data)
         except ValueError:
