@@ -28,14 +28,14 @@ spec:
             content: |
               // Logs: tail the pods through the Kubernetes API (Autopilot does not let a pod read the
               // node's log files): the Riffle namespaces and the platform's (Argo CD, External Secrets,
-              // KEDA, Kueue, the observability stack), so a failing platform component shows in Loki
+              // KEDA, Kueue, Argo Workflows, the observability stack), so a failing platform component shows in Loki
               // too. Labels: namespace, service, pod, container, level. delivery_id and tenant_id are
               // structured metadata (searchable without making a label per PR).
               discovery.kubernetes "pods" {
                 role = "pod"
                 namespaces {
                   names = ["riffle-serving", "riffle-workers", "riffle-ml", "argocd", "observability",
-                           "external-secrets", "keda", "kueue-system"]
+                           "external-secrets", "keda", "kueue-system", "argo"]
                 }
               }
 
@@ -100,7 +100,7 @@ spec:
               // same namespaces, as log lines with job="kubernetes-events"; level is warning or info.
               loki.source.kubernetes_events "events" {
                 namespaces = ["riffle-serving", "riffle-workers", "riffle-ml", "argocd", "observability",
-                              "external-secrets", "keda", "kueue-system"]
+                              "external-secrets", "keda", "kueue-system", "argo"]
                 job_name   = "kubernetes-events"
                 log_format = "json"
                 forward_to = [loki.process.events.receiver]

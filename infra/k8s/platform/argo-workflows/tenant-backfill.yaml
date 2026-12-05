@@ -1,0 +1,111 @@
+# tenant-backfill (ADR 0032, ADR 0041): one pass of the history backfill (ADR 0040), `python -m pr_miner backfill`
+# from services/pr-miner/pr_miner/backfill.py, as a durable workflow: a failed pod (preempted, OOM, the proxy not up)
+# is retried with backoff instead of waiting for the next CronJob run. The step that ADR 0025 calls "start the
+# history backfill"; tenant-install calls it once its other steps have commands (ADR 0041).
+#
+# The pass is not per installation: it mines every pending repo_backfills request, tenants taking turns. A new
+# installation's repos are already queued by the trigger on repos (migration 20261211000001), so running one pass
+# right after the install is what "start the backfill" means. It is idempotent: requests are claimed with
+# FOR UPDATE SKIP LOCKED and a lease, so it is safe beside the repo-backfill CronJob, and rows only move forward.
+# One tenant-backfill runs at a time (the mutex), as the CronJob runs one at a time (Forbid).
+#
+# Same pod as the CronJob (infra/k8s/platform/backfill/repo-backfill.yaml): tenant-workflow's accounts (GitHub App key
+# from tenant-workflow-secrets, Postgres as riffle-staging-tenant-workflow, publish on pr-events), Cloud SQL Proxy beside it.
+# Argo runs the proxy as a sidecar and stops it when the backfill exits; the backfill waits for the proxy to be up.
+#
+# Needs PR 226 (ADR 0040) merged and a pr-miner image built from it tagged in kustomization.yaml: the command, the
+# repo_backfills table and the grants are there. Until then a run fails. Start one by hand:
+#   argo -n riffle-workers submit --from workflowtemplate/tenant-backfill
+# or kubectl -n riffle-workers create -f with a Workflow whose spec is `workflowTemplateRef: {name: tenant-backfill}`.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: tenant-backfill
+  namespace: riffle-workers
+  labels:
+    app.kubernetes.io/name: tenant-workflow
+    app.kubernetes.io/part-of: riffle
+spec:
+  entrypoint: backfill
+  serviceAccountName: tenant-workflow # Google account riffle-staging-tenant-workflow
+  activeDeadlineSeconds: 21600 # 6 h for the workflow, retries included
+  synchronization:
+    mutexes:
+    - name: tenant-backfill
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001 # the pr-miner image's user; also the executor's, whose image has no numeric user
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  volumes:
+  - name: tmp
+    emptyDir: {} # the repo clone; gone with the pod
+  templates:
+  - name: backfill
+    activeDeadlineSeconds: 14400 # 4 h per try; the pass stops claiming after BACKFILL_BUDGET_SECONDS
+    retryStrategy:
+      limit: "3"
+      retryPolicy: Always # a pod deleted or preempted is retried as well as a failed one
+      backoff:
+        duration: 1m
+        factor: "2"
+        maxDuration: 30m
+    sidecars:
+    - name: cloud-sql-proxy
+      image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.1
+      args:
+      - --auto-iam-authn
+      - --private-ip
+      - --port=5432
+      - --structured-logs
+      - --health-check
+      - --http-address=0.0.0.0
+      - $(DB_CONNECTION_NAME)
+      envFrom:
+      - configMapRef: { name: riffle-platform-settings }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      resources:
+        requests: { cpu: 20m, memory: 32Mi }
+    container:
+      image: pr-miner # set to the Artifact Registry image in kustomization.yaml
+      command: [sh, -c]
+      args:
+      - |
+        # Wait up to 2 minutes for the proxy's startup check (port 9090), then hand over to the backfill.
+        for i in $(seq 60); do
+          if python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9090/startup', timeout=2)" 2>/dev/null; then
+            exec python -m pr_miner backfill
+          fi
+          sleep 2
+        done
+        echo '{"level": "error", "msg": "cloud-sql-proxy did not start"}'
+        exit 1
+      envFrom:
+      - configMapRef: { name: riffle-platform-settings } # PUBSUB_PROJECT_ID, TOPIC_PR_EVENTS, DB_CONNECTION_NAME
+      - secretRef: { name: tenant-workflow-secrets }     # GITHUB_APP_PRIVATE_KEY
+      env:
+      - name: RIFFLE_DB_DSN
+        value: host=127.0.0.1 port=5432 dbname=riffle user=riffle-staging-tenant-workflow@riffle-infra-platform.iam sslmode=disable
+      - { name: GITHUB_APP_ID, value: "6017381" } # the App's numeric id (not a secret)
+      - { name: CACHE_DIR, value: /tmp/pr-miner }
+      - { name: MINER_GIT_WORKERS, value: "2" }
+      - { name: BACKFILL_DAYS, value: "90" }
+      - { name: BACKFILL_MAX_PRS, value: "500" }
+      - { name: BACKFILL_RATE_RESERVE, value: "1500" }
+      - { name: BACKFILL_BUDGET_SECONDS, value: "10800" }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+      - { name: tmp, mountPath: /tmp }
+      resources:
+        requests:
+          cpu: 250m
+          memory: 1Gi

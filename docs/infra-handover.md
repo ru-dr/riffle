@@ -13,7 +13,7 @@ region `us-east4`) and what is left, by who picks it up. Terraform is written an
 | Part | Where | What it does |
 | --- | --- | --- |
 | GCP platform | `infra/terraform` (`envs/staging`, `envs/staging-bootstrap`) | Network, GKE Autopilot (regional), Cloud SQL Postgres 17 (private IP only), Memorystore, buckets, KMS `tenant-kek`, Secret Manager, Pub/Sub from `infra/pubsub/topics.json`, one Google account per service, CI access, load balancer and Cloud Armor, alerts, team access |
-| Cluster platform | `infra/k8s` (Argo CD app of apps from `main`) | Policies and quotas, service accounts, External Secrets, KEDA, Kueue, Gateway, database migrations, Loki, Tempo, Alloy, Grafana and dashboards, MLflow, weekly training (suspended), the services |
+| Cluster platform | `infra/k8s` (Argo CD app of apps from `main`) | Policies and quotas, service accounts, External Secrets, KEDA, Kueue, Argo Workflows, Gateway, database migrations, Loki, Tempo, Alloy, Grafana and dashboards, MLflow, weekly training (suspended), the services |
 | intake | `services/intake` (Go) | GitHub webhooks: verify, dedupe, publish `pr-events` and `installation-events` |
 | scorer | `services/scorer` (Python) | `pr-features` → history from `mined_prs` → the repo's own model (`riffle-outcome-<owner>-<repo>@champion`) or the global one (`riffle-outcome-setup-g@champion`) from MLflow → `score_results` → `score-results` and `score-log` (ADR 0027, 0029). Identical probabilities to the trainer branch's `riffle_scorer` on trainer-made models |
 | Model promotion | `pipelines/training/outcome/promote.py`, CronJob `promote-models` | Daily: a new version becomes `@champion` only if not worse than the one it replaces; `@previous` kept for rollback; versions older than 90 days beyond the newest 5 deleted (ADR 0030). The weekly training CronJob registers its run with `register_model.py`. Rolls a champion back on its live numbers (ADR 0037) |
@@ -96,7 +96,7 @@ Steps in `infra/terraform/README.md`, Applying:
 | `app-github` | Built (`services/app-github`, `infra/k8s/apps/staging/26-app-github.yaml`): reads `score-results`, posts a neutral check run with the band. Before it starts: put its first image tag and `GITHUB_APP_ID` in `26-app-github.yaml`, add the App key to Secret Manager, and give the App the "Checks: Read and write" permission. Installation events are consumed by `app-installations` (`services/app`) |
 | `app-dashboard` and `app-installations` | Built in `services/app` (one image, `app`): the dashboard (`25-app-dashboard.yaml`) and the installation worker (`28-app-installations.yaml`, which writes `tenants` and `repos` from `installation-events`). To deploy: put the first `app` tag in both, add the client secret to `riffle-staging-github-app-client-secret`, and set the App's callback and setup URLs (`services/app/README.md`) |
 | `outcome-events` | Intake publishes them (`contracts/outcome_event.schema.json`); the GitHub App must also subscribe to `push` events. The outcome labeler (`services/outcome-labeler`, ADR 0033) reads them; it is deployed at 0 replicas until its image tag is set and KEDA enabled (`27-outcome-labeler.yaml`) |
-| Tenant rows | The `app-installations` worker (`services/app/worker`) writes `tenants` and `repos` from `installation-events` until the tenant workflow (Argo Workflows, ADR 0032) exists. Deletion after the grace period, data keys and backfill are still not run |
+| Tenant rows | The `app-installations` worker (`services/app/worker`) writes `tenants` and `repos` from `installation-events`. Argo Workflows is installed (ADR 0041: `infra/k8s/apps/staging/09-argo-workflows.yaml`, controller only, in `argo`, workflows in `riffle-workers`) with one template, `tenant-backfill` (`infra/k8s/platform/argo-workflows`), which needs PR 226 merged and its pr-miner tag set. Not built: `tenant-install` and `tenant-uninstall` (their row, data key and deletion steps have no command of their own), the worker submitting workflows (`app-github` already may), deletion after the 30-day grace period. Not yet checked on the cluster: the controller starting under Autopilot, a `tenant-backfill` run end to end |
 
 ### Trainer and inference branch (`scorer/inference-and-trainer`)
 
@@ -150,8 +150,9 @@ Steps in `infra/terraform/README.md`, Applying:
 
 ## Open points in accepted decisions
 
-ADRs 0024 to 0031 are accepted. Some leave points open: ADR 0025 leaves the workflow engine, the
-grace period and key caching open, and ADR 0024 leaves the score log's retention open.
+ADRs 0024 to 0031 are accepted. Some leave points open: ADR 0025 left the workflow engine, the
+grace period and key caching open (ADR 0032 settles them, ADR 0041 installs the engine and lists the
+tenant steps still without commands), and ADR 0024 leaves the score log's retention open.
 
 ## Things to know
 

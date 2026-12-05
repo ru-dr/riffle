@@ -1,0 +1,98 @@
+# Wave -2, beside KEDA and Kueue. Argo Workflows (ADR 0032, ADR 0041): the engine the tenant workflow runs on, so a
+# failed step is retried and resumed instead of leaving a tenant half done. Controller only: no argo-server, so no
+# UI, no API and nothing reachable from outside the cluster. Read workflows with
+#   kubectl -n riffle-workers get workflows
+# The controller lives in its own namespace `argo` and runs workflows in riffle-workers only (--namespaced with
+# --managed-namespace). Its templates are in infra/k8s/platform/argo-workflows (17-tenant-workflow.yaml).
+# No workflow archive (ADR 0041): a finished workflow is kept for its TTL (workflowDefaults below), its logs in Loki.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argo-workflows
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://argoproj.github.io/argo-helm
+    chart: argo-workflows
+    targetRevision: 2.0.20 # Argo Workflows v4.1.7
+    helm:
+      releaseName: argo-workflows
+      valuesObject:
+        images:
+          pullPolicy: IfNotPresent
+        crds:
+          install: true
+          keep: true
+          # The small CRDs, rendered as plain manifests. The full ones are applied by a Helm pre-install hook Job,
+          # which Argo CD would run as a PreSync hook on every sync.
+          full: false
+        server:
+          enabled: false
+        controller:
+          workflowNamespaces: [riffle-workers] # RBAC for workflow pods is made there
+          extraArgs:
+          - --namespaced
+          - --managed-namespace=riffle-workers
+          logging:
+            format: json # JSON lines with `level`, which Alloy turns into Loki's level label
+          parallelism: 5 # at most 5 workflows running at once; the rest wait (riffle-workers has a quota)
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+          workflowDefaults:
+            spec:
+              serviceAccountName: tenant-workflow # platform/identity: Google account riffle-staging-tenant-workflow
+              podPriorityClassName: riffle-workers
+              podMetadata:
+                labels:
+                  app.kubernetes.io/name: tenant-workflow # what the network rules and Loki's `service` label use
+                  app.kubernetes.io/part-of: riffle
+              securityContext:
+                runAsNonRoot: true
+                seccompProfile:
+                  type: RuntimeDefault
+              podGC:
+                strategy: OnPodSuccess # a failed pod stays until the workflow's TTL, for kubectl logs
+              ttlStrategy:
+                secondsAfterSuccess: 86400   # 1 day
+                secondsAfterFailure: 604800  # 7 days
+        executor:
+          # The init and wait containers Argo adds to every workflow pod.
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+        workflow:
+          serviceAccount:
+            create: false          # tenant-workflow is made by platform/identity
+            name: tenant-workflow
+          rbac:
+            create: true           # lets tenant-workflow pods report their results (workflowtaskresults)
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argo
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true
+    - CreateNamespace=true

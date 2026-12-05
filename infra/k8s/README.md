@@ -23,6 +23,7 @@ infra/k8s/
     ├── gateway/            Gateway, routes, Cloud Armor and health checks on the backends
     ├── db-migrate/         the Job that applies infra/db/migrations and grants database roles
     ├── mlflow/             the model registry (Cloud SQL database mlflow, files in the models bucket)
+    ├── argo-workflows/     the tenant workflow's templates, run by Argo Workflows in riffle-workers
     └── training/           the weekly global training CronJob, through Kueue
 ```
 
@@ -35,6 +36,7 @@ infra/k8s/
 | -2 | `external-secrets` | External Secrets Operator 2.15.0 | Helm chart |
 | -2 | `keda` | KEDA 2.21.1, its operator as the `keda` Google account | Helm chart |
 | -2 | `kueue` | Kueue 0.20.8 (OCI chart) | Helm chart |
+| -2 | `argo-workflows` | Argo Workflows v4.1.7 (chart 2.0.20), controller only, in `argo`; runs workflows in `riffle-workers` only (see Tenant workflow) | Helm chart |
 | -1 | `secrets` | One SecretStore and ExternalSecret per service that needs secrets | `platform/secrets` |
 | -1 | `training-queues` | Spot flavour, `training` ClusterQueue (16 CPU, 64 Gi), LocalQueue in `riffle-ml` | `platform/training-queues` |
 | 0 | `gateway` | The load balancer on the fixed IP; `/webhook` and `/healthz` to intake, `/app` to the dashboard; Cloud Armor on both | `platform/gateway` |
@@ -42,6 +44,7 @@ infra/k8s/
 | 2 | `loki`, `tempo` | Logs (30 days) and traces (14 days), stored in their buckets | Helm charts |
 | 2 | `mlflow` | MLflow 3.18 with a Cloud SQL Proxy sidecar; `http://mlflow.riffle-ml.svc:5000` | `platform/mlflow` |
 | 2 | `training` | Weekly global training CronJob (suspended) and the daily model promoter (see Training) | `platform/training` |
+| 2 | `tenant-workflow` | The tenant workflow's WorkflowTemplates (`tenant-backfill`) and the rights `app-github` needs to submit them | `platform/argo-workflows` |
 | 3 | `alloy`, `grafana` | Log, Kubernetes event and trace collection (see Logs); Grafana with its dashboard sidecar | Helm charts |
 | 3 | `dashboards` | Grafana dashboards as ConfigMaps: `Riffle: live path` (intake, scorer, score-log writer, queues) and `Riffle: logs` (errors per service, one delivery's lines, platform errors, Kubernetes events) | `platform/dashboards` |
 | 4 | `intake` | The webhook front door (`services/intake`), at least 1 warm pod, HPA on CPU | `charts/riffle-service` |
@@ -66,12 +69,13 @@ so no manifest hard-codes an environment's resource names.
 | `riffle-workers` | pr-miner, outcome-labeler, scorelog-writer, tenant-workflow, db-migrate | `riffle-workers` |
 | `riffle-ml` | retrain, trainer, mlflow | `riffle-batch` (training), `riffle-workers` |
 | `observability` | Loki, Tempo, Alloy, Grafana | — |
+| `argo` | The Argo Workflows controller (its workflows run in `riffle-workers`) | — |
 
 ## Logs
 
 Alloy (`apps/staging/12-alloy.yaml`) reads the logs of every pod in the Riffle namespaces
 (`riffle-serving`, `riffle-workers`, `riffle-ml`) and the platform's (`argocd`, `observability`,
-`external-secrets`, `keda`, `kueue-system`) through the Kubernetes API, plus their Kubernetes
+`external-secrets`, `keda`, `kueue-system`, `argo`) through the Kubernetes API, plus their Kubernetes
 events, and sends them to Loki. Kept 30 days.
 
 | Label | Value |
@@ -162,6 +166,36 @@ as the `mlflow` account: runs deleted more than 30 days ago (promote-models dele
 marks their runs deleted) lose their metadata and their files in the models bucket.
 
 Not here yet: the triggers on new labels or drift (their code does not exist yet).
+
+## Tenant workflow
+
+ADR 0032 runs a tenant's install and uninstall steps on Argo Workflows; ADR 0041 says how it is installed.
+`apps/staging/09-argo-workflows.yaml` installs the controller only (no argo-server: no UI, no API, no
+ingress) in the namespace `argo`. It manages `riffle-workers` only, where every workflow pod runs as the
+`tenant-workflow` account with priority `riffle-workers`, is labelled `app.kubernetes.io/name: tenant-workflow`, and
+must stay non-root (the template sets `runAsUser`, since Argo's executor image has no numeric user). There is no
+workflow archive: a workflow is kept 1 day after success and 7 days after failure, and its logs are in Loki. At most
+5 run at once.
+
+| Template | What it runs | State |
+| --- | --- | --- |
+| `tenant-backfill` | One pass of `python -m pr_miner backfill` (ADR 0040) in the pr-miner image, beside the Cloud SQL Proxy, as the `repo-backfill` CronJob does; 3 retries with backoff, one at a time | Needs PR 226 merged and its pr-miner tag in `platform/argo-workflows/kustomization.yaml` |
+| `tenant-install`, `tenant-uninstall` | Not written: the row, data key and deletion steps have no command of their own yet (ADR 0041, Open). The installation worker (`apps/staging/28-app-installations.yaml`) writes the rows meanwhile | — |
+
+```bash
+kubectl -n riffle-workers get workflows                       # what ran, and how it ended
+kubectl -n riffle-workers create -f - <<'YAML'                 # start one tenant-backfill by hand
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata: { generateName: tenant-backfill- }
+spec: { workflowTemplateRef: { name: tenant-backfill } }
+YAML
+```
+
+`app-github` (the installation worker's account) may create and read Workflows in `riffle-workers`
+(`platform/argo-workflows/submit-rbac.yaml`); nothing submits yet. A new template goes in `platform/argo-workflows`
+and its `kustomization.yaml`; set its image through the `images` list there (`kustomizeconfig.yaml` teaches
+Kustomize where a WorkflowTemplate's image is).
 
 ## Adding things
 
