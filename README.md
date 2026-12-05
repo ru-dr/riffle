@@ -237,7 +237,7 @@ services/    the deployable services, one README each
 
 ## Documentation
 
-Each directory's README is the reference for what it holds. The documentation site (quickstart, self-hosting, model, operations) is built from `site/` and published at https://riffle.vercel.app/docs.
+Each directory's README is the reference for what it holds. The documentation site (quickstart, self-hosting, model, operations) is built from `site/` and published at https://rifffle.vercel.app/docs.
 
 ## License
 
