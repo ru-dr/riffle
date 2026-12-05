@@ -1,0 +1,39 @@
+The LLM writes only the optional AI summary on the PR page. It is never on
+the scoring path, and Riffle ranks every pull request with no LLM at all.
+
+## Supported providers
+
+| `LLM_PROVIDER` | What it calls |
+| --- | --- |
+| `anthropic` (default) | Claude, through the Anthropic Messages API (`ANTHROPIC_API_KEY`, `LLM_MODEL`) |
+| `openai_compatible` | Any OpenAI-compatible chat completions API at `LLM_BASE_URL`, with `LLM_MODEL` tried first and `LLM_FALLBACK_MODELS` after it |
+
+With `openai_compatible`, a rate limit, a server error, a timeout or an empty
+answer moves on to the next model. All models go to the one `LLM_BASE_URL`.
+
+## Self-hosted models
+
+A local server that speaks the chat completions API (for example Ollama or
+llama.cpp) works with `openai_compatible`: set `LLM_BASE_URL` to its address
+and leave `LLM_API_KEY` empty. Then nothing is sent outside your
+infrastructure.
+
+## What is sent
+
+Only when a person clicks "Ask AI", for an installation that opted in: the
+score's reasons and attribution, and the PR's title, file list and patches up
+to 12,000 characters, with secret-looking files left out and secret-looking
+lines redacted. See [Explanations](/docs/concepts/explanations).
+
+> **Free hosted models** may log or train on prompts, and the prompt holds the
+> PR's title and diff. Use them only on repositories where that is
+> acceptable.
+
+## Turning it off
+
+It is off by default. Any one of these keeps it off: the explainer not
+running, `LLM_ENABLED` not `true`, or the installation's "AI summary" off on
+the Settings page. With it off, the PR page still shows the reasons and a
+sentence built from the numbers.
+
+Every setting is in `services/explainer/README.md`.

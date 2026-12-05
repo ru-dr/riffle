@@ -57,19 +57,8 @@ export const SECTIONS: DocSection[] = [
       { slug: "concepts/rank-bands", title: "Rank bands", description: "The three bands every pull request lands in, and how they are cut.", file: "rank-bands.md" },
       { slug: "concepts/model", title: "The model", description: "One global model from the first pull request, with a per-repository layer that earns its weight.", status: "accepted", file: "model.md" },
       { slug: "concepts/labels", title: "Labels and maturity", description: "What counts as a bad change, and when an outcome is old enough to learn from.", status: "proposed", file: "labels.md" },
-      { slug: "concepts/invariants", title: "Invariants", description: "Six rules that outrank the tests.", file: "invariants.md" },
-      {
-        slug: "concepts/explanations",
-        title: "Explanations",
-        description: "How the one-line explanation is produced, and what happens when it is not.",
-        status: "draft",
-        outline: [
-          "What the explainer receives: features only, never code, by default",
-          "The deterministic template fallback",
-          "Timeouts, caching and rate limits",
-          "Choosing an LLM provider, or running with none",
-        ],
-      },
+      { slug: "concepts/invariants", title: "Invariants", description: "Nine rules that outrank the tests, and where each is held.", file: "invariants.md" },
+      { slug: "concepts/explanations", title: "Explanations", description: "SHAP reasons for every ranked PR, and an optional AI summary written only when asked.", status: "accepted", file: "explanations.md" },
       {
         slug: "concepts/holdout-and-lift",
         title: "Holdout and lift",
@@ -144,10 +133,15 @@ export const SECTIONS: DocSection[] = [
   {
     id: "architecture",
     title: "Architecture",
-    blurb: "Four services, the boundaries between them, and the contracts that cross those boundaries.",
+    blurb: "The services, the boundaries between them, and the contracts that cross those boundaries.",
     pages: [
       { slug: "architecture/services", title: "Services", description: "What each service owns, and where each one is allowed to fail.", file: "services.md" },
       { slug: "architecture/contracts", title: "Contracts", description: "The JSON shapes that cross every service boundary.", file: "contracts.md" },
+      { slug: "architecture/pr-miner", title: "PR miner", description: "Each live pull request as the row the model was trained on, made by the miner's own code.", status: "accepted", file: "pr-miner.md" },
+      { slug: "architecture/outcome-labeler", title: "Outcome labeller", description: "What happened to each pull request, written as labels with the miner's rules.", status: "accepted", file: "outcome-labeler.md" },
+      { slug: "architecture/dashboard", title: "Dashboard", description: "The ranked queue, the PR page, settings, and who may see and change what.", file: "dashboard.md" },
+      { slug: "architecture/model-lifecycle", title: "Model lifecycle", description: "Health checks, promotion, rollback and retraining, on a daily schedule.", status: "accepted", file: "model-lifecycle.md" },
+      { slug: "architecture/backfill", title: "History backfill", description: "A newly enabled repository's recent history, mined so it does not start from nothing.", status: "proposed", file: "backfill.md" },
       { slug: "architecture/repo-miner", title: "Repo miner", description: "How the training-data miner works: architecture, every stage, every column, every flag, and why.", source: "../pipelines/ingestion/repo_miner/ARCHITECTURE.md" },
     ],
   },
@@ -156,30 +150,8 @@ export const SECTIONS: DocSection[] = [
     title: "Integrations",
     blurb: "GitHub, LLM providers and notifications.",
     pages: [
-      {
-        slug: "integrations/github",
-        title: "GitHub App",
-        description: "Permissions, events and check runs.",
-        status: "draft",
-        outline: [
-          "Required permissions",
-          "Subscribed events",
-          "Check run behaviour",
-          "Enterprise Server support",
-        ],
-      },
-      {
-        slug: "integrations/llm-providers",
-        title: "LLM providers",
-        description: "Which models can write explanations, and what they are sent.",
-        status: "draft",
-        outline: [
-          "Supported providers",
-          "What is sent: features only by default",
-          "Self-hosted models",
-          "Turning explanations off",
-        ],
-      },
+      { slug: "integrations/github", title: "GitHub App", description: "Events, permissions and the neutral check run.", file: "github.md" },
+      { slug: "integrations/llm-providers", title: "LLM providers", description: "Which models can write the optional AI summary, and what they are sent.", file: "llm-providers.md" },
       {
         slug: "integrations/notifications",
         title: "Notifications",
@@ -210,17 +182,7 @@ export const SECTIONS: DocSection[] = [
           "How imported outcomes become labels",
         ],
       },
-      {
-        slug: "api/explain",
-        title: "Explain API",
-        description: "The scorer-to-explainer contract, POST /v1/explain.",
-        status: "draft",
-        outline: [
-          "Request and response shapes",
-          "Timeouts and the template fallback",
-          "Caching",
-        ],
-      },
+      { slug: "api/explain", title: "Explain API", description: "The explainer's internal endpoint, POST /explain, called by the dashboard.", file: "explain-api.md" },
     ],
   },
   {
@@ -258,7 +220,7 @@ export const SECTIONS: DocSection[] = [
     title: "Operations",
     blurb: "Running Riffle yourself: environments, and what to watch once it is live.",
     pages: [
-      { slug: "operations/self-hosting", title: "Self-hosting", description: "Environments, dependencies, and what runs where.", status: "planned", file: "self-hosting.md" },
+      { slug: "operations/self-hosting", title: "Self-hosting", description: "Environments, dependencies, and what runs where.", file: "self-hosting.md" },
       { slug: "operations/observability", title: "Observability", description: "The metrics and logs that tell you Riffle is healthy.", file: "observability.md" },
       {
         slug: "operations/upgrading",
@@ -271,18 +233,7 @@ export const SECTIONS: DocSection[] = [
           "Model version changes and retraining",
         ],
       },
-      {
-        slug: "operations/troubleshooting",
-        title: "Troubleshooting",
-        description: "Symptoms, causes and fixes for common problems.",
-        status: "draft",
-        outline: [
-          "Pull requests not scored",
-          "Webhooks retried or duplicated",
-          "Explanations missing",
-          "A repository ranking worse than FIFO",
-        ],
-      },
+      { slug: "operations/troubleshooting", title: "Troubleshooting", description: "Symptoms, causes and fixes for common problems.", file: "troubleshooting.md" },
     ],
   },
   {
