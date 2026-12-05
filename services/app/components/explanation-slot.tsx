@@ -1,5 +1,5 @@
-// Why this PR ranks where it does, for the PR page: the attribution graph (ADR 0035) with a summary in
-// plain words under it, then the score's top reasons (SHAP, written by the scorer). The summary is
+// Why this PR ranks where it does, for the PR page: the waterfall of every input (ADR 0035) with a summary in
+// plain words above it, then the score's top reasons (SHAP, written by the scorer). The summary is
 // one sentence built from the numbers alone; when the installation opted in (tenants.ai_review), an
 // "Ask AI" button asks the explainer for the optional AI summary (ADR 0034, on demand since ADR 0038),
 // which then shows instead, with "Regenerate". Nothing is sent to an LLM unless someone clicks. Dashboard only, never on GitHub (ADR 0020). A server
@@ -9,7 +9,7 @@
 // rank stands without it. A score from before the attribution existed shows its reasons only.
 import type { ReactNode } from "react";
 import { AskAi } from "@/components/pr/ask-ai";
-import { AttributionGraph } from "@/components/pr/attribution";
+import { AttributionWaterfall } from "@/components/pr/attribution";
 import { getSession } from "@/lib/auth";
 import { plainSentence } from "@/lib/attribution";
 import { explanationFor, findExplanation, type Explanation, type Reason } from "@/lib/explanations";
@@ -78,11 +78,11 @@ export async function ExplanationSlot({
       {a && (
         <details className="group border-t">
           <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[12px] font-medium uppercase tracking-wider text-grey hover:text-ink">
-            All {a.n_features} inputs, as a graph
+            All {a.n_features} inputs
             <span className="text-[14px] transition-transform group-open:rotate-90" aria-hidden>›</span>
           </summary>
           <div className="px-4 pb-4">
-            <AttributionGraph a={a} modelVersion={explanation.model_version} />
+            <AttributionWaterfall a={a} />
           </div>
         </details>
       )}
@@ -129,10 +129,7 @@ function Drivers({ a }: { a: NonNullable<Explanation["attribution"]> }) {
   );
 }
 
-/**
- * The plain-words summary under the graph: the AI one when someone asked for it, else a sentence from
- * the numbers. With ai_review off there is no button, and a summary stored earlier is not shown.
- */
+/** The summary above the inputs: the AI one when asked for and opted in, else a sentence from the numbers. */
 function Summary({ explanation }: { explanation: Explanation }) {
   const offered = explanation.ai_review && explanation.tenant_id !== "";
   const ai = offered ? explanation.ai : null;

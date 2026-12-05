@@ -1,17 +1,6 @@
-// The attribution payload (ADR 0035) as the PR page reads it, and the radial graph's geometry.
+// The attribution payload (ADR 0035) as the PR page reads it, and the waterfall built from it.
 import { describe, expect, test } from "bun:test";
-import {
-  addsUp,
-  arc,
-  arcReversed,
-  parseAttribution,
-  plainSentence,
-  radialLayout,
-  RADIAL,
-  signed,
-  spread,
-  wrap,
-} from "../lib/attribution";
+import { addsUp, parseAttribution, plainSentence, signed, waterfall } from "../lib/attribution";
 import { toExplanation } from "../lib/explanations";
 
 const pt = (rank: number, c: number, r: number, n: number) => ({ rank, p_lands_clean: c, p_lands_after_rework: r, p_goes_nowhere: n });
@@ -84,58 +73,30 @@ describe("parseAttribution", () => {
   });
 });
 
-describe("radialLayout", () => {
+describe("waterfall", () => {
   const a = parseAttribution(payload())!;
-  const L = radialLayout(a);
 
-  test("every input is a node on the outer ring, and only the top ones are named", () => {
-    expect(L.nodes).toHaveLength(161);
-    for (const n of L.nodes) expect(Math.hypot(n.x, n.y)).toBeCloseTo(RADIAL.ring, 6);
-    expect(L.nodes.filter((n) => n.named).map((n) => n.feature).sort()).toEqual(["LA", "ah_clean_rate", "touches_ci_config"]);
+  test("steps run from a typical PR to the final rank, each starting where the last ended", () => {
+    const w = waterfall(a);
+    expect(w.start).toBe(0.49);
+    expect(w.end).toBe(0.71);
+    expect(w.steps[0].from).toBe(w.start);
+    for (let i = 1; i < w.steps.length; i++) expect(w.steps[i].from).toBeCloseTo(w.steps[i - 1].to, 12);
+    expect(w.steps.at(-1)!.to).toBeCloseTo(w.end, 4);
+    expect(w.steps.map((s) => s.key)).toEqual(["LA", "ah_clean_rate", "touches_ci_config", "other", "blend"]);
+    expect(w.steps[3].label).toBe("158 other inputs");
   });
 
-  test("groups take arcs in order, without overlapping, each node inside its group's arc", () => {
-    expect(L.hubs.map((h) => h.group)).toEqual(["size", "author", "checks"]);
-    for (let i = 1; i < L.hubs.length; i++) expect(L.hubs[i].a0).toBeGreaterThan(L.hubs[i - 1].a1);
-    expect(L.hubs.at(-1)!.a1 - L.hubs[0].a0).toBeLessThan(Math.PI * 2);
-    for (const n of L.nodes) {
-      const h = L.hubs.find((x) => x.group === n.group)!;
-      expect(n.angle).toBeGreaterThan(h.a0);
-      expect(n.angle).toBeLessThan(h.a1);
-    }
-  });
-
-  test("labels sit outside the ring on their side and never overlap", () => {
-    for (const side of ["left", "right"] as const) {
-      const ys = L.labels.filter((l) => l.side === side).map((l) => l.y).sort((p, q) => p - q);
-      for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(RADIAL.lineHeight - 1e-9);
-    }
-    for (const l of L.labels) expect(Math.abs(l.x)).toBeGreaterThan(RADIAL.ring);
-  });
-
-  test("outcomes are sized by their probability", () => {
-    const r = Object.fromEntries(L.outcomes.map((o) => [o.outcome, o.r]));
-    expect(r.p_lands_clean).toBeGreaterThan(r.p_lands_after_rework);
+  test("only the largest are named; the rest join the other inputs", () => {
+    const w = waterfall(a, 2);
+    expect(w.steps.map((s) => s.key)).toEqual(["LA", "ah_clean_rate", "other", "blend"]);
+    expect(w.steps[2].label).toBe("159 other inputs");
+    expect(w.steps[2].rank).toBeCloseTo(0.2 - 0.04, 12);
+    expect(w.steps.at(-1)!.to).toBeCloseTo(w.end, 4);
   });
 });
 
 describe("helpers", () => {
-  test("spread keeps order and spacing within bounds", () => {
-    const ys = spread([0, 1, 2, 100], 20, -50, 120);
-    expect(ys[1] - ys[0]).toBeGreaterThanOrEqual(20);
-    expect(ys[2] - ys[1]).toBeGreaterThanOrEqual(20);
-    expect(ys[3]).toBeGreaterThanOrEqual(ys[2] + 20);
-    expect(Math.min(...ys)).toBeGreaterThanOrEqual(-50);
-  });
-
-  test("wrap breaks at a space and clips the second line", () => {
-    expect(wrap("Files changed", 24)).toEqual(["Files changed", ""]);
-    const [a, b] = wrap("Share of the author's earlier PRs here that landed clean", 24);
-    expect(a).toBe("Share of the author's");
-    expect(b.endsWith("…")).toBe(true);
-    expect(b.length).toBeLessThanOrEqual(24);
-  });
-
   test("signed and the plain sentence", () => {
     expect(signed(0.0412)).toBe("+0.041");
     expect(signed(-0.0412)).toBe("−0.041");
@@ -144,10 +105,5 @@ describe("helpers", () => {
     expect(s).toBe(
       "Ranks 0.71, above the 0.49 a typical PR starts at; raised most by lines added (18, +0.100), held back most by share of the author's earlier PRs here that landed clean (25%, −0.080).",
     );
-  });
-
-  test("arcs run clockwise, reversed ones counter-clockwise between the same points", () => {
-    expect(arc(10, 0, Math.PI / 2)).toBe("M10.0,0.0 A10,10 0 0 1 0.0,10.0");
-    expect(arcReversed(10, 0, Math.PI / 2)).toBe("M0.0,10.0 A10,10 0 0 0 10.0,0.0");
   });
 });
