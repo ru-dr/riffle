@@ -65,7 +65,9 @@ Fork this repository on GitHub (Argo CD deploys from your fork), then:
 
 ```bash
 git clone https://github.com/<you>/riffle.git && cd riffle
-./setup.sh cloud
+make setup                  # opens the wizard: pick "Deploy to Google Cloud"
+# or straight to the cloud flow:
+./setup.sh cloud            # same as: make setup ARGS="cloud"
 ```
 
 <p align="center"><img src=".github/assets/setup-wizard.png" alt="The Riffle setup wizard" width="820"></p>
@@ -94,13 +96,13 @@ one stopped.
 ./setup.sh --help                    # every mode and flag
 ```
 
-`make setup` runs the same script. When it finishes, install the App on the repositories to rank (the summary gives
+`make setup ARGS="..."` passes the same arguments, e.g. `make setup ARGS="cloud --dry-run"`. When it finishes, install the App on the repositories to rank (the summary gives
 the link) and register a first model (see [Model training](#model-training)).
 
 ## Quick start: local trial
 
 ```bash
-./setup.sh local
+./setup.sh local            # same as: make setup ARGS="local"
 ```
 
 This checks the tools, writes `.env` with random local secrets, then runs `make bootstrap` (dependencies),
@@ -108,6 +110,30 @@ This checks the tools, writes `.env` with random local secrets, then runs `make 
 tenant). `make replay` sends a fixture PR through the stack; there is no model locally, so it is stored unranked.
 `make help` lists every target and [`infra/docker/local/README.md`](infra/docker/local/README.md) says how to run the
 other services on the host.
+
+## Commands
+
+Run from the repository root. `make help` prints this list.
+
+| Command | What it does |
+|---|---|
+| `make setup` | Opens the setup wizard (welcome menu: cloud, local, status, teardown) |
+| `make setup ARGS="cloud"` | Deploys to your GCP project (same as `./setup.sh cloud`) |
+| `make setup ARGS="cloud --dry-run"` | Prints every command the cloud setup would run; changes nothing |
+| `make setup ARGS="cloud --from images"` | Reruns the setup from one step onwards |
+| `make setup ARGS="status"` | Shows finished steps, saved answers (secrets hidden) and the cluster's applications |
+| `make setup ARGS="local"` | Local trial: `.env`, then `make bootstrap up seed` |
+| `make bootstrap` | Installs every suite's dependencies (Python virtualenvs, Bun, Go modules) |
+| `make up` / `make down` | Starts / stops the local stack: Postgres, Redis, the Pub/Sub emulator, intake, scorer (`MLFLOW=1` adds a model registry) |
+| `make infra-up` | Starts only Postgres, Redis and the Pub/Sub emulator |
+| `make reset` | Stops the local stack and deletes its volumes |
+| `make ps` / `make logs` | Shows the stack / follows its logs (`SERVICE=scorer` for one) |
+| `make seed` | Loads the fixture tenant |
+| `make replay` | Sends a fixture through the stack (`FIXTURE=fixtures/webhooks/<event>.<action>.json`) |
+| `make train` | Trains the outcome model in the training image (`RIFFLE_DATA=/path/to/dataset_merged.parquet`, `RIFFLE_FAST=1` for a quick run) |
+| `make test` | Every CI test suite, with a throwaway Postgres (`make test-scorer` and so on for one) |
+| `make lint` | Every non-test CI check: REFERENCE.md, gofmt and go vet, terraform fmt and validate, branch name |
+| `make build` / `make build-site` | Builds the dashboard / the docs site |
 
 ## Requirements
 
