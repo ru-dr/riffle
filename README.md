@@ -124,45 +124,53 @@ invariants it owns. Read that before adding code to one.
 
 ## Local development
 
-**Prerequisites:** Docker, Go 1.22+, Python 3.11+, Node 20+, and the `gh` CLI.
+**Prerequisites:** Docker with Compose, Go 1.27, Python 3.12 (or [uv](https://docs.astral.sh/uv/), which
+fetches it), Bun 1.3, Terraform (for `make lint`), and the `gh` CLI.
 
 ```bash
 git clone git@github.com:ru-dr/riffle.git && cd riffle
-cp .env.example .env
 make bootstrap && make up && make seed
 ```
 
-`make up` brings up Postgres, Redis, a Pub/Sub emulator, and all four
-services. `make seed` loads a fixture tenant so the dashboard renders.
+`make bootstrap` makes one virtualenv per suite under `.venv/`, runs `bun install` and `go mod download`, and
+copies `.env.example` to `.env`. `make up` starts the local stack
+([`infra/docker/local`](infra/docker/local/README.md)): Postgres 17 with the migrations applied, Redis, the Pub/Sub
+emulator with every topic, `intake` and the `scorer`; `make up MLFLOW=1` adds an empty MLflow registry
+(about 2 GB of memory). `make seed` loads the fixture
+tenant (`acme-corp`, installation `48213`): its repos, settings, mined PRs and a few scores.
 
 ```bash
-make test
-make lint
+make test                  # every CI test suite, with its own throwaway Postgres; make test-scorer for one
+make lint                  # what CI checks besides tests: REFERENCE.md, gofmt and go vet, terraform, branch name
+make build                 # the Next.js builds: the site and the app
 make logs SERVICE=scorer
-make down
+make down                  # make reset also deletes the volumes
 ```
 
-**Webhooks without GitHub:**
+**Without GitHub:**
 
 ```bash
-make replay FIXTURE=fixtures/pr_opened.json
+make replay                                                      # a PrFeatures fixture through the scorer
+make replay FIXTURE=fixtures/webhooks/pull_request.opened.json   # a signed webhook through intake
 gh webhook forward --repo=<org>/<test-repo> --events=pull_request \
-  --url=http://localhost:8080/webhook
+  --url=http://localhost:8081/webhook --secret=local-webhook-secret
 ```
 
-**Training locally** — CPU only. Global training should finish in minutes and
-a per-repo layer fit in seconds:
+The scorer has no model locally (the trained models are not in git), so it stores and publishes every PR unranked,
+`model_unavailable`: fail open. The pr-miner, outcome-labeler, app-github, explainer, scorelog-writer and the
+dashboard need a GitHub App, an LLM key or GCP services and are not in the stack; the stack's README says how to
+run each on the host.
+
+**Training locally**, CPU only. The outcome model trains from the mined data release, which is not in git:
 
 ```bash
-make train-global
-make fit-layer TENANT=fixture
-make evaluate  TENANT=fixture
-make promote   TENANT=fixture VERSION=<version>
-make backtest  REPO=<apache-project>
+make train RIFFLE_DATA=/path/to/dataset_merged.parquet    # RIFFLE_FAST=1: 5 repos, about 5 minutes
 ```
 
-Report backtest results as effort-aware recall and lift over FIFO, from
-time-ordered validation only.
+It runs `pipelines/training/outcome/pipeline.ipynb` and its bias, SHAP and gate scripts in the training image and
+writes the results to `out/train`. Per-repo models are trained by `services/trainer`. The backtest
+(`pipelines/backtest`) is not built yet; when it is, report its results as effort-aware recall and lift over FIFO,
+from time-ordered validation only.
 
 ## Contracts
 

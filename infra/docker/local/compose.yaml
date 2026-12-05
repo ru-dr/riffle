@@ -1,0 +1,165 @@
+# The local stack behind `make up` (run from the repo root; see README.md in this folder):
+#
+#   make up      # docker compose -f infra/docker/local/compose.yaml --env-file .env up -d --build --wait
+#   make down    # stop; the database and the registry are kept
+#   make reset   # stop and delete the volumes
+#
+# Postgres 17 with the real migrations (dbmate, as the cluster's db-migrate Job) and a riffle_app login, Redis,
+# the Pub/Sub emulator with every topic and subscription of infra/pubsub/topics.json, and the two services that
+# run without GitHub or GCP: intake and the scorer. An empty MLflow registry is opt-in (`make up MLFLOW=1`, the
+# `mlflow` profile): it needs about 2 GB of memory and is only useful once you have a model to upload.
+# Every port is bound to 127.0.0.1.
+
+name: riffle-local
+
+x-healthcheck: &healthcheck
+  interval: 2s
+  timeout: 5s
+  retries: 30
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-riffle-local-admin}
+      POSTGRES_DB: riffle
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5432}:5432"]
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD-SHELL", "pg_isready -U postgres -d riffle"]
+
+  # The migrations, applied the way the cluster applies them (infra/k8s/platform/db-migrate/job.yaml).
+  migrate:
+    image: amacneil/dbmate:2.38.2
+    command: [--migrations-dir, /db/migrations, --no-dump-schema, --wait, --wait-timeout, 60s, up]
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-riffle-local-admin}@postgres:5432/riffle?sslmode=disable
+    volumes: ["../../db/migrations:/db/migrations:ro"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # The local login every service uses: a member of riffle_app (row-level security on), never a superuser.
+  grants:
+    image: postgres:17.12-alpine
+    command:
+      - psql
+      - postgres://postgres:${POSTGRES_PASSWORD:-riffle-local-admin}@postgres:5432/riffle?sslmode=disable
+      - --set=ON_ERROR_STOP=1
+      - --set=login=${DB_USER:-riffle_local}
+      - --set=password=${DB_PASSWORD:-riffle-local}
+      - --file=/grants.sql
+    volumes: ["./grants.sql:/grants.sql:ro"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  redis:
+    image: redis:7.4-alpine
+    ports: ["127.0.0.1:${REDIS_PORT:-6379}:6379"]
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "redis-cli", "ping"]
+
+  pubsub:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx512m        # the emulator's JVM takes a quarter of the machine's memory otherwise
+    command:
+      - gcloud
+      - beta
+      - emulators
+      - pubsub
+      - start
+      - --host-port=0.0.0.0:8085
+      - --project=${PUBSUB_PROJECT_ID:-riffle-local}
+    ports: ["127.0.0.1:${PUBSUB_EMULATOR_PORT:-8085}:8085"]
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD-SHELL", "curl -sf http://localhost:8085/ || exit 1"]
+
+  # Every topic and subscription of infra/pubsub/topics.json, under its bare name (pr-events, scorer-pr-features).
+  pubsub-init:
+    image: python:3.12-slim-bookworm
+    command: [python, -u, /work/pubsub_init.py, /work/topics.json]
+    environment:
+      PUBSUB_EMULATOR_HOST: pubsub:8085
+      PUBSUB_PROJECT_ID: ${PUBSUB_PROJECT_ID:-riffle-local}
+    volumes:
+      - ./pubsub_init.py:/work/pubsub_init.py:ro
+      - ../../pubsub/topics.json:/work/topics.json:ro
+    depends_on:
+      pubsub: { condition: service_healthy }
+
+  # An empty model registry, opt-in (profile `mlflow`). The scorer finds no model until one is registered
+  # (pipelines/training/outcome/register_model.py --tracking-uri http://localhost:5000); without the registry, or
+  # with it empty, it scores every PR unranked with `model_unavailable`: fail open.
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    profiles: [mlflow]
+    command:
+      - mlflow
+      - server
+      - --host=0.0.0.0
+      - --port=5000
+      - --backend-store-uri=sqlite:////mlflow/mlflow.db
+      - --artifacts-destination=/mlflow/artifacts
+      - --serve-artifacts
+      - --workers=1
+      - --allowed-hosts=*
+    ports: ["127.0.0.1:${MLFLOW_PORT:-5000}:5000"]
+    volumes: [mlflow:/mlflow]
+    healthcheck:
+      <<: *healthcheck
+      retries: 60
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+
+  intake:
+    build: ../../../services/intake
+    image: riffle-intake:local
+    environment:
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-local-webhook-secret}
+      PUBSUB_PROJECT_ID: ${PUBSUB_PROJECT_ID:-riffle-local}
+      PUBSUB_EMULATOR_HOST: pubsub:8085
+      TOPIC_PR_EVENTS: ${TOPIC_PR_EVENTS:-pr-events}
+      TOPIC_INSTALLATION_EVENTS: ${TOPIC_INSTALLATION_EVENTS:-installation-events}
+      TOPIC_OUTCOME_EVENTS: ${TOPIC_OUTCOME_EVENTS:-outcome-events}
+      REDIS_ADDR: redis:6379
+    ports: ["127.0.0.1:${INTAKE_PORT:-8081}:8080"]
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "/intake", "healthcheck"]
+    depends_on:
+      redis: { condition: service_healthy }
+      pubsub-init: { condition: service_completed_successfully }
+
+  scorer:
+    build:
+      context: ../../..
+      dockerfile: services/scorer/Dockerfile
+    image: riffle-scorer:local
+    environment:
+      PUBSUB_PROJECT_ID: ${PUBSUB_PROJECT_ID:-riffle-local}
+      PUBSUB_EMULATOR_HOST: pubsub:8085
+      SUBSCRIPTION_SCORER_PR_FEATURES: ${SUBSCRIPTION_SCORER_PR_FEATURES:-scorer-pr-features}
+      TOPIC_SCORE_RESULTS: ${TOPIC_SCORE_RESULTS:-score-results}
+      TOPIC_SCORE_LOG: ${TOPIC_SCORE_LOG:-score-log}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: riffle
+      DB_USER: ${DB_USER:-riffle_local}
+      DB_PASSWORD: ${DB_PASSWORD:-riffle-local}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MODEL_CHECK_SECONDS: ${MODEL_CHECK_SECONDS:-60}
+      WORKERS: "4"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    healthcheck:
+      <<: *healthcheck
+      retries: 90
+      test: ["CMD", "python", "-m", "scorer", "healthcheck"]
+    depends_on:
+      grants: { condition: service_completed_successfully }
+      pubsub-init: { condition: service_completed_successfully }
+
+volumes:
+  postgres:
+  mlflow:

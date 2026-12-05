@@ -33,7 +33,7 @@ export const SECTIONS: DocSection[] = [
     pages: [
       { slug: "getting-started/introduction", title: "Introduction", description: "A review queue ordered by risk, learned from your repository's own history.", file: "introduction.md" },
       { slug: "getting-started/how-it-works", title: "How it works", description: "The path of one pull request, from webhook to ranked queue.", file: "how-it-works.md" },
-      { slug: "getting-started/quickstart", title: "Quickstart", description: "Run the full stack locally and score a fixture pull request.", status: "planned", file: "quickstart.md" },
+      { slug: "getting-started/quickstart", title: "Quickstart", description: "Run the local stack and score a fixture pull request.", file: "quickstart.md" },
       {
         slug: "getting-started/installation",
         title: "Installation",
