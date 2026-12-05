@@ -14,6 +14,7 @@ locals {
     "iamcredentials.googleapis.com",
     "sts.googleapis.com",
     "compute.googleapis.com",
+    "certificatemanager.googleapis.com",
     "servicenetworking.googleapis.com",
     "container.googleapis.com",
     "sqladmin.googleapis.com",

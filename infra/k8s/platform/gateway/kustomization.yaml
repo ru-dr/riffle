@@ -4,3 +4,4 @@ resources:
   - gateway.yaml
   - routes.yaml
   - backend-policies.yaml
+# HTTPS: configure.sh adds "components: [tls]" below when PUBLIC_DOMAIN is set, and removes it when not.

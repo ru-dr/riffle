@@ -50,7 +50,8 @@ Then, from `terraform output`:
 - GitHub repository variables (Settings > Secrets and variables > Actions > Variables) for
   `.github/workflows/images.yml`: `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_CI_IMAGES_SERVICE_ACCOUNT`
   (`github_actions`), `GCP_IMAGE_REGISTRY` (`image_registry`).
-- GitHub App webhook URL: `http://<ingress_ip>/webhook`. Its secret:
+- GitHub App webhook URL: `<public_url>/webhook` (`http://<ingress_ip>/webhook`, or `https://<domain>/webhook` with
+  [HTTPS](#https)). Its secret:
   `gcloud secrets versions access latest --secret=riffle-<env>-github-webhook-secret`.
 
 Fill the secrets Terraform cannot make (`secrets_to_fill_by_hand`):
@@ -86,8 +87,28 @@ and run it again: it rewrites every image tag. `infra/configure.sh --check` list
 | `IMAGE_REGISTRY` | Optional; default `<region>-docker.pkg.dev/<project>/riffle-<env>` (output `image_registry`) |
 | `IMAGE_TAG` | The images workflow's tag |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID` | From the GitHub App's settings page; not secret |
-| `APP_BASE_URL` | Public URL of the dashboard, `http://<ingress_ip>/app` until you add a domain. Set the App's callback URL to `<APP_BASE_URL>/auth/callback` and setup URL to `<APP_BASE_URL>/setup` |
+| `PUBLIC_DOMAIN`, `CERTMAP_NAME` | Optional [HTTPS](#https); empty `PUBLIC_DOMAIN` means HTTP only on the IP. `CERTMAP_NAME` defaults to `riffle-<env>-certmap` (output `certificate_map`) |
+| `APP_BASE_URL` | Public URL of the dashboard, `<public_url>/app`: `http://<ingress_ip>/app` without a domain, `https://<domain>/app` with one (the default when `PUBLIC_DOMAIN` is set). Set the App's callback URL to `<APP_BASE_URL>/auth/callback` and setup URL to `<APP_BASE_URL>/setup` |
 | `LLM_ENABLED`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_FALLBACK_MODELS` | Optional explainer (see below) |
+
+### HTTPS
+
+Without a domain the Gateway serves plain HTTP on the ingress IP. With one:
+
+1. Set `domain = "riffle.example.com"` in `terraform.tfvars` and `terraform apply`. This makes a Google-managed
+   certificate (Certificate Manager, load-balancer authorization, so no DNS API access is needed) and a
+   certificate map (output `certificate_map`).
+2. Point an `A` record for the domain at output `ingress_ip`.
+3. Set `PUBLIC_DOMAIN` (and `APP_BASE_URL=https://<domain>/app`, or leave it empty for that default) in
+   `infra/config.env` and run `infra/configure.sh`. It includes `k8s/platform/gateway/tls`: an HTTPS listener on
+   443 using the map (annotation `networking.gke.io/certmap`) and a 301 redirect from HTTP to HTTPS.
+   `APP_BASE_URL` is a placeholder replaced once: if it was already filled with the HTTP URL, restore the files
+   that hold it (`git checkout` them) before re-running.
+4. Change the GitHub App's webhook, callback and setup URLs to `https://<domain>/...`. GitHub does not follow the
+   redirect for webhooks.
+
+The certificate provisions in about 15 to 60 minutes after the A record resolves to the IP; until then HTTPS fails
+the TLS handshake. `gcloud certificate-manager certificates describe riffle-<env>-public` shows its state.
 
 ### 5. Argo CD
 

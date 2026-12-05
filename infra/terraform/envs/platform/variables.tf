@@ -156,6 +156,12 @@ variable "edge_waf_preview" {
   default     = true
 }
 
+variable "domain" {
+  description = "Public domain of Riffle (e.g. riffle.example.com). Empty: HTTP only on the ingress IP. Set: a Google-managed certificate for HTTPS; point the domain's A record at output ingress_ip."
+  type        = string
+  default     = ""
+}
+
 variable "alert_emails" {
   description = "Addresses alerts are emailed to. Empty: alerts only show in Cloud Monitoring."
   type        = list(string)

@@ -21,15 +21,28 @@ CONFIG=${1:-config.env}
 set -a; . "$CONFIG"; set +a
 
 : "${IMAGE_REGISTRY:=${GCP_REGION:-}-docker.pkg.dev/${GCP_PROJECT:-}/riffle-${ENVIRONMENT:-}}"
+: "${PUBLIC_DOMAIN:=}"
+# HTTPS when PUBLIC_DOMAIN is set: the certificate map from terraform output certificate_map.
+: "${CERTMAP_NAME:=riffle-${ENVIRONMENT:-}-certmap}"
+[ -z "$PUBLIC_DOMAIN" ] || : "${APP_BASE_URL:=https://$PUBLIC_DOMAIN/app}"
 : "${LLM_ENABLED:=false}" "${LLM_PROVIDER:=anthropic}" "${LLM_MODEL:=}" "${LLM_BASE_URL:=}" "${LLM_FALLBACK_MODELS:=}"
 
 required=(REPO_URL GCP_PROJECT GCP_REGION ENVIRONMENT IMAGE_REGISTRY IMAGE_TAG
           GITHUB_APP_ID GITHUB_APP_SLUG GITHUB_CLIENT_ID APP_BASE_URL)
-optional=(LLM_ENABLED LLM_PROVIDER LLM_MODEL LLM_BASE_URL LLM_FALLBACK_MODELS)
+optional=(CERTMAP_NAME LLM_ENABLED LLM_PROVIDER LLM_MODEL LLM_BASE_URL LLM_FALLBACK_MODELS)
 for v in "${required[@]}"; do
   [ -n "${!v:-}" ] || { echo "$v is not set in $CONFIG" >&2; exit 2; }
 done
 case "$ENVIRONMENT" in staging|prod) ;; *) echo "ENVIRONMENT must be staging or prod" >&2; exit 2 ;; esac
+if [ -n "$PUBLIC_DOMAIN" ]; then
+  case "$PUBLIC_DOMAIN" in *[!a-z0-9.-]*|"") echo "PUBLIC_DOMAIN must be a bare lower-case domain, e.g. riffle.example.com" >&2; exit 2 ;; esac
+  case "$APP_BASE_URL" in "https://$PUBLIC_DOMAIN"/*) ;; *) echo "warning: PUBLIC_DOMAIN is set but APP_BASE_URL is not https://$PUBLIC_DOMAIN/..." >&2 ;; esac
+fi
+
+# HTTPS listener and HTTP->HTTPS redirect (k8s/platform/gateway/tls) only with a domain.
+gw=$K8S/platform/gateway/kustomization.yaml
+sed -i.bak '/^components:/d' "$gw" && rm -f "$gw.bak"
+[ -z "$PUBLIC_DOMAIN" ] || echo "components: [tls]" >> "$gw"
 
 files=$(grep -rlE '__[A-Z_]+__|newTag:|tag:' "$K8S" || true)
 for f in $files; do
@@ -49,4 +62,4 @@ done
 if left=$(grep -rnoE '__[A-Z_]+__' "$K8S"); then
   echo "placeholders left:" >&2; echo "$left" >&2; exit 1
 fi
-echo "infra/k8s configured for $GCP_PROJECT ($ENVIRONMENT), images $IMAGE_REGISTRY:$IMAGE_TAG"
+echo "infra/k8s configured for $GCP_PROJECT ($ENVIRONMENT), images $IMAGE_REGISTRY:$IMAGE_TAG, $( [ -n "$PUBLIC_DOMAIN" ] && echo "HTTPS on $PUBLIC_DOMAIN" || echo "HTTP only" )"

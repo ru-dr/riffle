@@ -1,0 +1,31 @@
+# HTTPS on 443 with the certificate map Terraform makes when `domain` is set (output certificate_map), and a
+# redirect from HTTP to HTTPS. configure.sh includes this component only when PUBLIC_DOMAIN is set.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - redirect.yaml
+patches:
+  - target: { group: gateway.networking.k8s.io, kind: Gateway, name: riffle }
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          networking.gke.io/certmap: __CERTMAP_NAME__
+      - op: add
+        path: /spec/listeners/-
+        value:
+          name: https
+          protocol: HTTPS
+          port: 443
+          allowedRoutes:
+            namespaces:
+              from: Selector
+              selector:
+                matchLabels:
+                  riffle.dev/gateway-access: "true"
+  # The services answer on HTTPS only; plain HTTP gets the redirect route.
+  - target: { group: gateway.networking.k8s.io, kind: HTTPRoute, name: riffle }
+    patch: |-
+      - op: add
+        path: /spec/parentRefs/0/sectionName
+        value: https

@@ -78,8 +78,18 @@ output "github_actions" {
 }
 
 output "ingress_ip" {
-  description = "Public IP of the load balancer. The GitHub App's webhook URL is http://<this>/webhook until there is a domain."
+  description = "Public IP of the load balancer. With a domain, point its A record here."
   value       = module.edge.ingress_ip
+}
+
+output "certificate_map" {
+  description = "Certificate map for the Gateway (CERTMAP_NAME in infra/config.env); empty without a domain."
+  value       = module.edge.certificate_map
+}
+
+output "public_url" {
+  description = "Base URL of Riffle: https://<domain>, or http://<ingress_ip> without one. Webhook URL: <this>/webhook; APP_BASE_URL: <this>/app."
+  value       = module.edge.public_url
 }
 
 output "pubsub_subscriptions" {

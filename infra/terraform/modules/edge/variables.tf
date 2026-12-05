@@ -40,3 +40,14 @@ variable "labels" {
   type        = map(string)
   default     = {}
 }
+
+variable "domain" {
+  description = "Public domain name of the load balancer (e.g. riffle.example.com). Empty: HTTP only on the IP. Set: a Google-managed certificate and a certificate map for the Gateway's HTTPS listener."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.domain == "" || can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$", var.domain))
+    error_message = "domain must be a lower-case DNS name without scheme or path, e.g. riffle.example.com, or empty."
+  }
+}

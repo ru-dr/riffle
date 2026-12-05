@@ -91,3 +91,37 @@ resource "google_compute_security_policy" "edge" {
     }
   }
 }
+
+# HTTPS, only with a domain. Load-balancer authorization (no dns_authorizations): Google proves control of the
+# domain through the load balancer itself once the domain's A record points at the ingress IP, so we need no DNS
+# API access. The Gateway uses the map through its networking.gke.io/certmap annotation.
+resource "google_certificate_manager_certificate" "public" {
+  count       = var.domain == "" ? 0 : 1
+  project     = var.project_id
+  name        = "${var.name}-public"
+  description = "Google-managed certificate for ${var.domain}"
+  scope       = "DEFAULT"
+  labels      = var.labels
+
+  managed {
+    domains = [var.domain]
+  }
+}
+
+resource "google_certificate_manager_certificate_map" "public" {
+  count       = var.domain == "" ? 0 : 1
+  project     = var.project_id
+  name        = "${var.name}-certmap"
+  description = "Certificates of the Riffle Gateway"
+  labels      = var.labels
+}
+
+resource "google_certificate_manager_certificate_map_entry" "public" {
+  count        = var.domain == "" ? 0 : 1
+  project      = var.project_id
+  name         = "${var.name}-public"
+  map          = google_certificate_manager_certificate_map.public[0].name
+  hostname     = var.domain
+  certificates = [google_certificate_manager_certificate.public[0].id]
+  labels       = var.labels
+}

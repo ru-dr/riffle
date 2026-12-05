@@ -6,6 +6,7 @@ github_repository = "your-github-user/riffle"
 state_bucket      = "YOUR-STATE-BUCKET"
 
 # Optional
+# domain       = "riffle.example.com"   # HTTPS; see infra/README.md
 # alert_emails = ["oncall@example.com"]
 # team_members = ["user:you@example.com"]
 # db_people    = { you = { email = "you@example.com", database_roles = ["riffle_readonly"] } }
