@@ -10,7 +10,7 @@ jobs:
   branch-name:
     runs-on: ubuntu-latest
     steps:
-      - name: Check branch name (ADR 0003)
+      - name: Check branch name
         env:
           BRANCH: ${{ github.head_ref }}
         run: |
@@ -18,8 +18,7 @@ jobs:
           if [[ "$BRANCH" =~ $pattern ]]; then
             echo "ok: $BRANCH"
           else
-            echo "::error::Branch '$BRANCH' does not follow docs/adr/0003-branch-and-merge-rules.md"
-            echo "Use <prefix>/<short-description>, lowercase with hyphens."
+            echo "::error::Branch '$BRANCH' must be <prefix>/<kebab-description> (lowercase, hyphens)."
             echo "Prefixes: intake scorer explainer app miner compiler pipelines infra site docs ci chore fix deps"
             exit 1
           fi

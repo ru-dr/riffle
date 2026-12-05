@@ -1,28 +1,19 @@
 name: images
 
-# Builds the container images the cluster runs and, on main, pushes them to Artifact Registry
-# (infra/terraform/modules/artifact-registry). Logs in to GCP without keys: GitHub gives the
-# run a short-lived token, which Workload Identity Federation swaps for the ci-images account
-# (infra/terraform/modules/github-oidc).
+# Builds the service images. Pull requests only build; pushes to main and dev also push to Artifact Registry,
+# logging in to GCP without keys (Workload Identity Federation). Pushing needs three repository variables
+# (Settings > Secrets and variables > Actions > Variables), from `terraform output` in infra/terraform/envs/platform:
+#   GCP_WORKLOAD_IDENTITY_PROVIDER   github_actions.workload_identity_provider
+#   GCP_CI_IMAGES_SERVICE_ACCOUNT    github_actions.ci_images_service_account
+#   GCP_IMAGE_REGISTRY               image_registry, e.g. <region>-docker.pkg.dev/<project>/riffle-<env>
+# Without them the run builds and does not push.
 #
-# Pull requests only build, to prove the Dockerfile still works. Pushes need three repository
-# variables (Settings > Secrets and variables > Actions > Variables; none of them is secret),
-# taken from `terraform output github_actions` and `terraform output image_registry` in
-# infra/terraform/envs/staging:
-#   GCP_WORKLOAD_IDENTITY_PROVIDER   workload_identity_provider
-#   GCP_CI_IMAGES_SERVICE_ACCOUNT    ci_images_service_account
-#   GCP_IMAGE_REGISTRY               image_registry, e.g. us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging
-# Until they are set (before the first apply), main builds without pushing.
-#
-# Tags are immutable in the registry, so every image is tagged with the commit it was built
-# from (sha-<12 characters>), never "latest". The run's summary says which tag to put in
-# infra/k8s (for the training image: platform/training/kustomization.yaml, newTag).
-#
-# A service is added as one more entry in the matrix, with its paths in the triggers below.
+# Every image is tagged sha-<12 characters of the commit>. To deploy a tag, set IMAGE_TAG in infra/config.env and
+# re-run infra/configure.sh. Add a service as one more matrix entry, with its paths in both triggers.
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - services/app/**
       - services/trainer/**
@@ -86,7 +77,7 @@ concurrency:
 
 permissions:
   contents: read
-  id-token: write # lets the run ask GitHub for the token Google checks
+  id-token: write
 
 jobs:
   build:
@@ -96,55 +87,38 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The outcome model's training run (infra/k8s/platform/training).
           - image: outcome-training
             context: .
             dockerfile: infra/docker/outcome-training/Dockerfile
-          # The webhook front door (infra/k8s/apps/staging/20-intake.yaml).
           - image: intake
             context: services/intake
             dockerfile: services/intake/Dockerfile
-          # The scorer (infra/k8s/apps/staging/21-scorer.yaml); from the repo root, for the shared
-          # feature module and the contracts.
           - image: scorer
             context: .
             dockerfile: services/scorer/Dockerfile
-          # The explainer (infra/k8s/apps/staging/29-explainer.yaml); self-contained.
           - image: explainer
             context: services/explainer
             dockerfile: services/explainer/Dockerfile
-          # The score-log writer (infra/k8s/apps/staging/22-scorelog-writer.yaml); from the repo
-          # root, for the contract and contracts/flatten.py.
           - image: scorelog-writer
             context: .
             dockerfile: services/scorelog-writer/Dockerfile
-          # The check-run poster (infra/k8s/apps/staging/26-app-github.yaml); from the repo root, for
-          # the score_result contract.
           - image: app-github
             context: .
             dockerfile: services/app-github/Dockerfile
-          # The pr-miner (infra/k8s/apps/staging/24-pr-miner.yaml); from the repo root, for the repo
-          # miner's code and the contracts.
           - image: pr-miner
             context: .
             dockerfile: services/pr-miner/Dockerfile
-          # The outcome labeler (infra/k8s/apps/staging/27-outcome-labeler.yaml); from the repo root, for
-          # the repo miner's label code and the contract.
           - image: outcome-labeler
             context: .
             dockerfile: services/outcome-labeler/Dockerfile
-          # The trainer for repo models (infra/k8s/apps/staging/23-trainer.yaml); from the repo root, for
-          # riffle_scorer (the model library) and the shared feature module.
           - image: outcome-trainer
             context: .
             dockerfile: infra/docker/outcome-trainer/Dockerfile
-          # The dashboard and the installation worker, one image (infra/k8s/apps/staging/25-app-dashboard.yaml
-          # and 26-app-github.yaml).
           - image: app
             context: services/app
             dockerfile: services/app/Dockerfile
     env:
-      PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
+      PUSH: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -158,7 +132,7 @@ jobs:
           {
             echo "tag=$tag"
             echo "ref=$REGISTRY/$IMAGE:$tag"
-            echo "host=${REGISTRY%%/*}"   # e.g. us-east4-docker.pkg.dev
+            echo "host=${REGISTRY%%/*}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Log in to GCP (no keys)
@@ -204,8 +178,8 @@ jobs:
             if [ "$PUSH" = "true" ]; then
               echo "Pushed \`$REF\`."
               echo
-              echo "To deploy it, set \`newTag: $TAG\` for \`$IMAGE\` in infra/k8s."
+              echo "To deploy it, set \`IMAGE_TAG=$TAG\` in infra/config.env and run infra/configure.sh."
             else
-              echo "Built, not pushed (pull request, branch other than main, or the GCP repository variables are not set yet)."
+              echo "Built, not pushed (pull request, another branch, or the GCP repository variables are not set)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
