@@ -1,8 +1,8 @@
-// Why this PR ranks where it does: the attribution graph, a plain-words summary (or the opt-in AI one) and the
+// Why this PR ranks where it does: the waterfall of every input, a plain-words summary (or the opt-in AI one) and the
 // top reasons. Renders `fallback` when there is no explanation (fail open).
 import type { ReactNode } from "react";
 import { AskAi } from "@/components/pr/ask-ai";
-import { AttributionGraph } from "@/components/pr/attribution";
+import { AttributionWaterfall } from "@/components/pr/attribution";
 import { getSession } from "@/lib/auth";
 import { plainSentence } from "@/lib/attribution";
 import { explanationFor, findExplanation, type Explanation, type Reason } from "@/lib/explanations";
@@ -71,11 +71,11 @@ export async function ExplanationSlot({
       {a && (
         <details className="group border-t">
           <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[12px] font-medium uppercase tracking-wider text-grey hover:text-ink">
-            All {a.n_features} inputs, as a graph
+            All {a.n_features} inputs
             <span className="text-[14px] transition-transform group-open:rotate-90" aria-hidden>›</span>
           </summary>
           <div className="px-4 pb-4">
-            <AttributionGraph a={a} modelVersion={explanation.model_version} />
+            <AttributionWaterfall a={a} />
           </div>
         </details>
       )}
@@ -122,7 +122,7 @@ function Drivers({ a }: { a: NonNullable<Explanation["attribution"]> }) {
   );
 }
 
-/** The summary under the graph: the AI one when asked for and opted in, else a sentence from the numbers. */
+/** The summary above the inputs: the AI one when asked for and opted in, else a sentence from the numbers. */
 function Summary({ explanation }: { explanation: Explanation }) {
   const offered = explanation.ai_review && explanation.tenant_id !== "";
   const ai = offered ? explanation.ai : null;

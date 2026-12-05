@@ -14,9 +14,9 @@ model it already has in memory, on exactly the row it scored:
   "input = value" line, and an unknown value says "unknown").
 - **The attribution.** How the rank was built: a typical PR's rank, plus the
   20 largest inputs, plus the rest, plus the blend and calibration, adding up
-  exactly to the stored score. The dashboard draws it as one radial graph
-  from every input through its group and the three outcomes to the rank, with
-  a table of the numbers as its text alternative.
+  exactly to the stored score. The dashboard draws it as a waterfall on a 0 to 1
+  rank axis, from a typical PR's rank through the 12 largest inputs and the
+  rest to this PR's, with a table of the numbers.
 
 This runs in a small pool after the score is out, and the scorer waits at most
 two seconds for it. A failure is logged and counted; the score and its

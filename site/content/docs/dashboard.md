@@ -13,7 +13,7 @@ read-only transaction.
 | --- | --- |
 | Sign in | GitHub sign-in through the App's own OAuth; then the installations you can access, or "install the App" |
 | Queue | The latest score of each open PR, highest rank first, one list per ranking mode; band, the three outcome probabilities, CI state, size and age. Filters by repository and band. Unranked PRs follow with their reason |
-| Pull request | How the rank and band were computed, the attribution graph and top reasons, the AI summary when asked for, the diff, CI, the services' log activity for this PR, and the score history |
+| Pull request | How the rank and band were computed, the attribution waterfall and top reasons, the AI summary when asked for, the diff, CI, the services' log activity for this PR, and the score history |
 | Repositories | The installation's repositories, how much was scored in each, and each one's [history backfill](/docs/architecture/backfill): queued, running, done with how many PRs, or failed with the error |
 | Settings | Ranking mode, band shares, scored PRs before bands start, each repository on or off, the AI summary opt-in, the plan. A live preview recomputes the open PRs' bands. The Model section shows which model serves each repository, its live skill, calibration and drift, its last and next retrain, and a "Retrain now" button per repository |
 
