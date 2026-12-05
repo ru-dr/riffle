@@ -1,6 +1,6 @@
 -- migrate:up
 
--- History backfill requests (ADR 0039): one row per tenant and repo. A repo inserted enabled, or switched from off
+-- History backfill requests (ADR 0040): one row per tenant and repo. A repo inserted enabled, or switched from off
 -- to on, is set to pending by the trigger below; the repo-backfill CronJob (python -m pr_miner backfill) claims it,
 -- mines the repo's recent closed PRs into mined_prs and rescores its open PRs.
 CREATE TABLE repo_backfills (

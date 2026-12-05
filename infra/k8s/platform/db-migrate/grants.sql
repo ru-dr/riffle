@@ -19,6 +19,8 @@ GRANT riffle_app TO "riffle-staging-trainer@riffle-infra-platform.iam";
 -- app.tenant_id set (migration 20261208000001).
 GRANT riffle_lifecycle TO "riffle-staging-retrain@riffle-infra-platform.iam";
 GRANT riffle_lifecycle TO "riffle-staging-trainer@riffle-infra-platform.iam";
+-- The history backfill (repo-backfill CronJob, ADR 0040) visits every active tenant the same way.
+GRANT riffle_lifecycle TO "riffle-staging-tenant-workflow@riffle-infra-platform.iam";
 -- The explainer is optional (ADR 0034): its user exists only once Terraform has created it, so the
 -- grant waits for it instead of failing the whole job.
 DO $$

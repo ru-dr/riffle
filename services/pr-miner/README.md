@@ -93,10 +93,42 @@ run, never in a remote URL or a log.
   `emptyDir`): a new pod clones each repo again, and a big repo's first PR waits for the clone and
   the history index (minutes). Syncing `repos/` and `state/` to the bucket (the account may write
   it), or a persistent volume, is the next step; ADR 0027 leaves where copies live open.
-- **The install backfill** writes `maintainers.json` and `history.partial.jsonl` into the state
-  directory (see above).
+- **The history backfill does not fill the state directory.** It runs in its own Job with its own
+  clone (below), so `maintainers.json` and `history.partial.jsonl` are still not written for this
+  Deployment, and the repo-wide columns of a live row stay null (ADR 0027 Open).
 - **Disk.** The `/tmp` `emptyDir` has no size limit: the shared chart (`infra/k8s/charts/riffle-service`, `templates/deployment.yaml`) mounts it as `emptyDir: {}` with no option for `sizeLimit`. A limit (about 5Gi for staging) needs a new chart value, for example `tmpSizeLimit`, used by every service; until then very large repos need a node with room, or a volume.
 - The published-message store under `published/` is not pruned; a pod restart clears it.
+
+## History backfill (`python -m pr_miner backfill`)
+
+The same image runs the history backfill (ADR 0040, `pr_miner/backfill.py`) as the CronJob
+`repo-backfill` (`infra/k8s/platform/backfill`, every 5 minutes, one run at a time, as
+`tenant-workflow`). A trigger on `repos` queues a request in `repo_backfills` when a repo is
+installed, added or switched on in Settings; the job also queues enabled repos with no request.
+For each request, tenants taking turns:
+
+1. If fewer than `BACKFILL_RATE_RESERVE` core requests are left for the installation, the request
+   waits for the reset (not counted as an attempt).
+2. Clone, then the batch miner's `mine_repo()` in window mode: closed PRs created in the last
+   `BACKFILL_DAYS`, at most `BACKFILL_MAX_PRS`, merge-outcome labels on; LLM, Semgrep, OSV and SZZ
+   off. The installation token is renewed during the run.
+3. Each row is checked against `mined_dataset` (a broken row is logged and skipped) and upserted
+   into the tenant's `mined_prs` rows; an existing row is replaced only by one observed as late or
+   later.
+4. One `PrEvent` (`synchronize`, the current head) per open PR goes to `pr-events`, with
+   `delivery_id` `rescan-<tenant>-<repo_id>-<requested epoch>:<pr>`, so the scorer ranks them again.
+   This happens even when mining failed (fail open).
+5. `done`, or retried after 5 and 30 minutes, then `failed` (at once when GitHub answers 404, 410 or
+   451). `kubectl -n riffle-workers create job --from=cronjob/repo-backfill repo-backfill-now` runs it now.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `RIFFLE_DB_DSN` | required | Postgres, as a login with `riffle_app` and `riffle_lifecycle` |
+| `TOPIC_PR_EVENTS` | `pr-events` | where the rescan events go |
+| `BACKFILL_DAYS` | `90` | how far back closed PRs are mined |
+| `BACKFILL_MAX_PRS` | `500` | at most this many PRs per repo |
+| `BACKFILL_RATE_RESERVE` | `1500` | core requests kept for the live services |
+| `BACKFILL_BUDGET_SECONDS` | `10800` | the run stops claiming after this |
 
 ## Run the tests
 
@@ -107,7 +139,8 @@ python -m pytest tests -q
 ```
 
 No network: a bare git repo stands in for GitHub, fakes for the App and Pub/Sub, and the real miner
-library mines the PR. CI job `pr-miner`.
+library mines the PR. Set `PR_MINER_TEST_DATABASE_URL` (an empty Postgres, as an admin) to also run the
+backfill's table, trigger and upsert tests on the real migrations. CI job `pr-miner`, with Postgres.
 
 ## Build
 

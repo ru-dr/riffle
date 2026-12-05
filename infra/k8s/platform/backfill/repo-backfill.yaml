@@ -1,0 +1,103 @@
+# History backfill (ADR 0040, services/pr-miner/pr_miner/backfill.py). Every 5 minutes: queue the enabled repos with
+# no request, then mine each pending repo's recent closed PRs (last BACKFILL_DAYS, at most BACKFILL_MAX_PRS) with the
+# batch miner into the tenant's mined_prs rows, and publish one PrEvent per open PR so the scorer ranks them again.
+# Requests come from a trigger on repos (migration 20261211000001): a repo installed, added or switched on.
+# One run at a time (Forbid), so one repo is mined at a time cluster-wide. It runs as tenant-workflow: the GitHub App
+# key from tenant-workflow-secrets, Postgres as riffle-staging-tenant-workflow (riffle_app and riffle_lifecycle,
+# db-migrate grants.sql), publish on pr-events (Terraform 09-identity.tf). Run it now:
+#   kubectl -n riffle-workers create job --from=cronjob/repo-backfill repo-backfill-now
+# SUSPENDED until the pr-miner image with pr_miner/backfill.py is tagged in kustomization.yaml.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: repo-backfill
+  namespace: riffle-workers
+  labels:
+    app.kubernetes.io/name: tenant-workflow
+    app.kubernetes.io/part-of: riffle
+spec:
+  schedule: "*/5 * * * *"
+  timeZone: Etc/UTC
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tenant-workflow
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 14400 # 4 h; the job stops claiming after BACKFILL_BUDGET_SECONDS
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: tenant-workflow
+            app.kubernetes.io/part-of: riffle
+        spec:
+          serviceAccountName: tenant-workflow # Google account riffle-staging-tenant-workflow
+          automountServiceAccountToken: false
+          priorityClassName: riffle-workers
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: cloud-sql-proxy # native sidecar: stops when the backfill exits, so the Job completes
+              image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.1
+              restartPolicy: Always
+              args:
+                - --auto-iam-authn
+                - --private-ip
+                - --port=5432
+                - --structured-logs
+                - --health-check
+                - --http-address=0.0.0.0
+                - $(DB_CONNECTION_NAME)
+              envFrom:
+                - configMapRef: { name: riffle-platform-settings }
+              startupProbe:
+                httpGet: { path: /startup, port: 9090 }
+                periodSeconds: 2
+                failureThreshold: 30
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests: { cpu: 20m, memory: 32Mi }
+          containers:
+            - name: backfill
+              image: pr-miner # set to the Artifact Registry image in kustomization.yaml
+              args: [backfill]
+              envFrom:
+                - configMapRef: { name: riffle-platform-settings } # PUBSUB_PROJECT_ID, TOPIC_PR_EVENTS
+                - secretRef: { name: tenant-workflow-secrets }     # GITHUB_APP_PRIVATE_KEY
+              env:
+                - name: RIFFLE_DB_DSN
+                  value: host=127.0.0.1 port=5432 dbname=riffle user=riffle-staging-tenant-workflow@riffle-infra-platform.iam sslmode=disable
+                - { name: GITHUB_APP_ID, value: "6017381" } # the App's numeric id (not a secret)
+                - { name: CACHE_DIR, value: /tmp/pr-miner }
+                - { name: MINER_GIT_WORKERS, value: "2" }
+                - { name: BACKFILL_DAYS, value: "90" }
+                - { name: BACKFILL_MAX_PRS, value: "500" }
+                - { name: BACKFILL_RATE_RESERVE, value: "1500" }
+                - { name: BACKFILL_BUDGET_SECONDS, value: "10800" }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 1Gi
+          volumes:
+            - name: tmp
+              emptyDir: {} # the repo clone; gone with the Job

@@ -2,6 +2,7 @@
 
     python -m pr_miner               # run
     python -m pr_miner healthcheck   # exit 0 if /healthz answers (for a local docker run)
+    python -m pr_miner backfill      # one pass of the history backfill (pr_miner/backfill.py, ADR 0040)
 
 Mining one PR is git work that takes seconds to minutes, so few messages are handled at once (WORKERS, default 2);
 KEDA adds pods on the subscription's backlog. Fair shares: at most TENANT_MAX_IN_FLIGHT messages of one tenant at
@@ -221,4 +222,7 @@ def healthcheck() -> int:
 if __name__ == "__main__":
     if sys.argv[1:] == ["healthcheck"]:
         sys.exit(healthcheck())
+    if sys.argv[1:] == ["backfill"]:
+        from .backfill import run as backfill
+        sys.exit(backfill())
     run()

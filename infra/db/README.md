@@ -14,6 +14,7 @@ Kubernetes Job before each deploy.
 | `tenant_keys` | Each tenant's data key, wrapped by KMS `tenant-kek`; encrypts its files (ADR 0028). Services may read and insert, never change; people cannot read it | `tenant_id` |
 | `score_results` | One row per score: the outcome probabilities, `rank_score` and band, model and miner versions; append-only. `features` stays null: the model's inputs go to the score log in object storage, not Postgres (ADR 0024) | `delivery_id` |
 | `model_health` | One row per tenant, day, repo and serving model version from the daily health job (`pipelines/training/outcome/health.py`, ADR 0037): drift (PSI of the predicted outcomes and the top inputs), live skill and calibration error on known outcomes, `status` (`ok`, `warn`, `drift`, `insufficient_data`), and the retrain and rollback that follow. Null is not measured, never 0 | `tenant_id`, `day`, `repo`, `model_version` |
+| `repo_backfills` | One history-backfill request per tenant and repo (ADR 0040): `pending`, `running`, `done` or `failed`, with attempts, rows written and PRs rescored. A trigger on `repos` sets it to `pending` when a repo is inserted enabled or switched on; the `repo-backfill` CronJob (`python -m pr_miner backfill`) claims it. Services may select, insert and update their own tenant's rows (migration `20261211000001`) | `tenant_id`, `repo_id` |
 
 `plan_entitlements` is a view of constants, not a table: what each plan gets, the one place the
 scorer, the trainer and the dashboard read it from (migration `20261204000001`).

@@ -85,7 +85,8 @@ module "identity" {
     }
     tenant-workflow = {
       namespace   = "riffle-workers"
-      description = "Install, suspend and uninstall steps, history backfill (ADR 0025)"
+      description = "Install, suspend and uninstall steps, history backfill (ADR 0025, ADR 0040)"
+      publishes   = ["pr-events"] # the backfill rescores a repo's open PRs (ADR 0040)
       buckets = {
         score-log = "roles/storage.objectUser" # deletes a tenant's prefix on uninstall
         snapshots = "roles/storage.objectUser" # writes the backfill

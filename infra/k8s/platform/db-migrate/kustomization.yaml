@@ -21,6 +21,7 @@ configMapGenerator:
       - ../../../db/migrations/20261206000001_explanation_attribution.sql
       - ../../../db/migrations/20261207000001_tenant_settings.sql
       - ../../../db/migrations/20261208000001_model_lifecycle.sql
+      - ../../../db/migrations/20261211000001_repo_backfills.sql
   - name: db-grants
     files:
       - grants.sql

@@ -73,7 +73,7 @@ jobs:
           match app_github '^(services/app-github/|contracts/score_result\.schema\.json)'
           match outcome_labeler '^(services/outcome-labeler/|pipelines/ingestion/repo_miner/|contracts/|infra/db/migrations/)'
           match explainer '^(services/explainer/|contracts/explanation\.schema\.json|infra/db/migrations/)'
-          match pr_miner '^(services/pr-miner/|pipelines/ingestion/repo_miner/|contracts/)'
+          match pr_miner '^(services/pr-miner/|pipelines/ingestion/repo_miner/|contracts/|infra/db/migrations/)'
           match terraform '^(infra/terraform/|infra/pubsub/)'
           match app '^(services/app/|contracts/score_result\.schema\.json|contracts/installation_event\.schema\.json|infra/db/migrations/)'
           cat "$GITHUB_OUTPUT"
@@ -522,6 +522,14 @@ jobs:
     if: needs.changes.outputs.pr_miner == 'true'
     name: pr-miner
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_PASSWORD: pw
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 20
     defaults:
       run:
         working-directory: services/pr-miner
@@ -536,7 +544,10 @@ jobs:
 
       - run: pip install -r requirements.txt -r requirements-dev.txt
 
+      # Fakes for GitHub and Pub/Sub; the history backfill's tables on Postgres with the real migrations.
       - run: python -m pytest tests -q
+        env:
+          PR_MINER_TEST_DATABASE_URL: postgresql://postgres:pw@localhost:5432/postgres
 
   # Terraform for the team store VM (ADR 0018): format and validity only; nothing is planned or applied here.
   terraform:
