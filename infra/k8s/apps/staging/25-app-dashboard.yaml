@@ -33,7 +33,7 @@ spec:
         name: app-dashboard
         image:
           repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/app
-          tag: sha-bdc1d021697c
+          tag: sha-7a3c2967a2ba
         runAsUser: 65532            # the image's user nonroot
         priorityClassName: riffle-serving
         secrets: true

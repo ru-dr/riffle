@@ -18,4 +18,4 @@ images:
   # (apps/staging/23-trainer.yaml); retrain-models needs riffle_trainer.retrain, in PR 212 and later.
   - name: outcome-trainer
     newName: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/outcome-trainer
-    newTag: sha-366f6d9b5d5f
+    newTag: sha-7a3c2967a2ba

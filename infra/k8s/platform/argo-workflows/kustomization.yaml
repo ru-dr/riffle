@@ -13,4 +13,4 @@ images:
   # have it. Set the same tag as infra/k8s/platform/backfill/kustomization.yaml once that PR's image is built.
   - name: pr-miner
     newName: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/pr-miner
-    newTag: sha-7d9f7b5a3785
+    newTag: sha-7a3c2967a2ba
