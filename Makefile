@@ -60,9 +60,13 @@ site/node_modules/.bun-ok: site/bun.lock site/package.json
 	cd site && bun install --frozen-lockfile
 	@touch $@
 
-.PHONY: help bootstrap
+.PHONY: help setup bootstrap
 help: ## This list
 	@grep -hE '^[a-z][a-zA-Z_-]*:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
+
+ARGS ?=
+setup: ## Guided install: cloud (your GCP project) or local; ARGS="cloud --dry-run" passes arguments to ./setup.sh
+	./setup.sh $(ARGS)
 
 bootstrap: $(VENVS:%=$(VENV)/%/.installed) services/app/node_modules/.bun-ok ## Install every suite's dependencies (venvs, bun install, go mod download)
 	cd services/intake && go mod download
