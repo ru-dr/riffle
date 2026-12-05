@@ -123,6 +123,25 @@ provider's key in `riffle-<env>-llm-api-key` (mapped to both `ANTHROPIC_API_KEY`
 
 Each installation must also opt in on the dashboard's Settings page.
 
+## Alerts and paging
+
+`terraform/modules/monitoring` creates an uptime check on intake and these Cloud Monitoring alert policies (each
+alert's text says what to check): intake unreachable (critical), messages in dead letter, queue falling behind,
+intake slow, intake cannot publish, scorer has no model, scorer failing PRs, scorer cannot store or publish, score log
+rows dropped, scorer slow, and score log files not written. Every policy notifies every channel below; with none set,
+alerts only show in Cloud Monitoring.
+
+Set any of these in `terraform/envs/platform` and apply. Each channel is created only when its variable is set. The
+last three are secrets: export them as `TF_VAR_<name>` rather than writing them in `terraform.tfvars`, and note they
+are stored in the Terraform state bucket.
+
+- Email: `alert_emails = ["oncall@example.com"]`.
+- Slack: install the Google Cloud Monitoring app in the workspace and invite it to the channel, then
+  `alert_slack = { channel_name = "#riffle-alerts", auth_token = "xoxb-..." }` (the app's OAuth token).
+- PagerDuty: add an Events API v2 integration to the service, then `alert_pagerduty_service_key = "<integration key>"`.
+- Webhook: `alert_webhook_url = "https://..."`; Cloud Monitoring POSTs the incident as JSON, so put any token in the
+  URL.
+
 ## Operations
 
 - Grafana: `kubectl -n observability port-forward svc/grafana 3000:80`, user `admin`, password in

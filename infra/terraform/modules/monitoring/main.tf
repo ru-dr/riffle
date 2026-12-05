@@ -9,8 +9,57 @@ resource "google_monitoring_notification_channel" "email" {
   }
 }
 
+# Optional chat, paging and webhook channels. Each is created only when its
+# variable is set; the secret goes in sensitive_labels so the API never echoes it.
 locals {
-  channels = [for c in google_monitoring_notification_channel.email : c.id]
+  slack_enabled     = nonsensitive(var.alert_slack != null)
+  pagerduty_enabled = nonsensitive(var.alert_pagerduty_service_key != null ? var.alert_pagerduty_service_key != "" : false)
+  webhook_enabled   = nonsensitive(var.alert_webhook_url != null ? var.alert_webhook_url != "" : false)
+}
+
+resource "google_monitoring_notification_channel" "slack" {
+  count = local.slack_enabled ? 1 : 0
+
+  project      = var.project_id
+  display_name = "Riffle ${var.name}: Slack"
+  type         = "slack"
+  labels = {
+    channel_name = nonsensitive(var.alert_slack.channel_name)
+  }
+  sensitive_labels {
+    auth_token = var.alert_slack.auth_token
+  }
+}
+
+resource "google_monitoring_notification_channel" "pagerduty" {
+  count = local.pagerduty_enabled ? 1 : 0
+
+  project      = var.project_id
+  display_name = "Riffle ${var.name}: PagerDuty"
+  type         = "pagerduty"
+  sensitive_labels {
+    service_key = var.alert_pagerduty_service_key
+  }
+}
+
+resource "google_monitoring_notification_channel" "webhook" {
+  count = local.webhook_enabled ? 1 : 0
+
+  project      = var.project_id
+  display_name = "Riffle ${var.name}: webhook"
+  type         = "webhook_tokenauth"
+  labels = {
+    url = var.alert_webhook_url
+  }
+}
+
+locals {
+  channels = concat(
+    [for c in google_monitoring_notification_channel.email : c.id],
+    google_monitoring_notification_channel.slack[*].id,
+    google_monitoring_notification_channel.pagerduty[*].id,
+    google_monitoring_notification_channel.webhook[*].id,
+  )
 }
 
 resource "google_monitoring_uptime_check_config" "intake" {

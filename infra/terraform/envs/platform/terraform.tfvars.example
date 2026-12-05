@@ -7,5 +7,12 @@ state_bucket      = "YOUR-STATE-BUCKET"
 
 # Optional
 # alert_emails = ["oncall@example.com"]
+
+# Optional alert channels. These are secrets: prefer exporting them
+# (TF_VAR_alert_slack, TF_VAR_alert_pagerduty_service_key, TF_VAR_alert_webhook_url)
+# over writing them here. Each one is created only when set; every alert goes to all of them.
+# alert_slack                 = { channel_name = "#riffle-alerts", auth_token = "xoxb-..." }
+# alert_pagerduty_service_key = "your-pagerduty-events-v2-integration-key"
+# alert_webhook_url           = "https://hooks.example.com/riffle?token=..."
 # team_members = ["user:you@example.com"]
 # db_people    = { you = { email = "you@example.com", database_roles = ["riffle_readonly"] } }

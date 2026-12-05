@@ -162,6 +162,30 @@ variable "alert_emails" {
   default     = []
 }
 
+variable "alert_slack" {
+  description = "Slack channel alerts are posted to ({ channel_name = \"#riffle-alerts\", auth_token = \"xoxb-...\" }). Null: no Slack. Pass with TF_VAR_alert_slack."
+  type = object({
+    channel_name = string
+    auth_token   = string
+  })
+  default   = null
+  sensitive = true
+}
+
+variable "alert_pagerduty_service_key" {
+  description = "PagerDuty Events API v2 integration key alerts page. Null: no paging. Pass with TF_VAR_alert_pagerduty_service_key."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "alert_webhook_url" {
+  description = "HTTPS URL alerts are POSTed to (token in the URL). Null: no webhook. Pass with TF_VAR_alert_webhook_url."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
 variable "team_members" {
   description = "People who may run and debug the platform (module team-access): user:<email> or group:<email>."
   type        = list(string)

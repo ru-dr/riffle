@@ -24,6 +24,40 @@ variable "alert_emails" {
   }
 }
 
+variable "alert_slack" {
+  description = "Slack channel alerts are posted to: channel_name (\"#riffle-alerts\") and auth_token (the Cloud Monitoring Slack app's OAuth token). Null: no Slack channel."
+  type = object({
+    channel_name = string
+    auth_token   = string
+  })
+  default   = null
+  sensitive = true
+
+  validation {
+    condition     = var.alert_slack == null ? true : startswith(var.alert_slack.channel_name, "#") && var.alert_slack.auth_token != ""
+    error_message = "alert_slack.channel_name must start with # and alert_slack.auth_token must not be empty."
+  }
+}
+
+variable "alert_pagerduty_service_key" {
+  description = "PagerDuty integration key (Events API v2) alerts page. Null or empty: no PagerDuty channel."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "alert_webhook_url" {
+  description = "HTTPS URL alerts are POSTed to as JSON (type webhook_tokenauth: any token goes in the URL, so the URL is sensitive). Null or empty: no webhook."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.alert_webhook_url == null ? true : var.alert_webhook_url == "" || startswith(var.alert_webhook_url, "https://")
+    error_message = "alert_webhook_url must start with https://."
+  }
+}
+
 variable "max_delivery_attempts" {
   description = "Pub/Sub delivery attempts before dead letter (topics.json), only quoted in the alert text."
   type        = number
