@@ -1,4 +1,4 @@
-"""library.py: one open PR mined with inputs the caller keeps (ADR 0027).
+"""library.py: one open PR mined with inputs the caller keeps.
 
 The library row must be the batch row: the same PR, mined by mine_repo() and by library.mine_open_pr(), has
 the same feature columns. Offline: throwaway git repos, no API."""

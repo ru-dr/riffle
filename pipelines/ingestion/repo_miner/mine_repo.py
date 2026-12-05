@@ -1,26 +1,6 @@
-"""
-mine_repo.py — orchestrator.
+"""Mine one cloned repo into a table with one row per PR: point-in-time features plus labels.
 
-Turns one cloned repo into a table with one row per merged PR: every v1 feature
-from Sources 2-6 (riffle.yml / Source 1 excluded by design) plus the v1 labels.
-
-Diff range (fixed): the PR's changes are read from the MERGE COMMIT's structure,
-not from the API `base.sha` (which can be stale and would pull in unrelated
-commits that landed on main between PR open and merge):
-  - 2-parent merge commit -> diff the PR branch against the parents' fork point
-    (base = merge-base(p1, p2), head = p2), so no interleaved main commits leak in
-  - 1-parent squash / normal -> base = merge^1 (the squash's net diff IS the PR)
-Features anchored to that base stay point-in-time; `base_behind_by` separately
-measures how far the ORIGINAL API base lagged main (an integration-staleness and
-contamination signal). Rebase-merge repos with multi-commit PRs undercount to the
-last commit — see notes.
-
-Usage:
-    python mine_repo.py --repo /path/to/clone --owner ORG --name REPO \
-        --out /path/to/out.parquet [--max-prs N] [--llm] [--no-network]
-
-Requires: a local clone (with history) and, for PR/CI features + labels, network
-access to the GitHub API (GITHUB_TOKEN recommended for rate limits).
+    python mine_repo.py --repo /path/to/clone --owner ORG --name REPO --out out.parquet [--max-prs N]
 """
 from __future__ import annotations
 
@@ -62,15 +42,9 @@ def _parse_ts(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
-# ---- stop (the TUI's Stop / skip, ctrl+c) ------------------------------------
-# A stop is one KeyboardInterrupt in the main thread. The worker threads keep
-# going until their PR is done unless they are told: STOP is checked between a
-# PR's steps (_step), so a stopped run ends within one step, not one PR, and
-# interpreter exit (which joins the pool) is not left waiting on a long PR until
-# the TUI's SIGKILL. Git and LLM children run in their own sessions so a
-# group-wide signal misses them: _kill_children ends them too.
-# gitio shares the same event, so a git call that starts after a stop raises
-# Stopped too (the stop reaches a worker at its next git call, not only _step).
+# ---- stop (ctrl+c) ------------------------------------------------------------
+# A stop is one KeyboardInterrupt in the main thread. Workers check STOP between a PR's steps (_step) and gitio
+# shares the event; git and LLM children run in their own sessions, so _kill_children ends them too.
 STOP = gitio.STOP
 
 # Raised inside a worker when STOP is set; the PR is not mined and not written.
@@ -130,7 +104,7 @@ def _is_bot_identity(email: str, name: str) -> bool:
 
 
 def _is_agent_identity(email: str, name: str) -> bool:
-    # AI coding agents only (proposal 1.3): a plain "[bot]" account (Dependabot,
+    # AI coding agents only: a plain "[bot]" account (Dependabot,
     # Renovate, github-actions) is an automation bot, not an agent
     e = (email or "").lower()
     return any(a in e for a in _AGENT_MARKERS)
@@ -442,7 +416,7 @@ def _build_concurrency(repo: str, prs: list[dict],
     touch the same files (and, more finely, the same lines). Point-in-time by
     construction: a PR Q counts for P only if Q opened at/before P and was still
     open when P opened. Files/lines come from the local clone, from each PR's
-    at-open diff where known (ADR 0010), else its final diff — no extra API.
+    at-open diff where known, else its final diff — no extra API.
 
     `stats`, when given, gets {"errors": n}: PRs whose diff could not be read (they count as touching no
     file). The setup cache keeps the result only when there were none.
@@ -666,7 +640,7 @@ def mine_pr(repo: str, pr: dict, api, default_branch: str,
             obs_cutoff: datetime | None = None,
             base_resolver=None,
             repo_name: str | None = None) -> dict | None:
-    # Two ranges (ADR 0010). The final range (see _pr_diff_range: what landed,
+    # Two ranges. The final range (see _pr_diff_range: what landed,
     # immune to a stale API base.sha) keys the post-merge labels. Features use
     # the PR as it stood when it opened (pr["_open"], set by
     # _resolve_open_snapshots), which is what the scorer sees; when that can't be
@@ -803,7 +777,7 @@ def mine_pr(repo: str, pr: dict, api, default_branch: str,
         head_email, pr.get("created_at") or pr.get("merged_at"), author_pr_times)
     # bot / agent flags from the git author of the code being merged (not the
     # maintainer who merged), so they agree with author_email / EXP
-    # Two independent flags (proposal 1.3). ai_agent_authored uses agent_name's
+    # Two independent flags. ai_agent_authored uses agent_name's
     # signals too (account, head-branch prefix, body boilerplate);
     # author_is_bot is automation only, so an agent PR is never a bot PR.
     login = (pr.get("user") or {}).get("login")
@@ -888,11 +862,8 @@ def mine_pr(repo: str, pr: dict, api, default_branch: str,
     row[merge_signals.SIDECAR] = merge_signals.sidecar(
         pr, row, events, meta_open["title"] if meta_open else None)
 
-    # declared_hotfix: leak-free replacement for the dropped label_is_hotfix.
-    # Was an urgent/hotfix LABEL present AT OPEN (point-in-time, from the
-    # timeline API)? Optional (one timeline call per PR); None when disabled or
-    # the timeline is unreadable. This is an author/triager prior set BEFORE
-    # review — it does not read post-merge labels, so it can't leak the outcome.
+    # declared_hotfix: was an urgent/hotfix label present at open (from the timeline)? None when disabled
+    # or unreadable. Set before review, so it cannot leak the outcome.
     declared = None
     if getattr(st, "enable_declared_labels", False) and events is not None and opened:
         labs = at_open(pr, events, _parse_ts(opened)
@@ -912,7 +883,7 @@ def mine_pr(repo: str, pr: dict, api, default_branch: str,
         row.update(build_labels(repo, pr, final_changed, api, snapshot, st, szz_shas,
                                 obs_cutoff=obs_cutoff, pr_base=final_base, pr_head=final_head))
 
-    # --- Merge-outcome labels (ADR 0009), from the PR's timeline
+    # --- Merge-outcome labels, from the PR's timeline
     if st.enable_merge_outcome:
         ci_head = llm_reason = None
         if api is not None and pr.get("number") is not None:
@@ -924,7 +895,7 @@ def mine_pr(repo: str, pr: dict, api, default_branch: str,
     else:
         row.update({c: None for c in MERGE_LABEL_COLUMNS})
 
-    # --- provenance (proposal 1.7, 1.8) and domain (ADR 0011), on every row
+    # --- provenance and domain, on every row
     _step("labels_done")
     row.update(_provenance(st))
 
@@ -990,7 +961,7 @@ def _landed_resolver(repo: str, owner: str, name: str, branch: str):
 
 def _open_snapshot(repo: str, pr: dict, pushes: list | None, default_branch: str,
                    grace_s: int) -> dict | None:
-    """The PR as it stood when it opened (ADR 0010): {"base", "head", "kind",
+    """The PR as it stood when it opened: {"base", "head", "kind",
     "behind"}, or None when it can't be recovered (features then use the
     final diff).
     head  the newest commit on the PR branch's first-parent line committed at
@@ -1121,10 +1092,7 @@ def _restore_open_snapshots(repo: str, sel_path: str | None, st: config.Settings
 
 
 # ---- pinned PR selection (resume) -----------------------------------------
-# The first run of a repo saves the PRs it selected; a resumed run loads them
-# instead of asking the API again, so new merges since the stop can't shift
-# what is mined (which would orphan the checkpoint's rows and change the SZZ
-# relevant set). Removed after a clean write and by --remine-repo.
+# A resumed run loads the PRs the first run selected, so new merges cannot shift what is mined.
 
 def selection_path(st: config.Settings, owner: str, name: str) -> str:
     return os.path.join(st.ci_cache_dir, f"{owner}_{name}.selection.json")
@@ -1219,7 +1187,7 @@ def _lead_in_sidecars(api, st: config.Settings) -> list[dict]:
 
 def _stale_open_prs(api, merged: list[dict], st: config.Settings) -> list[dict]:
     """PRs still open after st.abandon_days with no human non-author comment
-    or review: abandoned, so unmerged rows (ADR 0009). Only from the creation
+    or review: abandoned, so unmerged rows. Only from the creation
     window of the merged PRs mined. Open PRs that did get a response have no
     outcome yet and are left out."""
     if not merged:
@@ -1302,11 +1270,8 @@ def _prepare_unmerged(repo: str, prs: list[dict], default_branch: str) -> list[d
 
 
 # ---- the checkpoint (<out>.partial.jsonl) ---------------------------------------
-# One jsonl file shared by every repo mined into the same --out. Each line is a
-# finished row plus a stamp (CKPT_STAMP) of the settings that made it. Reading
-# skips lines that do not parse (a run killed mid-write leaves a torn one),
-# keeps the last row per PR, and drops rows made under other settings; writing
-# a repo's final dataset removes only that repo's lines.
+# One jsonl shared by every repo mined into --out: a finished row plus a settings stamp (CKPT_STAMP) per line.
+# Reading skips torn lines, keeps the last row per PR and drops rows made under other settings.
 
 CKPT_STAMP = "_ckpt"
 # output-affecting settings besides the ones named in _ckpt_stamp
@@ -1946,7 +1911,7 @@ def main():
                     help="declared_hotfix feature (labels at open, from the timeline the "
                          "merge-outcome labels fetch anyway; default on)")
     ap.add_argument("--merge-outcome", action=argparse.BooleanOptionalAction, default=True,
-                    help="merge-outcome target (ADR 0009, default on): also mine "
+                    help="merge-outcome target (default on): also mine "
                          "closed-unmerged PRs and add label_merged / rework / close-reason "
                          "columns from each PR's timeline (1-2 extra calls per PR). "
                          "--no-merge-outcome mines merged PRs for label_bad only")
@@ -1998,7 +1963,7 @@ def main():
                     help="mine the repo's whole history: every closed PR ever opened, merged and "
                          "unmerged, with no date window, no --max-prs cap and no lead-in. PRs too "
                          "recent for mature labels are still left out (--min-age-days)")
-    ap.add_argument("--domain", default=None, help="dataset domain written on every row (ADR 0011)")
+    ap.add_argument("--domain", default=None, help="dataset domain written on every row")
     ap.add_argument("--health-dir", default="health", help="where per-repo health JSON goes")
     ap.add_argument("--snapshot-max-heads", type=int, default=None,
                     help="head commits per PR with code features (default 5)")
@@ -2104,7 +2069,7 @@ def main():
         progress.emit("repo_done", repo=f"{owner}/{name}", rows=len(rows), status="breaker")
         sys.exit(3)
     total, ok = _write(rows, out, append=args.append)
-    # per-repo health check (proposal Part 3): summary + flags, saved as JSON
+    # per-repo health check: summary + flags, saved as JSON
     def in_scope(r: dict) -> bool:
         """Should this row have LLM columns? A PR mined this run says so itself: any status
         but "off" is in scope. A row resumed from the checkpoint is judged by the scope rule

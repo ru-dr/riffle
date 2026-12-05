@@ -1,4 +1,4 @@
-"""promote.py and the model lifecycle (ADR 0037): a repo model follows its tenant's rules (the riffle_lifecycle tag
+"""promote.py and the model lifecycle: a repo model follows its tenant's rules (the riffle_lifecycle tag
 health.py keeps), and the champion goes back to @previous when its live numbers (also written by health.py) are worse
 than its validation by more than the rule allows, on enough outcomes and recent enough. Not enough data does
 nothing; the global model follows the platform's rule only."""

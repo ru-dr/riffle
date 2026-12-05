@@ -1,26 +1,4 @@
-"""
-api_contract.py — Source 5 `api_contract_change`.
-
-When a PR changes an API spec (OpenAPI / protobuf / GraphQL), classify the
-change as additive (non-breaking) or breaking by diffing the base-version spec
-against the head-version spec with the format's purpose-built tool:
-
-  - OpenAPI  -> oasdiff
-  - protobuf -> buf breaking
-  - GraphQL  -> graphql-inspector
-
-Same pattern as scanners.py: pull both versions with gitio.file_content_at,
-write to temp files/dirs, shell out, parse the verdict. Emits ONE feature,
-`api_contract_change`, aggregated to the max severity across all spec files in
-the PR:
-
-    None       -> no spec file changed, OR no matching tool installed (missing)
-    "additive" -> spec changed, no breaking changes found
-    "breaking" -> at least one breaking change found
-
-Every tool is optional; if it isn't on PATH the affected spec degrades to None
-(treated as missing), never a misleading value.
-"""
+"""api_contract_change: classify an API spec change (OpenAPI, protobuf, GraphQL) as additive or breaking with oasdiff, buf or graphql-inspector."""
 from __future__ import annotations
 
 import json

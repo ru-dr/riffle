@@ -1,21 +1,4 @@
-"""
-localstack.py — start the run-tracking stack on this PC, for a miner run you want to watch (ADR 0017).
-
-Three Docker Compose projects already in the repo make it:
-  infra/compose.logging.yaml the project's one logging stack: Loki (3100) and Grafana (3000) are started from it
-                             (Alloy is not needed here: the store pushes the traces)
-  infra/docker/riffle-data   the store (port 8470); compose.logs.yaml joins it to that stack so it can push to Loki
-  infra/docker/airflow       Airflow (8080) and its `riffle_miner` DAG, one task per miner stage
-
-ensure_up() creates their .env files with fresh secrets when missing, starts both, makes a write-only
-token for this PC in the local store and keeps it in the miner's .env as RIFFLE_LOCAL_SYNC_TOKEN. The TUI
-then gives the miner RIFFLE_SYNC_URL / RIFFLE_SYNC_TOKEN for that run only (sync_env()), so its logs and tables
-land in the local store, the store forwards each trace line to Loki, and trigger_dag() refreshes the Airflow graph. A PC that is
-joined to a team store keeps reporting there, and the local store gets a copy (RIFFLE_MIRROR_*, sync.py). The miner's
-own .env is never rewritten to point at the local store.
-
-Standard library only; every function returns instead of raising, and says why through `say`.
-"""
+"""Optional local run-tracking stack (store, Loki/Grafana, Airflow) for watching a miner run."""
 from __future__ import annotations
 
 import base64

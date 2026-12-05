@@ -1,28 +1,4 @@
-"""
-runlog.py — the granular run trace.
-
-The plain run log (logs/run-*.log) stays the readable summary. This module adds
-a second, structured record next to it: one JSON object per line in
-logs/run-*.trace.jsonl, so a slow or stalled run can be explained afterwards
-with jq instead of guessed at.
-
-  {"t": "2026-10-19T23:00:50.123Z", "lvl": "INFO", "stage": "pr", "msg": "done",
-   "repo": "vitejs/vite", "pr": 22998, "dur_s": 42.0, "stages": {...}, ...}
-
-Levels (RIFFLE_LOG_LEVEL / --log-level, default INFO):
-  DEBUG  every git call, GitHub request and LLM call, and each mine_pr stage
-  INFO   run and repo stages with durations, one line per PR with its time
-         broken down by stage, quota waits, heartbeats
-  WARN   retries, rate-limit waits, slow calls, slow PRs, stalls
-  ERROR  failures
-WARN and ERROR are also echoed to stderr, so they reach the run log too.
-
-RIFFLE_TRACE names the file; unset, nothing is written (plain CLI runs and
-tests are unaffected) and the per-call cost is a timer and a dict update.
-Thread-safe; each line is flushed so a reader tailing the file never sees a
-partial event. Stage totals per PR are inclusive: a span nested in another
-(quota_wait inside llm) counts in both.
-"""
+"""Structured run trace: one JSON object per line in logs/run-*.trace.jsonl (RIFFLE_TRACE, RIFFLE_LOG_LEVEL)."""
 from __future__ import annotations
 
 import contextlib

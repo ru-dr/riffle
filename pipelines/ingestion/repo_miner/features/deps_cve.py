@@ -1,19 +1,4 @@
-"""
-deps_cve.py — Source 4e dependency / CVE risk, only when a manifest/lockfile
-changes.
-
-Categorizes each dependency change (added / removed / upgraded / downgraded),
-then queries OSV.dev for the vulnerabilities affecting the before- and after-
-versions so we can report both what a PR *introduces* and what it *fixes*. OSV
-already aggregates the GitHub Advisory Database (GHSA), so severity and malware
-flags are derived from the OSV records; a separate GHSA GraphQL call is used
-only for the one signal that genuinely needs a second source — the OSV-vs-GHSA
-disagreement check.
-
-Network calls are behind Settings.enable_deps_cve. Everything degrades to None
-(treated as missing) if the network or a parser is unavailable; the dependency
-*counts* need no network and are always computed.
-"""
+"""Dependency and CVE risk when a manifest or lockfile changes, from OSV.dev."""
 from __future__ import annotations
 
 import json
@@ -209,11 +194,8 @@ def compute(repo: str, base: str, head: str, changed: list[str],
 
     vulns_at, failed = _osv_query_all(to_query, st)  # (results, failed points)
     if to_query and failed:
-        # at least one dependency version could not be queried (network / OSV
-        # rate limit / bad response). Its vulns are UNOBSERVED, so computing the
-        # aggregates now would present an undercount as a reassuring number.
-        # Leave the CVE fields None (unobserved), exactly as for a total outage
-        # — never score an unqueried dependency as 0/clean. Counts stay set.
+        # a dependency version could not be queried: its vulns are unobserved, so leave the CVE
+        # fields None rather than present an undercount as clean. Counts stay set.
         return result
 
     when = _to_dt(as_of) if as_of is not None else None

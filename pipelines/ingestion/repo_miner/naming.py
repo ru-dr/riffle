@@ -1,16 +1,4 @@
-"""
-naming.py — names for a run's output dataset and its logs.
-
-With several PCs each mining a share (--shard K/N), every PC writing the same
-`dataset.parquet` makes the files easy to mix up and overwrite when they are
-copied together. So a sharded run tags its names: `dataset.parquet` becomes
-`dataset_pc1of3.parquet`, and its log `run-<time>-pc1of3.log`.
-
-  --out-prefix / --out-postfix add your own text (placeholders {pc} {n} {host}
-  {date}); a postfix replaces the automatic pc tag. --no-auto-name turns the
-  automatic tag off. A name that already carries its tag is left alone, so
-  rerunning with the tagged name resumes the same file.
-"""
+"""Names for a run's output dataset and logs; a sharded run tags them (dataset_pc1of3.parquet)."""
 from __future__ import annotations
 
 import os

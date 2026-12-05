@@ -1,4 +1,4 @@
-"""health.py (ADR 0037): per tenant and repo, drift of the predicted outcomes, live skill and calibration on the
+"""health.py: per tenant and repo, drift of the predicted outcomes, live skill and calibration on the
 outcomes the labeller wrote, the status, the retrain decision, and the MLflow tags promote.py acts on. Fakes for
 Postgres and MLflow; with HEALTH_TEST_DATABASE_URL set (an admin of an empty database), also the Store on a real
 Postgres with the real migrations and row-level security:
@@ -212,7 +212,7 @@ def db():
             c.execute('INSERT INTO mined_prs ("tenant_id", "repo", "pr_number", "outcome_3class", "created_at", '
                       '"closed_at") VALUES (%s, %s, 1, \'lands_clean\', now() - interval \'2 days\', now())', (t, repo))
         c.execute("SELECT set_config('app.tenant_id', '7', false)")
-        # As the dashboard saves config (ADR 0036), then the lifecycle rules beside it (20261208000001).
+        # As the dashboard saves config, then the lifecycle rules beside it (20261208000001).
         c.execute("""INSERT INTO tenant_settings (tenant_id, config, updated_by) VALUES ('7',
                      '{"schema_version": "5.2", "monitoring": {"drift": {"threshold": 0.3}}}', 'octocat')""")
         c.execute("""UPDATE tenant_settings SET rules = '{"model": {"lifecycle": {"retrain": {"schedule": "daily"}}}}'

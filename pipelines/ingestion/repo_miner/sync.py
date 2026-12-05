@@ -1,26 +1,4 @@
-"""
-sync.py — hand a run's output to the team's central store (ADR 0015).
-
-After each finished repo, on a Stop (ctrl+c) and at the end of a batch,
-build_dataset.py calls sync() to PUT what this PC has made to the store: the
-run log and trace, the per-repo health files, the dataset, its snapshot and
-commit-feature tables, the checkpoint and the shard manifest. It is not
-real-time; a PC that is paused or killed hard simply has the state of its last
-sync. ci_cache/, snapshots_raw/ and the clones stay on the PC (they are what a
-resume reads, and a resume happens on the same machine).
-
-  RIFFLE_SYNC_URL     base URL of the store, e.g. https://riffle-data.example/
-  RIFFLE_SYNC_TOKEN   this PC's write-only token (the store maps it to a PC name)
-
-Both unset: sync is off and says nothing. Both are read from .env like the
-other secrets. It never fails a run: any error is a warning, a store that
-cannot be reached ends that sync early, and a Stop waits at most
-RIFFLE_SYNC_TIMEOUT seconds (default 120) for it.
-
-Uploads are incremental. `.sync_state.json` records, per store URL, the size and mtime of each
-file as last sent, and an unchanged file is skipped, so syncing often is cheap.
-Each PUT carries the file's SHA-256 so the store can reject a torn upload.
-"""
+"""Upload a run's output to an optional central store (RIFFLE_SYNC_URL); an unreachable store is only a warning."""
 from __future__ import annotations
 
 import glob
@@ -220,10 +198,8 @@ def _put(url: str, token: str, key: str, body, size: int, sha256: str | None, ti
 
 
 # --- live trace upload --------------------------------------------------------------------
-# A run trace grows by lines. Sending only the new complete lines (the store appends them and forwards them to Loki)
-# keeps a 10 s upload cheap however long the run has been going. Only to a store that says it understands (`append` in
-# /v1/whoami), and any surprise (409, an older store, a changed file) falls back to the whole-file PUT, which is
-# always right. Nothing here can fail a sync.
+# Append only the new complete lines when the store supports it (`append` in /v1/whoami); any surprise falls back
+# to the whole-file PUT.
 APPEND_CHUNK = 4 * 1024 ** 2
 _APPEND_CAP: dict[str, tuple[float, bool]] = {}
 

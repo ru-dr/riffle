@@ -1,20 +1,6 @@
-"""
-lifecycle.py - the model lifecycle's settings and arithmetic (ADR 0037), shared by the daily health job
-(outcome/health.py), the promoter (outcome/promote.py) and the trainer's retrain job (services/trainer).
+"""Model lifecycle settings and arithmetic (PSI, calibration error, skill, health/retrain/rollback decisions).
 
-Settings: a tenant's `org_rules` `model.lifecycle` and `org_config` `monitoring.drift`, over the contract defaults.
-The defaults below are the schemas' (contracts/org_rules.schema.json, contracts/org_config.schema.json);
-tests/test_lifecycle.py fails if they part.
-
-Arithmetic, numpy only:
-  - psi             population stability index of a feature or a predicted probability, window against reference
-  - calibration_error   classwise, 15 equal-size groups: the evaluation script's `calibration_error`, so a live
-                        number means what the gates' CALIBRATION_LIMIT means
-  - skill           1 - Brier / Brier of the base rate on the same rows: the trainer's `val_skill`
-  - health_status, retrain_reason, rollback_reason   the decisions, as pure functions
-
-Null is not a pass: a number that could not be measured is None, and a decision on None is "not enough data",
-never ok.
+Defaults match contracts/org_rules.schema.json and org_config.schema.json. A value that could not be measured is None.
 """
 from __future__ import annotations
 

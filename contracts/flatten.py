@@ -1,21 +1,9 @@
 #!/usr/bin/env python3
 """Flat form of contract data: one key per value, keyed by JSON Pointer (RFC 6901).
 
-    flatten({"labels": {"maturity_days": 30}, "rules": [{"id": "a", "kind": "pr_label"}]})
-    -> {"/labels/maturity_days": 30, "/rules/0/id": "a", "/rules/0/kind": "pr_label"}
+    flatten({"rules": [{"id": "a"}]}) -> {"/rules/0/id": "a"}
 
-Rules (ADR 0012):
-- A key is the JSON Pointer of the value, the same notation as
-  organization.locked_keys. "~" is written "~0" and "/" is written "~1", so
-  any object key round-trips.
-- A value is a scalar, a list of scalars (kept whole, e.g. quiet_authors), or
-  an empty object or list.
-- A list that holds objects or lists is split by index: /rules/0/kind.
-- unflatten(flat, schema) rebuilds the document. The schema decides whether
-  /x/0 is a list item or an object key "0", so it must be the schema the data
-  was written against.
-
-Standard library only, so every service and pipeline can vendor it.
+unflatten(flat, schema) rebuilds the document; the schema decides list index vs object key. Standard library only.
 """
 from __future__ import annotations
 

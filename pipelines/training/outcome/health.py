@@ -1,32 +1,9 @@
-"""
-health.py - the daily model health check (ADR 0037): drift, live calibration and skill, and what follows from them.
+"""Daily model health: drift, live calibration and skill per tenant and repo, and the retrain and rollback decisions.
 
-    python health.py                     # show what it measured; writes nothing
-    python health.py --apply             # write model_health rows and the MLflow tags (the daily CronJob)
+    python health.py           # show what it measured; writes nothing
+    python health.py --apply   # write model_health rows and the MLflow tags
 
-For every active tenant (listed through the riffle_lifecycle role) and each of its repos scored lately, under
-row-level security (app.tenant_id set per transaction), it measures and writes one model_health row for the
-version serving that repo:
-
-  drift      (org_config monitoring.drift) PSI of the predicted outcomes (first score of each PR) and of the
-             model's most important inputs (eval/by_repo/shap/shap_importance.csv, built from the tenant's
-             mined_prs rows with outcome_features.build_features), the last window_days against the reference_days
-             before them. Fewer than min_prs PRs on either side: null, not a pass.
-  live       (org_rules model.lifecycle.auto_rollback.window_days) skill, Brier and calibration error of the
-             first scores whose outcome (mined_prs.outcome_3class, written by the outcome labeller) is known.
-  status     ok | warn | drift | insufficient_data (lifecycle.health_status).
-  retrain    'drift' or 'schedule' for a repo whose tenant has repo models (plan_entitlements.repo_model), from
-             lifecycle.retrain; the trainer's retrain job (services/trainer, python -m riffle_trainer.retrain)
-             runs today's.
-  rollback   for a repo's own model, the tenant's auto_rollback rule on the live numbers (lifecycle.rollback_reason).
-
-It also writes the live numbers on the serving MLflow version (live_skill, live_outcomes, live_calibration_error,
-live_checked_at) and, on each repo model, the tenant's promotion and rollback rules (registered-model tag
-riffle_lifecycle), which is what promote.py reads: promote.py stays the only writer of @champion. The global
-model's live numbers are pooled over every tenant; one tenant's settings never roll it back.
-
-Settings: RIFFLE_DB_DSN (Postgres), MLFLOW_TRACKING_URI, RIFFLE_GLOBAL_MODEL, RIFFLE_DRIFT_FEATURES (how many of the
-most important inputs get a PSI; default 20). Needs psycopg, pandas and mlflow-skinny.
+Settings: RIFFLE_DB_DSN, MLFLOW_TRACKING_URI, RIFFLE_GLOBAL_MODEL, RIFFLE_DRIFT_FEATURES (default 20).
 """
 from __future__ import annotations
 
@@ -236,7 +213,7 @@ class Store:
 
     def settings(self, tenant_id) -> tuple[dict, dict]:
         """(org_rules, org_config) as stored in tenant_settings: `rules` (20261208000001) and `config`, the document
-        the dashboard's Settings page writes (ADR 0036). No row or null: {}, every key at its default."""
+        the dashboard's Settings page writes. No row or null: {}, every key at its default."""
         got = self._query("SELECT rules, config FROM tenant_settings WHERE tenant_id = %s", (tenant_id,), tenant_id)
         if got.empty:
             return {}, {}

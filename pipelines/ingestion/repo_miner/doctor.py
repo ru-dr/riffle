@@ -1,34 +1,4 @@
-"""
-doctor.py — check (and help fix) the miner's environment.
-
-tui.py runs this on every launch, before the UI opens. It checks the OS, Python,
-git, the Python packages, the GitHub token, the LLM setup, the
-API-contract tools, and disk/RAM, then offers to fix what it can:
-
-  - missing Python packages / semgrep: pip-installs them (one prompt)
-  - GITHUB_TOKEN missing, a template placeholder, or rejected by GitHub:
-    asks for a token (hidden input), checks it, and saves it to .env
-    (mode 600 where the OS supports it)
-  - git / Node / Claude Code / API tools missing: shows the install command for
-    this OS and package manager and runs it only if you say yes
-
-Supported: Linux (Debian/Ubuntu and derivatives, Fedora/RHEL and derivatives,
-Arch, openSUSE, Alpine), macOS (Homebrew), Windows (winget, Scoop, Chocolatey)
-and WSL. Anything else still gets the checks, plus a manual install hint.
-
-The API-contract tools are required while "API contract diff" is on (the
-default); each one diffs one kind of spec: oasdiff (OpenAPI), buf (protobuf),
-graphql-inspector (GraphQL). A missing tool shows as a failure and is offered an
-install. It does not block launch, because the miner degrades on purpose (the
-column stays null, never a guess), but the TUI waits for Enter on it.
-
-    python doctor.py            # interactive check + fixes
-    python doctor.py --check    # report only, never prompts (exit 1 on problems)
-
-Non-interactive (no TTY) runs only report, in plain text. NO_COLOR=1 turns
-colour off. tui.py waits 5 s after the report before opening (RIFFLE_NO_WAIT=1 skips). RIFFLE_NO_DOCTOR=1 skips the doctor in tui.py; RIFFLE_NO_INSTALL=1
-makes it report without installing anything.
-"""
+"""Check (and help fix) the miner's environment: OS, Python, git, packages, GitHub token, LLM setup, tools, disk and RAM."""
 from __future__ import annotations
 
 import getpass
@@ -543,7 +513,7 @@ def _admin_token_check() -> tuple[str, str, str, str | None] | None:
 
 
 def _local_stack_checks() -> list[tuple[str, str, str, str | None]]:
-    """Run tracking on this PC (localstack.py, ADR 0017): Docker, then the store, Grafana/Loki and Airflow.
+    """Run tracking on this PC (localstack.py): Docker, then the store, Grafana/Loki and Airflow.
     Optional, so a problem is a warning. The fix starts everything and turns tracking on for the TUI."""
     ok, why = localstack.docker_status()
     if not ok:

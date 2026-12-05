@@ -1,18 +1,8 @@
-"""
-bias_report.py - how the outcome model does on slices of PRs, from the predictions the notebook wrote.
+"""Outcome model results on slices of PRs (newcomers, forks, agents, size, repo), from the notebook's predictions.
 
-    python bias_report.py --data riffle_mined_v0.1.zip      # reads eval/by_pr and eval/by_repo predictions.csv
+    python bias_report.py --data <dataset.zip or .parquet>
 
-Writes eval/<split>/bias/slices.csv and slices.png. The three seeds' probabilities are averaged per PR.
-
-Slices, all known at open: first PR by this author in this repo or not (the newcomer question), fork or branch in
-the repo, an AI-agent branch prefix or not, PR size quartile (lines added + deleted), the miner version that mined
-the row (6.x or 7.x), and repo.
-
-Per slice: PRs, accuracy, macro F1, the actual and predicted goes-nowhere rates, and the false-flag rate (the share
-of PRs that landed but were predicted to go nowhere). A slice is flagged when its accuracy is more than 0.05 below
-the overall accuracy, or its false-flag rate is more than 1.25 times the overall rate (and 0.02 above it), with at
-least 200 PRs.
+Writes eval/<split>/bias/slices.csv and slices.png.
 """
 from __future__ import annotations
 

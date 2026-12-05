@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """
-eval_script.py - evaluate one Riffle model from a CSV of test PRs and its predictions.
+Evaluate one Riffle model from a CSV of test PRs and its predictions.
 
-    python pipelines/evaluation/eval_script.py --csv pipelines/evaluation/eval_sample_input.csv --out eval_results/sample
+    python pipelines/evaluation/eval_script.py --csv predictions.csv --out eval_results/run
 
 It prints every result, saves the same text to report.txt, and writes tables (CSV) and charts (PNG) to --out.
 

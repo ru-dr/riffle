@@ -1,36 +1,4 @@
-"""
-snapshot_capture.py — what PR snapshots need from mining (step 1 of 2).
-
-Snapshots are training rows describing a PR at later moments while it was
-open (snapshots.py builds them). Most of what they need can be rebuilt from
-stored data at any time, but two things can't once a repo's clone is deleted
-and force-pushed commits expire on GitHub:
-
-- the head commits the PR had while it was open, and the code features of
-  each, computed against its fork point;
-- the raw PR object, timeline and force-pushes.
-
-So, during mining, each in-scope PR (llm_scope "training": outside
-contributors plus a sample) gets one capture record:
-
-  pr          the PR object, trimmed
-  events      the issue timeline, trimmed
-  pushes      [(pushed_at, before_sha)] force-pushes, or None if unreadable
-  head_line   [(time, sha)] each moment the PR's head changed while open
-  merge_outcome  optional: whether merge-outcome mining was on (--no-merge-outcome)
-  heads       up to snapshot_max_heads of those heads, each with the code
-              features (diff sizes, path flags, deterministic checks,
-              scanners, dependencies, API contract) of fork-point...head
-
-The head at a moment t follows ADR 0010's rule for the head at open: the
-newest commit, on the first-parent line that was live at t, committed at or
-before t. The live line starts at the head that the first force-push after t
-replaced, or at the PR's final head. Commit time stands in for push time,
-which GitHub doesn't record for ordinary pushes.
-
-Git history and blame features are not recomputed per head: they describe
-the repo at the fork point and change little while a PR is open.
-"""
+"""What PR snapshots need from mining (head commits while open, PR object, timeline, force-pushes), captured while the clone exists."""
 from __future__ import annotations
 
 import json
@@ -200,7 +168,7 @@ def capture_pr(repo: str, pr: dict, row: dict, events: list[dict] | None,
     until = _ts(pr.get("merged_at") or pr.get("closed_at")) or datetime.now(timezone.utc)
     pushes = pr.get("_pushes")
     hl = HeadLine(repo, final, api_base, pushes)
-    # the first moment is open + the rework grace, the same cut as ADR 0010
+    # the first moment is open + the rework grace
     start = opened + timedelta(seconds=max(0, st.rework_grace_s))
     try:
         line = hl.changes(start, max(start, until))

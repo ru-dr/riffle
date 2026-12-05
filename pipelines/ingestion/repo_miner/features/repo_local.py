@@ -1,25 +1,4 @@
-"""
-repo_local.py — the repo-local mined features of contracts/mined_features.schema.json.
-
-Nine columns capturing how THIS repository behaves around the paths a PR
-touches: similar past PRs and how they went, how failures on these paths
-surfaced, how much review scrutiny the paths draw, how big this change is for
-these files, and where the repo is in its release cycle.
-
-Two stages:
-  - per PR, in mine_pr (worker thread): sidecar() records what later PRs need
-    (open time, touched files, review events) and path_size_pctile() scores
-    this PR against past commits to the same files at the base commit.
-  - per repo, after all PRs are mined: compute_repo() fills the PR-history
-    columns for every row.
-
-Point-in-time rule (contract): for a PR opened at T, a past PR contributes only
-if it merged before T AND its labels were mature at T (merged at least
-labels.maturity_days before T); its outcome is what was observable at T (an
-outcome event after T doesn't count). Only reviews submitted before T count.
-null means not enough history (thresholds in Settings, mirroring
-rules.mining), never 0.
-"""
+"""Repo-local features (contracts/mined_features.schema.json): how this repo behaves around the paths a PR touches."""
 from __future__ import annotations
 
 import bisect
@@ -63,7 +42,7 @@ def sidecar(pr: dict, numstat: list[tuple[int, int, str]], reviews: dict | None,
     """What later PRs need to know about this one (kept in the checkpoint).
     `numstat` is the at-open diff, which this PR's own columns are computed
     from; `final_numstat` is what it landed as, which is what later PRs see
-    of it as history (ADR 0010). Without it both are the same diff."""
+    of it as history. Without it both are the same diff."""
     return {
         "opened_at": pr.get("created_at") or pr.get("merged_at"),
         "files": _file_lines(final_numstat if final_numstat is not None else numstat),

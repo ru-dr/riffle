@@ -1,8 +1,2 @@
-"""
-version.py — the repo miner's version (semantic versioning, https://semver.org).
-
-MAJOR: a change to the mined output's columns or meaning (a retrain-level change).
-MINOR: new features or flags; output for existing columns unchanged.
-PATCH: fixes and speedups that leave output identical.
-"""
+"""The repo miner's version. MAJOR: output columns or meaning change; MINOR: new features or flags; PATCH: identical output."""
 __version__ = "7.3.0"

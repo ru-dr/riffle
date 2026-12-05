@@ -1,10 +1,4 @@
-"""
-config.py — tunables and deterministic path rules.
-
-Everything the extractor needs to know that isn't code: which paths count as
-migrations/auth/etc., time windows for decay features, and toggles for the
-slow/optional stages (LLM, scanners, API).
-"""
+"""Miner settings: path rules, time windows and toggles for the optional stages."""
 from __future__ import annotations
 
 import functools
@@ -14,10 +8,7 @@ from dataclasses import dataclass, field
 
 
 # --- .env auto-loading ------------------------------------------------------
-# Load a .env file (KEY=VALUE lines) into the environment at import time, so
-# GITHUB_TOKEN / LLM_API_KEY are picked up automatically without the user
-# exporting them in the shell. A real shell env var always wins over .env.
-# Looks in the package directory first, then the current working directory.
+# Load KEY=VALUE lines from .env (package dir, then cwd) at import; a real env var always wins.
 _FROM_FILE: set[str] = set()                    # the keys whose value came from .env (a real environment variable is never overridden)
 
 
@@ -108,7 +99,7 @@ PATH_RULES: dict[str, list[str]] = {
         r"\.tf$", r"(^|/)helm/", r"(^|/)k8s/", r"(^|/)Dockerfile",
         r"(^|/)docker-compose[^/]*\.yml$",
     ],
-    # token-boundaried so it no longer matches "author", "authors.md", "authority"
+    # token-boundaried so it does not match "author", "authors.md", "authority"
     "touches_auth_path": [
         r"(^|/|_|-)(auth|authn|authz|login|logout|signin|signup|session|"
         r"oauth|jwt|permission|rbac|credential|password|secret)(s|_|-|/|\.|$)"
@@ -228,7 +219,7 @@ class Settings:
     enable_review_history: bool = True     # review events for revealed_path_scrutiny (2 API calls/PR)
     enable_declared_labels: bool = True    # declared_hotfix feature (from the PR timeline)
     declared_label_grace_s: int = 120      # include labels applied within Ns of open
-    # merge-outcome target (ADR 0009): also mine closed-unmerged PRs and label
+    # merge-outcome target: also mine closed-unmerged PRs and label
     # every row from its timeline (1-2 timeline calls/PR, +1 check call per
     # unmerged PR, and a fetch of each unmerged PR's head ref). On by default so
     # one run feeds both models; --no-merge-outcome mines breakage rows only.
@@ -313,19 +304,19 @@ class Settings:
     max_files_per_pr_deep: int = field(default_factory=lambda: int(os.getenv("RIFFLE_MAX_FILES_DEEP") or 300))
     request_timeout: float = 20.0
     max_prs: int | None = None             # cap PRs per repo (None = all)
-    # date-window selection (proposal 1.2): every closed PR created in
+    # date-window selection: every closed PR created in
     # [window_from, window_to] (YYYY-MM-DD), merged and unmerged together; with
     # max_prs, the newest contiguous block of that many. None = the older
     # "newest max_prs merged PRs" selection.
     window_from: str | None = None
     window_to: str | None = None
-    # history lead-in (proposal 1.4): PRs created this many days before the
+    # history lead-in: PRs created this many days before the
     # kept block, as metadata only, so its first PRs have a history
     lead_in_days: int = 180
     # what max_prs counts in window mode: "all" kept PRs, or "training" PRs
     # only (scope.py), so the target is the number of PRs the model trains on
     cap_on: str = "all"
-    # dataset domain (ADR 0011), written on every row; from the repos file tag
+    # dataset domain, written on every row; from the repos file tag
     domain: str | None = None
     # skip PRs merged in the last N days, so the cap picks PRs old enough for
     # their outcome labels to be mature (0 = off). 90 covers maturity_days (30)
@@ -334,9 +325,7 @@ class Settings:
     merge_signal: str = "auto"             # auto | github | landed (closed-PR -> landed-commit fallback)
     pr_discovery: str = "api"              # api (PR-list endpoint) | git (commit-message linkage, API enriches)
 
-    # fix/revert message heuristics (kept for reference; matching now goes through
-    # the word-boundary helpers is_fix_text / is_revert_text / is_hotfix_text below,
-    # so "prefix", "suffix", "fixture", "debug", "dispatch" no longer false-match)
+    # fix/revert keywords; matching goes through is_fix_text / is_revert_text / is_hotfix_text below
     fix_keywords: tuple[str, ...] = ("fix", "bug", "defect", "patch", "hotfix")
     revert_prefixes: tuple[str, ...] = ('revert "', "revert:")
     # hotfix label == urgent fix; cherry-pick / backport are a DIFFERENT concept
@@ -382,10 +371,7 @@ def lang_of(path: str) -> str | None:
 
 
 # ---- Word-boundary keyword matching ---------------------------------------
-# Substring matching ("fix" in subject) wrongly fires on prefix / suffix /
-# fixture / debug / dispatch / "patch release". These match whole tokens (with
-# common inflections) instead. Underscores and digits count as boundaries, so
-# "bugfix_test" still matches but "debugger" does not.
+# Whole tokens with common inflections, so "fix" does not fire on prefix/fixture/debug; "_" and digits are boundaries.
 _FIX_RE = re.compile(
     r"(?<![A-Za-z0-9])(?:"
     r"bug(?:s|fix(?:e[sd])?)?|"      # bug, bugs, bugfix, bugfixes
@@ -432,10 +418,7 @@ def is_revert_text(s: str | None) -> bool:
 
 
 # ---- Subsystem resolution --------------------------------------------------
-# The top-level directory is a poor subsystem key for repos that put everything
-# under a single generic container (src/, lib/, pkg/, internal/, ...), where it
-# collapses NS and SEXP to 1. For those, use the first TWO components so the
-# real subsystem is captured; otherwise the first component.
+# Under a generic container (src/, lib/, pkg/, ...) use the first two path components, else the first.
 _GENERIC_TOP = {
     "src", "lib", "libs", "pkg", "pkgs", "packages", "internal", "app", "apps",
     "source", "sources", "modules", "cmd", "crates",

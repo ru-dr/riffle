@@ -1,27 +1,7 @@
-"""
-bias_mitigation.py - tries the guidelines' threshold mitigation (6.3) on the newcomer false-flag gap and measures
-what it costs, from the predictions the notebook wrote. Run it after bias_report.py.
+"""Measure threshold mitigation of the newcomer false-flag gap and what it costs, from the notebook's predictions.
 
-    python bias_mitigation.py --data riffle_mined_v0.1.zip     # or a dataset parquet
+    python bias_mitigation.py --data <dataset.zip or .parquet>
 
-Reads eval/<split>/predictions.csv.
-
-The gap: of first-time authors' PRs that landed, about a third are predicted to go nowhere, against a tenth for
-returning authors. bias_report.py shows the model is calibrated for both groups, so the gap follows a real
-difference in outcomes. This script tests the standard fix anyway, so the decision rests on numbers.
-
-Policies, applied to the top guess only (the label), for newcomers only:
-  none     the model's top guess, as shipped
-  unflag   'goes nowhere' needs a higher bar for newcomers, just enough to bring their false-flag rate under the
-           level at which bias_report.py flags a slice (1.25 x the overall rate, or 0.02 above it)
-  parity   a higher bar still: newcomers' false-flag rate down to the returning authors' rate
-The bar is a multiplier w on p_nowhere in the arg-max (w < 1 for newcomers). Probabilities are not changed, so
-calibration stays as it is; the 'shifted' rows show what happens if the same multiplier is instead applied to the
-probabilities themselves (renormalised), which is what an equal-treatment score would require.
-
-Per policy: newcomers' and returning authors' false-flag rates, the share of newcomers' goes-nowhere PRs still
-caught (recall), newcomers' and overall accuracy and macro F1, and for the shifted variant the newcomers'
-calibration error on goes nowhere (10 equal-size bins).
 Writes eval/<split>/bias/mitigation.csv and mitigation.md.
 """
 from __future__ import annotations

@@ -1,11 +1,4 @@
-"""
-progress.py — structured progress events for the TUI (tui.py).
-
-When RIFFLE_EVENTS names a file, every emit() appends one JSON line to it:
-{"t": <unix time>, "ev": "<event>", ...fields}. With it unset, emit() is a
-no-op, so plain CLI runs are unaffected. Thread-safe; each line is flushed so a
-reader tailing the file never sees a partial event.
-"""
+"""Structured progress events: one JSON line per emit() to the file RIFFLE_EVENTS names; a no-op when unset."""
 from __future__ import annotations
 
 import json

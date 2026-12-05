@@ -1,37 +1,4 @@
-"""
-merge_labels.py — the merge-outcome training targets (ADR 0009).
-
-labels.py answers "did this merged PR break?". This module answers "did this PR
-get merged, and if not, why?", from the PR's issue timeline (reviews, comments,
-commits, force-pushes, duplicate marks, labels, close events) plus the CI
-verdict on the head commit for closed-unmerged PRs.
-
-Columns (all outcomes, never model inputs; null = not observed):
-  label_merged          merged_at present (state is not used: "closed" covers both)
-  label_rework          merged PRs only: CHANGES_REQUESTED from a human
-                        non-author, or commits / force-pushes after open
-  label_duplicate       unmerged: marked_as_duplicate, or a "duplicate of /
-                        superseded by / already fixed in" comment
-  label_unwanted        unmerged: a maintainer comment or a close label saying
-                        out of scope / won't fix. Phrase rules stand in for the
-                        classifier ADR 0009 plans (seeded from Ehsani et al.)
-  label_abandoned       unmerged: no human non-author comment or review before
-                        close, or closed by a stale bot
-  label_ci_technical    unmerged: required checks failing on the head commit at
-                        close, with no maintainer objection
-  close_reason          unmerged: with --llm, a classifier reading the PR's
-                        title (as of close), comments, reviews and labels up to close picks
-                        duplicate | unwanted | ci_technical | abandoned | other;
-                        without it, the first rule that fires, else "other"
-  close_reason_source   llm | rules
-  Rows for PRs still open after abandon_days with no human response are
-  unmerged and abandoned (closed_at null).
-  post_open_commits, post_open_force_pushes, changes_requested_reviews
-                        the counts behind label_rework
-
-The rules are pure functions of the event list, so they are easy to test
-without the API.
-"""
+"""Merge-outcome training targets: whether a PR was merged and, if not, why (never model inputs; null = not observed)."""
 from __future__ import annotations
 
 import re
@@ -46,7 +13,7 @@ COLUMNS = (
     "outcome_3class", "nowhere_reason",
 )
 
-# the training targets (proposal Part 4), from the labels above
+# the training targets, from the labels above
 OUTCOME_CLASSES = ("lands_clean", "lands_after_rework", "goes_nowhere")
 NOWHERE_REASONS = ("abandoned", "duplicate", "unwanted", "ci_technical", "unknown")
 

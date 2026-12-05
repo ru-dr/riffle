@@ -287,7 +287,7 @@ def test_commit_rows_match_their_contract(world, tmp_path):
 
 
 def test_snapshot_and_commit_rows_flatten_losslessly(world, tmp_path):
-    """ADR 0012: the flat form rebuilds each row exactly, so no value is lost or renamed."""
+    """the flat form rebuilds each row exactly, so no value is lost or renamed."""
     sys.path.insert(0, str(CONTRACTS))
     import flatten
     d = tmp_path / "o_syn"

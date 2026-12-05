@@ -1,4 +1,4 @@
-"""lifecycle.py (ADR 0037): its defaults are the contracts', the arithmetic means what the gates mean, and every
+"""lifecycle.py: its defaults are the contracts', the arithmetic means what the gates mean, and every
 decision treats a number it could not measure as not enough data, never as a pass."""
 import json
 import os

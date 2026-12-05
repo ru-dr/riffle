@@ -1,17 +1,10 @@
-"""
-outcome_features.py - point-in-time features for the at-open outcome model (ADR 0022).
+"""Point-in-time features for the at-open outcome model, shared by training and the scorer.
 
-    import outcome_features as OF
-    d = OF.build_features(dataset)             # the miner's dataset table: one row per closed PR, every repo
-    X = d[list(OF.FEATURES)]                   # 161 inputs: 131 miner columns + 30 engineered
-    rows = OF.training_rows(d)                 # which rows to score and train on, and their weights
+    d = OF.build_features(dataset)   # pass the whole table: histories use every PR of each repo
+    X = d[list(OF.FEATURES)]
+    rows = OF.training_rows(d)
 
-Every engineered feature is as at the PR's open. A past PR counts in a history only if it closed strictly before
-this PR opened. A PR with no `closed_at` (a stale-open row: still open when mined, labelled abandoned at mining)
-never lends its outcome to anyone. `tests/test_outcome_features.py` checks both.
-
-History is computed over every PR in the table, so pass the whole table (all PRs of each repo), not a split.
-numpy and pandas only.
+A past PR counts in a history only if it closed strictly before this PR opened.
 """
 from __future__ import annotations
 
@@ -24,7 +17,7 @@ CLASSES = ("lands_clean", "lands_after_rework", "goes_nowhere")
 DAY = 86400
 MATURITY_DAYS = 90          # an outcome counts as settled 90 days after the PR opened
 
-# Columns a model must not read (ADR 0022). Each is present in the miner's table and allowed by the contract, but
+# Columns a model must not read. Each is present in the miner's table and allowed by the contract, but
 # carries the outcome for a model that scores at open.
 LEAKS = (
     "author_association",            # GitHub's status of the author at mining time, not at open; alone +0.12 skill
@@ -256,7 +249,7 @@ class Rows:
 
 
 def training_rows(d: pd.DataFrame) -> Rows:
-    """Which rows to score and train on (ADR 0022). About 42% of rework PRs have a recovered (not exact) at-open
+    """Which rows to score and train on. About 42% of rework PRs have a recovered (not exact) at-open
     diff against almost no clean PRs, and a model can tell recovered from exact; in production the diff is always
     exact. So train on exact diffs only, reweighted so every repo keeps its full class mix. Multiply `weight` by
     `repo_weights` for the weights we trained with."""

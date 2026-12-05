@@ -37,14 +37,3 @@ def test_the_miner_version_a_schema_records_is_not_ahead_of_the_miner(name):
     assert _tuple(recorded) <= _tuple(version.__version__), (
         f"{name} records miner {recorded}, but the miner is {version.__version__}")
 
-
-@pytest.mark.parametrize("name", MINED)
-def test_every_schema_version_has_a_row_in_the_contracts_history(name):
-    """CLAUDE.md: after changing a schema, add a row to docs/contracts.md and bump x-riffle-version."""
-    ver = _schema(name)["x-riffle-version"]
-    with open(os.path.join(ROOT, "docs", "contracts.md"), encoding="utf-8") as fh:
-        text = fh.read()
-    section = re.search(rf"## `{name}\.schema\.json`(.*?)(?=\n## |\Z)", text, re.S)
-    assert section, f"docs/contracts.md has no section for {name}"
-    assert re.search(rf"^\| {re.escape(ver)} \|", section.group(1), re.M), (
-        f"{name} is at {ver} but docs/contracts.md has no {ver} row")

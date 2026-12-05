@@ -1,23 +1,7 @@
 #!/usr/bin/env python3
-"""
-merge_shards.py — join the datasets the PCs of a --shard run wrote into one.
+"""Join the datasets the PCs of a --shard run wrote into one, after checking every shard is present and consistent.
 
     python merge_shards.py --out dataset.parquet [--dir .]
-
-Each PC's run leaves dataset_pc1of3.parquet, dataset_pc1of3_snapshots.parquet,
-dataset_pc1of3_commit_features.parquet and dataset_pc1of3.shard.json (naming.py,
-build_dataset.py). This reads the manifests, refuses to merge unless:
-  - every PC 1..N is present (none missing, one split),
-  - all PCs used the same split ID (same repos file and PC count),
-  - all PCs ran the same miner version (--allow-version-mix to override),
-  - no manifest lists a failed repo, and each PC's dataset holds exactly the repos its
-    manifest lists (--allow-incomplete to merge a shard that is missing repos anyway),
-  - no repo (compared in lower case) appears on two PCs, and no PR, snapshot or commit row repeats,
-  - the merged snapshots still match the merged dataset (consistency.py),
-then writes <stem>_merged<ext>, <stem>_merged_snapshots<ext>,
-<stem>_merged_commit_features<ext> and <stem>_merged.merge.json (sources, counts).
-The tables stay three: each has its own grain (one row per PR, per snapshot, per
-head commit); see the README before stacking them.
 """
 from __future__ import annotations
 

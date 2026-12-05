@@ -1,26 +1,9 @@
-"""
-register_model.py - push a trained outcome model to the model registry (MLflow), but only if it passes the gates
-and is not worse than the model currently in service (guidelines 2.6, 4, 7.4, 7.6, 8.7).
+"""Register a trained outcome model in MLflow if it passes the gates and is not worse than the champion.
 
-    python register_model.py                       # after the notebook and bias_report.py
-    python register_model.py --data riffle_mined_v0.1.zip --note "open-now fix"
+    python register_model.py
+    python register_model.py --data <dataset.zip or .parquet> --note "..."
 
-What it does
-  1. Runs model_gates.py on eval/ (validation and bias). Any failure: nothing is registered.
-  2. Compares with the registered 'champion' version: refuses if by-repo skill drops by more than MAX_SKILL_DROP or
-     calibration error rises by more than MAX_CALIB_RISE (model_gates' limits), unless --force.
-  3. Logs one MLflow run in experiment EXPERIMENT: parameters from models/*/meta.json (data file, row counts,
-     seeds, feature count, build time), the git commit, the data file's hash when --data is given; every metric of
-     both splits from eval/*/summary.json; the bias numbers; and as artifacts the model files (models/seen_repos,
-     models/new_repos), the eval reports and the bias reports.
-  4. Registers the run's model folder as a new version of MODEL_NAME, tagged with its scores and gates=passed.
-
-It never moves an alias. promote.py (ADR 0030) is the only thing that sets @champion and @previous, for this model
-and every repo model, and it holds the rollback: python promote.py --rollback riffle-outcome-setup-g --apply.
-The daily promote-models CronJob decides the new version; run promote.py --apply to decide it at once.
-
-Where: $MLFLOW_TRACKING_URI if set (a team server, or one backed by the team's GCS bucket); otherwise a local
-SQLite store at mlruns/mlflow.db in this folder, with artifacts in mlruns/artifacts (gitignored). Needs mlflow.
+It never moves an alias: promote.py sets @champion. Uses $MLFLOW_TRACKING_URI, else a local SQLite store in mlruns/.
 """
 from __future__ import annotations
 

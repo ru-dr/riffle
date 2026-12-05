@@ -1,16 +1,8 @@
-"""Load the public training corpus into mined_prs (ADR 0029): the miner's dataset table, one row per closed PR, as
-rows with tenant_id null. The source is the team store's export (ADR 0015): a dataset parquet, or the release zip
-that holds dataset_merged.parquet.
+"""Load the training corpus (a miner dataset parquet, or a zip holding dataset_merged.parquet) into mined_prs with tenant_id null.
 
-    python pipelines/ingestion/corpus_load/load.py riffle_mined_v0.1.zip --dsn "host=... dbname=riffle user=..."
+    python pipelines/ingestion/corpus_load/load.py <dataset.zip or .parquet> --dsn "host=... dbname=riffle user=..." [--dry-run]
 
-It runs as an admin with the riffle_corpus_loader role (infra/db/migrations/20261203000001_corpus_loader.sql), which
-may write corpus rows only. One transaction: every row of the file is inserted, or updated where the corpus already
-has that repo and PR (labels settle over time), and nothing is written if any check fails.
-
-Checks before writing: every column of the file is a column of mined_prs (a new miner column needs its migration
-first); no PR appears twice; nulls stay null (an unobserved label is never coerced, CLAUDE.md "Null is not a pass").
-Columns the file lacks (an older miner) are left null and listed.
+Runs as the riffle_corpus_loader role in one transaction; nulls stay null.
 """
 from __future__ import annotations
 

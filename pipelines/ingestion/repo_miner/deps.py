@@ -1,17 +1,4 @@
-"""
-deps.py — install the miner's Python dependencies on first run.
-
-tui.py calls ensure() before importing textual, so `python tui.py` on a fresh
-machine installs what it needs. Python packages are pip-installed (with
---user outside a virtualenv); tools pip can't provide (git, claude) are only
-checked and reported. Set RIFFLE_NO_INSTALL=1 to skip installing.
-
-Externally managed Pythons (Ubuntu/Debian 23.04+, PEP 668) refuse
-`pip install --user`. There the packages go into a private virtualenv at
-repo_miner/.venv instead, created on first need; every later launch re-runs
-itself inside it (child miners inherit it through sys.executable), so nothing
-is installed system-wide and no flags like --break-system-packages are used.
-"""
+"""Install the miner's Python dependencies on first run (RIFFLE_NO_INSTALL=1 skips)."""
 from __future__ import annotations
 
 import importlib

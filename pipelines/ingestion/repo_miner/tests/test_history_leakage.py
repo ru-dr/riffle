@@ -1,4 +1,4 @@
-"""History features are point-in-time (proposal 1.5).
+"""History features are point-in-time.
 
 An earlier PR's outcome may count only once it is knowable when the PR being
 scored opened: the earlier PR closed (merged, for the breakage history)

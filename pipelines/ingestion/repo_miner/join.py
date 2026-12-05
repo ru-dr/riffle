@@ -1,15 +1,8 @@
-"""
-join.py — join a split with the code the lead gave you (ADR 0015).
+"""Join a sharded run with the code the lead gave you: writes the store URL and this PC's token into .env.
 
-  python join.py riffle1.eyJ1Ijoi...      write the store URL and your token into .env, check them
-  python join.py --check                 check what .env has now
-  python join.py CODE --print            decode and show it, change nothing
-
-The lead makes one code per PC with `build_dataset.py --shard-plan N --issue-tokens`. It
-holds the store's address, a write token for this PC alone (it works for that split only),
-this PC's number, and the exact command to run, so every machine uses the same flags. The
-code is a secret: anyone who has it can upload as this PC. Do not paste it in chat; delete
-the message after joining. The miner needs nothing else to send its output.
+    python join.py CODE          write the store URL and token into .env, check them
+    python join.py --check       check what .env has now
+    python join.py CODE --print  decode and show it, change nothing
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Date-window PR selection (proposal 1.2), the history lead-in (1.4), the
+"""Date-window PR selection, the history lead-in (1.4), the
 bot / agent split (1.3) and the provenance columns (1.7, 1.8)."""
 from __future__ import annotations
 

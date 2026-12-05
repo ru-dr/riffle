@@ -3,7 +3,7 @@
 Mines a small throwaway repo offline (squash-merged "(#N)" commits, git-only
 PR discovery) with different stages switched off, then checks that every row
 has exactly the contract's columns (none extra, none missing), validates
-against the schema, and round-trips through the flat form (ADR 0012).
+against the schema, and round-trips through the flat form.
 """
 from __future__ import annotations
 
