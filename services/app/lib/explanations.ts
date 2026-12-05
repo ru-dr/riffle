@@ -1,9 +1,5 @@
-// Why a score ranks where it does: one row of explanations (contracts/explanation.schema.json, ADR 0034).
-// The scorer writes the reasons; the explainer adds the optional AI summary when someone asks for it
-// on the PR page ("Ask AI", ADR 0038). Shown only on the
-// dashboard, never on GitHub (ADR 0020). Read through withTenant, so row-level security limits it to
-// the one installation. A missing or unreadable explanation is not an error for the page: the rank
-// stands without it (fail open).
+// Why a score ranks where it does: one row of explanations (contracts/explanation.schema.json).
+// Missing or unreadable is not an error: the rank stands without it (fail open).
 import { parseAttribution, type Attribution } from "./attribution";
 import { isTenantId, withTenant, type Connector } from "./db";
 
@@ -29,7 +25,7 @@ export interface Explanation {
   delivery_id: string;
   model_version: string;
   reasons: Reason[];
-  /** The full attribution (ADR 0035); null on scores from before it, or when it does not add up. */
+  /** The full attribution; null on older scores, or when it does not add up. */
   attribution: Attribution | null;
   /** null until someone asked for one ("Ask AI") and the explainer wrote it. */
   ai: AiSummary | null;
@@ -134,11 +130,7 @@ export function explanationFor(
   );
 }
 
-/**
- * The explanation of one score, looked up as each installation the user may see until one has it.
- * delivery_id is unique across tenants, so at most one answers; row-level security keeps the others
- * from seeing it at all.
- */
+/** The explanation of one score, looked up as each installation the user may see until one has it. */
 export async function findExplanation(
   tenantIds: string[],
   deliveryId: string,

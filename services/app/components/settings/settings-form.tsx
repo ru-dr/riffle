@@ -1,11 +1,6 @@
 "use client";
-// The Settings page's form (ADR 0036). One <form> posting to the saveSettings Server Action, so it
-// also submits before hydration; the controls are controlled only to drive the live preview, the
-// unsaved-changes bar and "Restore defaults". Every value is checked again on the server.
-//
-// Layout: a left in-page nav (tabs on small screens) and four sections, each a card of rows: a
-// label, one help line, the control on the right. The save bar shows only while there are changes.
-// The Model sections (ADR 0039) are in ./model-section.tsx, built from the pieces exported below.
+// The Settings page's form: one <form> posting to the saveSettings Server Action, so it works before hydration.
+// Controls are controlled only for the live preview, the unsaved-changes bar and "Restore defaults".
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { SaveState } from "@/app/i/[installation]/settings/actions";
 import { MODEL_DEFAULTS, type ModelErrors, type ModelSettings, type RepoModelStatus } from "@/lib/model-settings";
@@ -50,7 +45,7 @@ export interface ModelInfo {
   repos: RepoModelStatus[];
   /** Today as YYYY-MM-DD (UTC), from the server. */
   today: string;
-  /** "Retrain now" (ADR 0043): the latest requests and the action; null when they could not be read (no button). */
+  /** "Retrain now": the latest requests and the action; null when they could not be read (no button). */
   retrain: RetrainControls | null;
 }
 
@@ -367,7 +362,7 @@ export function SettingsForm(p: Props) {
               </Row>
             </Section>
 
-            {/* Model (ADR 0039): status read-only, then the lifecycle and drift settings. */}
+            {/* Model: status read-only, then the lifecycle and drift settings. */}
             <div className="min-w-0 space-y-10 2xl:col-span-2">
               {p.model && v.model && savedModel ? (
                 <>

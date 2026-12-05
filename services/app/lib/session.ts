@@ -1,8 +1,5 @@
-// The session cookie: the signed-in GitHub user and the installations they may see, sealed with
-// AES-256-GCM under a key derived from SESSION_KEY (Secret Manager riffle-staging-dashboard-session-key,
-// in the app-dashboard-secrets Secret). GCM authenticates as well as encrypts, so the cookie can be
-// neither read nor changed by the browser; it is also httpOnly. It holds the user's GitHub token
-// (to list their installations again), which is why it is encrypted and not only signed.
+// The session cookie, sealed with AES-256-GCM under a key derived from SESSION_KEY. It holds the user's GitHub
+// token, so it is encrypted, not only signed.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const SESSION_COOKIE = "riffle_session";

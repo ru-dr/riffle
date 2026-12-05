@@ -1,6 +1,5 @@
-// A small Pub/Sub pull client over the REST API, so the worker bundles to one file with no gRPC
-// dependency. Credentials come from the GKE metadata server (Workload Identity: the pod runs as
-// riffle-staging-app-github, shared with the check-run service); PUBSUB_EMULATOR_HOST points it at the emulator without credentials.
+// A small Pub/Sub pull client over the REST API, so the worker bundles to one file with no gRPC dependency.
+// Credentials come from the metadata server; PUBSUB_EMULATOR_HOST points it at the emulator without them.
 
 export interface Received {
   ackId: string;
@@ -66,11 +65,7 @@ export class Subscription {
   }
 }
 
-/**
- * Handle a pulled batch in order. Messages share an ordering key per installation: once one fails,
- * the later ones with the same key are handed back too, so an installation's events never apply
- * out of order. Returns the ack ids to acknowledge and to hand back.
- */
+/** Handle a pulled batch in order: once a message fails, later ones with its ordering key are handed back too. */
 export async function handleBatch(
   batch: Received[],
   handle: (body: string, m: Received["message"]) => Promise<void>,

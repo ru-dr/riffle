@@ -1,9 +1,4 @@
-// The Settings page's Model section, read side (ADR 0039): which model serves each repository and how
-// it is doing. Everything comes from Postgres under row-level security: the newest score of each
-// repository (score_results.model_version), the latest daily health check (model_health, written by
-// pipelines/training/outcome/health.py, ADR 0037) and the stored settings (tenant_settings.rules and
-// .config). The dashboard never asks MLflow, so a version's training date is not shown; when it first
-// served the installation is.
+// The Model section, read side: which model serves each repository and its latest health check, from Postgres.
 import { withTenant, type Connector } from "./db";
 import { GLOBAL_MODEL, parseModelVersion } from "./explain";
 import { fromStored, type HealthStatus, type ModelSettings, type RepoModelStatus } from "./model-settings";
@@ -138,11 +133,7 @@ export function globalStatus(repos: RepoModelStatus[]): GlobalModelStatus {
   return { name: GLOBAL_MODEL, version: newest, serving_since: since ?? null, statuses, checked };
 }
 
-/**
- * Lay finished "Retrain now" requests (ADR 0043) over the health check's last retrain: a request that ran
- * (done or failed: a run was started) on a later day than the last automatic one becomes the repo's last
- * retrain, reason manual. A refused request trained nothing and changes nothing.
- */
+/** Lay finished "Retrain now" requests over the health check's last retrain; a refused one changes nothing. */
 export function withManualRetrains(repos: RepoModelStatus[], info: RetrainInfo | null): RepoModelStatus[] {
   if (!info) return repos;
   return repos.map((r) => {

@@ -1,6 +1,4 @@
-// History backfill progress on the Repositories page (ADR 0040) and "Retrain now" on the Model section
-// (ADR 0043): what each state says, when the button works, and how a finished request becomes the last retrain.
-// The database side is in postgres.test.ts.
+// Backfill progress on the Repositories page and "Retrain now" in the Model section.
 import { describe, expect, test } from "bun:test";
 import { backfillLabel, shortError, type RepoBackfill } from "../lib/backfill";
 import { nextRetrain, MODEL_DEFAULTS, retrainCell, RETRAIN_DAILY_LIMIT, type RepoModelStatus, type RetrainRequest } from "../lib/model-settings";

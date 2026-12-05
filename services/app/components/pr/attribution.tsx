@@ -1,9 +1,5 @@
 "use client";
-// The attribution graph of the PR page (ADR 0035): every input the model read, on the outer ring and
-// grouped by feature family, feeding the group hubs, the three outcomes and, at the centre, the rank.
-// Edge width is how hard a part pushed; green raised the rank, red lowered it. The largest inputs are
-// labelled outside the ring with leader lines. A client component only for the hover and focus
-// tooltips: the numbers are also in the table under "Show the numbers", which needs no pointer.
+// The PR page's attribution graph. A client component only for the tooltips; the numbers are also in a table.
 import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import {
   arc,

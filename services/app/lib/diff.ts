@@ -1,7 +1,4 @@
-// A PR's changed files as the diff viewer shows them. Pure, so it is tested without GitHub
-// (tests/diff.test.ts). GitHub's GET /repos/{o}/{r}/pulls/{n}/files gives each file's unified
-// patch; very large or binary files come without one. The page shows at most FILE_LINES lines of
-// one file and TOTAL_LINES lines in all; anything cut links to GitHub instead.
+// A PR's changed files as the diff viewer shows them, cut to FILE_LINES per file and TOTAL_LINES in all. Pure.
 
 /** One entry of GET /repos/{owner}/{repo}/pulls/{number}/files (the fields the page uses). */
 export interface PrFile {
@@ -77,10 +74,7 @@ export interface PlannedFile {
   cut: CutReason | null;
 }
 
-/**
- * The diff lines each file shows. A file over `fileLines` shows its first `fileLines` lines; once
- * `totalLines` are used, later files show none (only their header, with a link to GitHub).
- */
+/** The diff lines each file shows, within the per-file and total line budgets. */
 export function planDiff(files: PrFile[], fileLines = FILE_LINES, totalLines = TOTAL_LINES): PlannedFile[] {
   let budget = totalLines;
   return files.map((file) => {

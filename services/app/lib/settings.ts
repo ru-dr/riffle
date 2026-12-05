@@ -1,7 +1,4 @@
-// An installation's settings in Postgres (tenant_settings, repos.enabled, tenants.ai_review;
-// migration 20261207000001, ADR 0036), and who may change them. Every query goes through withTenant,
-// so row-level security keeps each read and write inside the one installation. The values, their
-// checks and the preview are in settings-model.ts (pure, shared with the browser).
+// An installation's settings in Postgres, and who may change them. All queries go through withTenant.
 import { withTenant, type Connector } from "./db";
 import type { Config } from "./github";
 import type { Installation, Session } from "./session";
@@ -122,11 +119,7 @@ export function readSettingsPage(tenantId: string, connector?: Connector): Promi
 
 export type SaveOutcome = "saved" | "not_registered";
 
-/**
- * Write the settings in one transaction, as the tenant (row-level security): the org_config
- * document (merged into the stored one, keeping keys this page does not edit), the AI summary switch, and the on/off state of the repositories the form listed (a
- * repository added since the page loaded is left as it is).
- */
+/** Write the settings in one transaction as the tenant; repositories the form did not list are left as they are. */
 export function writeSettings(
   tenantId: string,
   input: SettingsInput & { model?: ModelInput },
@@ -138,10 +131,7 @@ export function writeSettings(
     async (q) => {
       const [tenant] = await q("SELECT 1 FROM tenants WHERE tenant_id = $1 FOR UPDATE", [tenantId]);
       if (!tenant) return "not_registered";
-      // Merge into the stored documents: only the keys this page edits change, so anything else
-      // (monitoring.drift's other keys, other org_rules, keys added later) survives a save. The rules
-      // column (org_rules, ADR 0037) is written only when the Model section offered model.lifecycle;
-      // otherwise it is kept as stored.
+      // Merge into the stored documents so keys this page does not edit survive a save.
       const [stored] = await q<{ config: unknown; rules: unknown }>(
         "SELECT config, rules FROM tenant_settings WHERE tenant_id = $1 FOR UPDATE",
         [tenantId],
@@ -178,13 +168,7 @@ export type AdminCheck =
 
 type Fetch = typeof fetch;
 
-/**
- * Whether the signed-in user administers the installation's account, asked of GitHub with the
- * user's own token: a personal account's owner is the account itself; for an organisation,
- * GET /user/memberships/orgs/{org} must say state active, role admin. That call needs the App's
- * "Members" organisation permission (read); without it GitHub answers 403 and the user is told
- * Riffle could not check ("unverified"), never let in. Any other failure also refuses.
- */
+/** Whether the signed-in user administers the account, asked of GitHub; any failure refuses. */
 export async function canAdminister(
   c: Config,
   session: Pick<Session, "token" | "user">,

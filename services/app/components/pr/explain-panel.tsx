@@ -1,8 +1,4 @@
-// "Why it ranks here": this score's own numbers first (rank, band and where the PR stands in its
-// repository, the three outcome chances), then what moved the score (ExplanationSlot: the inputs
-// with the biggest parts, the plain-words summary and the attribution graph, ADR 0034/0035), and a
-// one-line footer with the model. How the rank is computed sits behind a disclosure, as one line
-// with this score's numbers.
+// "Why it ranks here": this score's numbers, what moved it (ExplanationSlot) and the model.
 import { ExplanationSlot } from "@/components/explanation-slot";
 import { Band, Card } from "@/components/ui";
 import { bandContext, n2, parseModelVersion, rankTerms, RECENT_DAYS, RECENT_LIMIT, REWORK_WEIGHT, riskTerms } from "@/lib/explain";

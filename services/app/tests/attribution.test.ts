@@ -1,4 +1,4 @@
-// The attribution payload (ADR 0035) as the PR page reads it, and the radial graph's geometry.
+// The attribution payload as the PR page reads it, and the radial graph's geometry.
 import { describe, expect, test } from "bun:test";
 import {
   addsUp,

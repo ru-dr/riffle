@@ -1,9 +1,6 @@
 "use server";
-// Saving an installation's settings (ADR 0036). A Server Action is a public POST endpoint, so this
-// checks everything again instead of trusting the page: the session, that the user can see the
-// installation, that GitHub says they administer its account, and every value. Next.js rejects a
-// POST whose Origin is not this host (its CSRF check), and the session cookie is SameSite=Lax.
-// The write goes through withTenant, so row-level security confines it to this installation.
+// Save an installation's settings. A Server Action is a public POST endpoint, so session, access, admin and
+// every value are checked again here.
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { isTenantId } from "@/lib/db";
@@ -44,8 +41,7 @@ export async function saveSettings(tenantId: string, _prev: SaveState, form: For
       ...(model.ok ? {} : model.errors),
     });
   try {
-    // model.lifecycle only changes repo models, which a plan without them does not have (plan_entitlements):
-    // the form does not offer it there, and a post that sends it anyway is not stored.
+    // model.lifecycle needs repo models; a plan without them does not store it.
     const { repo_model } = model.value.lifecycle ? await tenantPlan(tenantId) : { repo_model: false };
     const modelInput = { ...model.value, lifecycle: repo_model ? model.value.lifecycle : undefined };
     const outcome = await writeSettings(tenantId, { ...parsed.value, model: modelInput }, session.user.login);

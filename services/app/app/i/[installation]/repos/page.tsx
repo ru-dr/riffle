@@ -1,5 +1,4 @@
-// The installation's repositories and how much Riffle has scored in each. Which repositories the App
-// sees is chosen on GitHub, so this page links there; whether each is ranked is set in Settings.
+// The installation's repositories and how much Riffle has scored in each.
 import Link from "next/link";
 import { Card, Empty, Notice, TAG, When } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
@@ -14,7 +13,7 @@ const BACKFILL_TONE: Record<BackfillTone, string> = {
   alert: "bg-alert/15 text-alert",
 };
 
-/** A repository's history backfill (ADR 0040) as a tag and when; nothing when none was requested. */
+/** A repository's history backfill as a tag and when; nothing when none was requested. */
 function Backfill({ b, now }: { b: RepoBackfill | undefined; now: Date }) {
   if (!b) return null;
   const l = backfillLabel(b, now);
@@ -39,7 +38,7 @@ export default async function ReposPage({ params }: { params: Promise<{ installa
   try {
     [repos, backfills] = await Promise.all([
       repoSummaries(id),
-      // The history backfill (ADR 0040) fails on its own: without it the list shows as before.
+      // The backfill read fails on its own: without it the list still shows.
       repoBackfills(id).catch((e) => {
         console.error(JSON.stringify({ level: "error", msg: "backfills read failed", tenant_id: id, error: String(e) }));
         return new Map<string, RepoBackfill>();

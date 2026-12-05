@@ -1,11 +1,5 @@
-// An installation's editable settings (ADR 0036): the values, their bounds and defaults, the form's
-// parsing and checks, the org_config document stored in tenant_settings, and the band preview. Pure
-// (no database, no Node APIs), so the settings form runs it in the browser and tests run it as is.
-//
-// contracts/org_config.schema.json is the source of truth: the bounds and defaults below restate
-// its ranking.mode, rank_bands.percentile.*_top_fraction and rank_bands.min_scored_prs, and
-// tests/settings.test.ts fails if they drift apart. The scorer applies the same values
-// (services/scorer/scorer/settings.py, ranking.py).
+// An installation's editable settings: values, bounds, defaults, form parsing, the stored org_config document and
+// the band preview. Pure; tests/settings.test.ts checks the bounds and defaults against the contract.
 
 export const ORG_CONFIG_VERSION = "5.2";
 
@@ -67,10 +61,7 @@ export function toOrgConfig(s: RankingSettings): OrgConfigDoc {
   };
 }
 
-/**
- * The stored org_config document with this page's keys set: every key the page edits is overwritten
- * (objects merged key by key), every other key is kept as stored (monitoring, keys added later).
- */
+/** The stored org_config document with this page's keys set; every other key is kept. */
 export function mergeOrgConfig(stored: unknown, s: RankingSettings, extra?: Record<string, unknown>): Record<string, unknown> {
   const doc = mergeInto(isPlainObject(stored) ? stored : {}, toOrgConfig(s) as unknown as Record<string, unknown>);
   return extra ? mergeInto(doc, extra) : doc;
@@ -210,10 +201,7 @@ export function bandOf(score: number, recent: number[], s: Pick<RankingSettings,
   return "standard" as const;
 }
 
-/**
- * The repositories the plan ranks, as services/scorer/scorer/plans.py: of those turned on, the ones
- * that had a PR ranked first, then the earliest added, up to maxRepos.
- */
+/** The repositories the plan ranks: of those turned on, first-ranked first, then earliest added, up to maxRepos. */
 export function rankedByPlan(repos: PreviewRepo[], on: Set<number>, maxRepos: number | null): Set<string> {
   const firstRanked = (r: PreviewRepo) => r.first_ranked_at ?? "\uffff";
   const enabled = repos

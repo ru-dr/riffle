@@ -47,10 +47,7 @@ export function Prob({ p, tone = "ink" }: { p: number | null; tone?: "ink" | "ac
   );
 }
 
-/**
- * The three outcome probabilities as one stacked bar (clean, rework, nowhere). The numbers are in
- * the accessible label and the hover card; the bar is the glance.
- */
+/** The three outcome probabilities as one stacked bar (clean, rework, nowhere). */
 export function OutcomeBar({
   clean,
   rework,
@@ -104,10 +101,7 @@ export function Legend({ clean, rework, nowhere }: { clean: number; rework: numb
   );
 }
 
-/**
- * The rank score as a chip; hovering or focusing it shows how the number was made from the
- * probabilities (the scorer's rule for the score's ranking mode, lib/explain.ts).
- */
+/** The rank score as a chip; hovering or focusing it shows how the number was made. */
 export function ScoreChip({
   score,
   clean,

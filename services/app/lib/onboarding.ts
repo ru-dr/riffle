@@ -1,5 +1,4 @@
-// Where a new installation is on its way to a ranked queue. Pure, so it is tested
-// (tests/onboarding.test.ts) apart from the page.
+// Where a new installation is on its way to a ranked queue. Pure.
 import type { Overview } from "./queries";
 
 export type Stage =
@@ -7,7 +6,7 @@ export type Stage =
   | "registering"
   /** The App was suspended on GitHub: nothing new is scored. */
   | "suspended"
-  /** The App was uninstalled; the data is deleted after the grace period (ADR 0032). */
+  /** The App was uninstalled; the data is deleted after the grace period. */
   | "deleting"
   /** Registered, but no PR has been scored yet: the queue fills as PRs are opened or pushed. */
   | "waiting"

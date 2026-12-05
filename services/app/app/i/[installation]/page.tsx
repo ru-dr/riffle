@@ -1,7 +1,5 @@
-// The ranked queue of one installation: the latest score of each open PR, highest rank first,
-// unranked PRs after them with their reason. Titles, authors and sizes come from GitHub with the
-// user's own token; if GitHub does not answer, the rows show Riffle's data alone. Read-only: Riffle
-// never merges, approves or hides a PR, so this page offers no such action.
+// The ranked queue of one installation; unranked PRs follow with their reason. Read-only: Riffle never merges,
+// approves or hides a PR.
 import Link from "next/link";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { StateIcon } from "@/components/pr/ci-panel";
@@ -280,11 +278,7 @@ function OutcomeKey() {
   );
 }
 
-/**
- * The queue's columns. Below xl a row is a card (title, then band, outcome and rank). From xl it is
- * a table row on this grid (position, PR, band, outcome, rank, scored); from 3xl (1792px) size and
- * CI get their own columns and the outcome its numbers. The column heads use the same grid.
- */
+/** The queue's columns: a card below xl, a grid row from xl, with size and CI columns from 3xl. */
 const COLS =
   "xl:grid xl:items-center xl:gap-x-4 xl:grid-cols-[1.5rem_minmax(0,1fr)_8.75rem_9rem_4.25rem_4.75rem] " +
   "3xl:gap-x-5 3xl:grid-cols-[1.75rem_minmax(0,1fr)_7rem_6.5rem_9rem_minmax(12rem,16rem)_4.5rem_5.5rem]";

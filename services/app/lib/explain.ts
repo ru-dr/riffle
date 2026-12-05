@@ -1,6 +1,4 @@
-// How a score's number and band were made, restated from the scorer (services/scorer/scorer/ranking.py
-// and models.py) with this score's own values. Pure, so it is tested (tests/explain.test.ts).
-// If the scorer's rule changes, change this file with it.
+// How a score's number and band were made, restated from the scorer's ranking rule. Change it with the scorer.
 import type { RankBand, Score } from "./ranking";
 import { DEFAULTS, type RankingSettings } from "./settings-model";
 
@@ -40,10 +38,7 @@ export interface BandContext {
   band: RankBand;
 }
 
-/**
- * The scorer's band rule (ranking.band), on the other PRs' scores as they were when this PR was
- * scored, with the installation's band settings (the defaults when none are saved).
- */
+/** The scorer's band rule on the other PRs' scores, with the installation's band settings. */
 export function bandContext(
   score: number,
   recent: number[],

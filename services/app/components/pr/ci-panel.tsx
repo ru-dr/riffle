@@ -1,6 +1,4 @@
-// CI on the PR's head commit: GitHub check runs and commit statuses, Riffle's own check first.
-// Compact for the side rail: a bar of the states, then what needs attention (Riffle's check,
-// failures, running), with passed checks and skipped ones folded into their own disclosures.
+// CI on the PR's head commit, Riffle's own check first; passed and skipped checks fold away.
 import { Card, Empty } from "@/components/ui";
 import { CI_LABEL, ciItems, duration, summarise, type CiItem, type CiState } from "@/lib/checks";
 import { config } from "@/lib/github";

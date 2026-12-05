@@ -1,9 +1,5 @@
 "use client";
-// The Settings page's Model section (ADR 0039). Read-only status: which model serves each repository,
-// its live numbers from the daily health check (model_health, ADR 0037), and when it retrains next.
-// Editable, inside the page's one form: org_rules model.lifecycle (Pro: repo models only) and
-// org_config monitoring.drift (every plan). The form names are lib/model-settings.ts F; the server
-// checks them again with parseModelForm.
+// The Settings page's Model section: read-only status per repository, and the lifecycle (Pro) and drift settings.
 import {
   CALIBRATION_METHODS,
   F,
@@ -29,7 +25,7 @@ import { TAG } from "@/components/ui";
 import { useState, useTransition } from "react";
 import { Dot, NumberBox, RadioCard, Row, Section, Switch } from "./settings-form";
 
-/** "Retrain now" (ADR 0043): the latest requests, and the Server Action bound to the installation. */
+/** "Retrain now": the latest requests, and the Server Action bound to the installation. */
 export interface RetrainControls extends RetrainInfo {
   action: (repo: string) => Promise<RetrainState>;
 }
@@ -446,11 +442,7 @@ const RETRAIN_TONE = {
   quiet: "",
 } as const;
 
-/**
- * One repo's "Retrain now": the newest request's state as a tag, and a button that calls the retrainNow
- * Server Action (it checks the session, the admin and the plan again). type="button": it sits inside the
- * settings form and must never submit it.
- */
+/** One repo's "Retrain now" tag and button. type="button": it sits inside the settings form and must not submit it. */
 function RetrainButton({ repo, controls, admin, repoModels }: { repo: string; controls: RetrainControls; admin: boolean; repoModels: boolean }) {
   const [pending, start] = useTransition();
   const [answer, setAnswer] = useState<RetrainState | null>(null);

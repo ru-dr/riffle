@@ -1,17 +1,5 @@
 // The tenant rows an installation event leads to (contracts/installation_event.schema.json).
-//
-// ADR 0032 puts install and uninstall in Argo Workflows (tenant-install, tenant-uninstall), started by
-// this service. That engine is not installed yet, so until it is the worker applies the one step that
-// every other service waits for, the tenants and repos rows, directly. Each step is idempotent and
-// keyed on the installation id, so when the workflow lands this same function becomes its first step
-// and nothing changes for the data:
-//   created                    tenant active, repos = the ones listed (a reinstall in the grace period
-//                              makes a deleting tenant active again, which cancels the deletion)
-//   deleted                    tenant deleting; rows, objects and the data key are destroyed 30 days later
-//                              by tenant-uninstall (not built: nothing is destroyed yet)
-//   suspend / unsuspend        tenant suspended / active
-//   new_permissions_accepted   tenant row made if missing; status unchanged
-//   added / removed            repos added / removed (tenant row made if missing)
+// Each step is idempotent and keyed on the installation id.
 import { isTenantId, withTenant, type Connector, type Query } from "../lib/db";
 
 export interface Repository {

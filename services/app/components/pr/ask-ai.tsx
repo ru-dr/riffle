@@ -1,8 +1,6 @@
 "use client";
 
-// The "Ask AI" and "Regenerate" buttons of the PR page's summary (ADR 0038). They call the askAi
-// server action, which asks the explainer and, when a summary is stored, refreshes the page so it
-// renders from Postgres. Pending and error states only live here.
+// The "Ask AI" and "Regenerate" buttons of the PR page's summary.
 import { useActionState } from "react";
 import { askAi, type AskState } from "@/app/i/[installation]/ask-ai-action";
 

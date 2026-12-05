@@ -1,9 +1,6 @@
 "use server";
 
-// "Ask AI" on the PR page (ADR 0038): ask the explainer for one score's AI summary, or a new one.
-// Anyone who can see the installation may ask; the explainer refuses unless the installation opted
-// in (tenants.ai_review) and caps calls per installation per hour. On success the page is refreshed,
-// so the stored summary renders from Postgres like any other.
+// "Ask AI": ask the explainer for one score's AI summary. The explainer enforces the opt-in and the hourly limit.
 import { refresh } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { isTenantId } from "@/lib/db";

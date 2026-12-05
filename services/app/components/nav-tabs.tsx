@@ -1,6 +1,5 @@
 "use client";
-// The installation's sections: tabs under the top bar on small screens, a vertical list in the
-// sidebar from lg. A client component only to mark the current one.
+// The installation's sections: tabs on small screens, a vertical list from lg.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 

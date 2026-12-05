@@ -1,12 +1,5 @@
-// "Retrain now" on the Model section (ADR 0043): an admin of a Pro installation asks for one repo's own model
-// to be retrained, outside the health check's schedule. The request is a row in retrain_requests (migration
-// 20261212000001); a retrain-requests Job (python -m riffle_trainer.retrain --apply --requested-only), which the
-// hourly retrain-dispatch starts when a request waits (ADR 0045), claims it, trains the repo with reason manual
-// and registers a version without an alias.
-// promote-models still decides whether that version serves: a request never forces @champion.
-//
-// Limits, so a button cannot fill the training queue: one open (pending or running) request per repo, also a
-// unique index in the database, and at most RETRAIN_DAILY_LIMIT requests per installation in 24 hours.
+// "Retrain now": a request row in retrain_requests that a retrain job claims. Limits: one open request per repo
+// and RETRAIN_DAILY_LIMIT per installation in 24 hours.
 import { withTenant, type Connector } from "./db";
 import { RETRAIN_DAILY_LIMIT, type RetrainInfo, type RetrainRequest, type RetrainStatus } from "./model-settings";
 
@@ -57,11 +50,7 @@ export function readRetrainRequests(tenantId: string, connector?: Connector): Pr
   );
 }
 
-/**
- * Insert a pending request for one repo, as the tenant (row-level security). The caller has checked the
- * session, the admin and the plan. The tenant row is locked first, so two presses at once cannot both pass
- * the daily count; the partial unique index catches a second open request for the same repo.
- */
+/** Insert a pending request for one repo; the tenant row is locked so two presses cannot both pass the limit. */
 export function requestRetrain(tenantId: string, repo: string, login: string, connector?: Connector): Promise<RequestOutcome> {
   return withTenant(
     tenantId,

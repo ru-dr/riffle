@@ -1,8 +1,4 @@
-// The installation's settings (ADR 0036): ranking mode, band cut-offs, which repositories are
-// ranked, the Ask AI button, and the plan (read-only, one line). Everyone who can see the
-// installation sees them; only the account's owner (a personal account) or an organisation owner
-// may save, as GitHub says for the signed-in user. Saving is the saveSettings Server Action
-// (./actions.ts).
+// The installation's settings. Everyone who can see it sees them; only the account owner or an org owner may save.
 import { SettingsForm } from "@/components/settings/settings-form";
 import { ago, Notice } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
@@ -30,13 +26,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
       readSettingsPage(id),
       tenantPlan(id),
       canAdminister(c, session, installation),
-      // The Model section fails on its own: without it the page still loads, and its settings are
-      // neither shown nor posted, so the stored ones stay as they are (ADR 0039).
+      // The Model section fails on its own: without it the page loads and its stored settings stay as they are.
       readModelPage(id).catch((e) => {
         console.error(JSON.stringify({ level: "error", msg: "model status read failed", tenant_id: id, error: String(e) }));
         return null;
       }),
-      // "Retrain now" requests (ADR 0043), on their own too: without them the Model section shows no button.
+      // "Retrain now" requests fail on their own too: then there is no button.
       readRetrainRequests(id).catch((e) => {
         console.error(JSON.stringify({ level: "error", msg: "retrain requests read failed", tenant_id: id, error: String(e) }));
         return null;

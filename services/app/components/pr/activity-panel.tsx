@@ -1,5 +1,4 @@
-// What Riffle's services did with this PR's deliveries, from Loki (lib/activity.ts). Fails soft.
-// The newest delivery is open; older ones fold to one line each, so the rail stays short.
+// What Riffle's services did with this PR's deliveries, from Loki. Fails soft.
 import { Card, Empty } from "@/components/ui";
 import { ACTIVITY_DAYS, queryActivity, type StepKind } from "@/lib/activity";
 import { duration } from "@/lib/checks";

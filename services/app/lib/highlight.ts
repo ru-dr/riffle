@@ -1,7 +1,4 @@
-// Syntax highlighting for the diff viewer, on the server: the page ships coloured spans and no
-// highlighter. The palette is the docs site's (site/components/docs/highlight.ts), light and dark,
-// carried as CSS variables so the colour scheme picks one. The JavaScript regex engine avoids
-// loading Oniguruma's WebAssembly. Languages load on first use.
+// Server-side syntax highlighting for the diff viewer: light and dark colours as CSS variables, no client highlighter.
 import { bundledLanguages, createHighlighter, createJavaScriptRegexEngine, type Highlighter } from "shiki";
 
 type Ink = { fg: string; dim: string; val: string; str: string; kw: string };
@@ -41,12 +38,7 @@ export interface Token {
   style?: Record<string, string>;
 }
 
-/**
- * Tokens per line of `code` (one entry per input line). Lines of a diff are highlighted as one
- * block so that strings and comments spanning lines keep their colour; for a diff that is only an
- * approximation (removed and added lines are interleaved), which is good enough to read by.
- * Unknown languages and any highlighter error come back as plain text.
- */
+/** Tokens per line of `code`; unknown languages and highlighter errors come back as plain text. */
 export async function tokenize(code: string[], lang: string): Promise<Token[][]> {
   const plain = () => code.map((l) => [{ content: l }]);
   if (lang === "text" || !(lang in bundledLanguages)) return plain();

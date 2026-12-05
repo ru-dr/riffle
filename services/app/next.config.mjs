@@ -1,6 +1,6 @@
 /** @type {import('next').NextConfig} */
 export default {
-  // The Gateway sends /app to this service unchanged (infra/k8s/platform/gateway/routes.yaml).
+  // Served under /app.
   basePath: "/app",
   // A self-contained server.js with only the files it needs, for the container image (Dockerfile).
   output: "standalone",

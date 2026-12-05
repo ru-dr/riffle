@@ -22,11 +22,7 @@ export async function getSession(): Promise<Session | null> {
   return unseal((await cookies()).get(SESSION_COOKIE)?.value, key);
 }
 
-/**
- * The signed-in user and the installation they asked for. Not signed in: to the sign-in page.
- * Not one of their installations: 404, the same answer as for one that does not exist, so the page
- * does not reveal which installation ids are real.
- */
+/** The signed-in user and the installation they asked for; 404 for any other id, so real ids are not revealed. */
 export async function requireInstallation(tenantId: string): Promise<{ session: Session; installation: Installation }> {
   const session = await getSession();
   if (!session) redirect("/");

@@ -1,12 +1,5 @@
-// Why this PR ranks where it does, for the PR page: the attribution graph (ADR 0035) with a summary in
-// plain words under it, then the score's top reasons (SHAP, written by the scorer). The summary is
-// one sentence built from the numbers alone; when the installation opted in (tenants.ai_review), an
-// "Ask AI" button asks the explainer for the optional AI summary (ADR 0034, on demand since ADR 0038),
-// which then shows instead, with "Regenerate". Nothing is sent to an LLM unless someone clicks. Dashboard only, never on GitHub (ADR 0020). A server
-// component: it reads explanations through withTenant.
-// It renders the lower sections of "How this score was computed" (components/pr/explain-panel.tsx).
-// If there is no explanation, or it cannot be read, it renders `fallback` (nothing by default): the
-// rank stands without it. A score from before the attribution existed shows its reasons only.
+// Why this PR ranks where it does: the attribution graph, a plain-words summary (or the opt-in AI one) and the
+// top reasons. Renders `fallback` when there is no explanation (fail open).
 import type { ReactNode } from "react";
 import { AskAi } from "@/components/pr/ask-ai";
 import { AttributionGraph } from "@/components/pr/attribution";
@@ -129,10 +122,7 @@ function Drivers({ a }: { a: NonNullable<Explanation["attribution"]> }) {
   );
 }
 
-/**
- * The plain-words summary under the graph: the AI one when someone asked for it, else a sentence from
- * the numbers. With ai_review off there is no button, and a summary stored earlier is not shown.
- */
+/** The summary under the graph: the AI one when asked for and opted in, else a sentence from the numbers. */
 function Summary({ explanation }: { explanation: Explanation }) {
   const offered = explanation.ai_review && explanation.tenant_id !== "";
   const ai = offered ? explanation.ai : null;

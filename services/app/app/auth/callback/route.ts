@@ -1,7 +1,5 @@
-// GitHub sends the user back here with a code. Check the state, swap the code for the user's token,
-// list their installations of the App (the tenants they may see) and seal it all in the session.
-// GitHub also lands here after an install when the App asks for authorisation during installation;
-// then installation_id says which one to open.
+// OAuth callback: check the state, swap the code for the user's token and seal their installations in the session.
+// After an install GitHub may land here with installation_id, which says which one to open.
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { absolute, cookieOptions, sealSession } from "@/lib/auth";

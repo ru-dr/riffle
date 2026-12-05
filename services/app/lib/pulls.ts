@@ -1,8 +1,4 @@
-// GitHub reads for the queue and PR pages, made with the signed-in user's own token (the GitHub
-// App's user-to-server token, kept only in the sealed session cookie). GitHub applies the user's
-// access and the App's permissions to every call, so a user never sees a PR they could not open on
-// GitHub. The App's private key is never used here. Every call fails soft: the page shows Riffle's
-// own data and says what GitHub did not answer.
+// GitHub reads for the queue and PR pages with the signed-in user's own token. Every call fails soft.
 import { config, type Config } from "./github";
 import type { CheckRun, CommitStatus } from "./checks";
 import type { PrFile } from "./diff";
@@ -122,13 +118,7 @@ export type CiRollup = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED";
 const NAME = /^[A-Za-z0-9._-]+$/;
 export const META_LIMIT = 100;
 
-/**
- * Title, author, size, files, CI and age of many PRs in one GraphQL call (aliases per repo and PR).
- * The CI rollup needs the App's Checks and Commit statuses read; without them GitHub answers null
- * for that field (with an error beside the data) and the rest still shows. Keys are
- * "owner/repo#n". Names are checked against NAME before they are put in the query. Missing PRs
- * (no access, deleted) are simply absent; on any failure the map is empty.
- */
+/** Title, author, size, files, CI and age of many PRs in one GraphQL call, keyed "owner/repo#n"; empty on failure. */
 export async function prMeta(token: string, prs: { repo: string; pr_number: number }[]): Promise<Map<string, PrMeta>> {
   const out = new Map<string, PrMeta>();
   const byRepo = new Map<string, Set<number>>();

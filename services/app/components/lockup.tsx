@@ -1,20 +1,14 @@
-// A copy of site/components/brand/lockup.tsx (generated there from site/public/brand by
-// `bun run brand`). Copy it again if the lockup changes; the dashboard builds on its own.
+// A copy of the marketing site's lockup; the dashboard builds on its own.
 
 
 import type { SVGProps } from "react";
 
-/**
- * Defaults to an accessible name — a path-only SVG is invisible to screen
- * readers otherwise. Pass `aria-hidden` (or your own label) to override
- * when the mark is decorative next to real text.
- */
+/** Defaults to an accessible name; pass `aria-hidden` when decorative. */
 export function Lockup({
   title = "Riffle",
   ...props
 }: SVGProps<SVGSVGElement> & { title?: string }) {
-  // aria-hidden="false" is a string and therefore truthy — compare against
-  // the values that actually mean hidden.
+  // aria-hidden="false" is a truthy string: compare against the values that mean hidden.
   const hidden = props["aria-hidden"] === true || props["aria-hidden"] === "true";
   const labelled = hidden ? {} : { role: "img", "aria-label": title };
 

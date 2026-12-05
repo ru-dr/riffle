@@ -1,6 +1,5 @@
-// The Settings page's model and authorization (ADR 0036): the bounds and defaults against the
-// org_config contract, the form's checks, the document stored, the preview, who may save, and the
-// statements a save runs. The same writes on a real Postgres are in postgres.test.ts.
+// The Settings page's model and authorization: bounds and defaults against the org_config contract, form
+// checks, the stored document, the preview, who may save and the statements a save runs.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

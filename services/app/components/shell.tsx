@@ -7,11 +7,7 @@ import { PLAN_LABEL, type Plan } from "@/lib/queries";
 import { setPlan } from "@/app/i/[installation]/plan-action";
 import type { Installation, Session } from "@/lib/session";
 
-/**
- * The page frame. Inside an installation: a sidebar from lg (brand, org switcher with the plan,
- * sections, the signed-in user) and a top bar with tabs below lg. Elsewhere (the account list): the
- * top bar alone. The content column is fluid; pages decide their own measure.
- */
+/** The page frame: a sidebar from lg and a top bar below it inside an installation; the top bar alone elsewhere. */
 export function Shell({
   session,
   current,
@@ -111,10 +107,7 @@ function UserBox({ session, compact }: { session: Session; compact?: boolean }) 
   );
 }
 
-/**
- * Switch between the accounts the user can see. A plain <details> list of links: no client script,
- * and each entry is an ordinary page, so a tenant is always chosen by its URL.
- */
+/** Switch between the accounts the user can see: a plain <details> list of links, no client script. */
 function OrgSwitcher({
   installations,
   current,
@@ -203,11 +196,7 @@ function Account({ installation }: { installation: Installation }) {
 }
 
 
-/**
- * The foot of the sidebar: the account this page belongs to (its plan, and the signed-in user under
- * it), opening upwards into the other accounts and sign-out. One block, so the account is not shown
- * twice. A plain <details>: no client script, and each account is an ordinary link.
- */
+/** The foot of the sidebar: the current account and user, opening upwards into the other accounts and sign-out. */
 function AccountMenu({ session, current, plan }: { session: Session; current: Installation; plan?: Plan["plan"] }) {
   const same = current.account_login === session.user.login;
   return (

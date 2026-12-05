@@ -1,6 +1,4 @@
-// A repository's history backfill (repo_backfills, ADR 0040), as the Repositories page shows it. The
-// repo-backfill CronJob mines a repo's recent closed PRs into mined_prs when it is enabled, then rescores
-// its open PRs. Pure (no database), so tests run it as is; the read is repoBackfills in lib/queries.ts.
+// A repository's history backfill (repo_backfills) as the Repositories page shows it. Pure.
 
 export type BackfillStatus = "pending" | "running" | "done" | "failed";
 

@@ -1,11 +1,5 @@
-// The Settings page's Model section (ADR 0039): how a tenant's repo models are retrained, promoted,
-// calibrated and rolled back (org_rules model.lifecycle, stored in tenant_settings.rules) and how
-// drift is watched (org_config monitoring.drift, stored in tenant_settings.config). Pure (no
-// database, no Node APIs), so the form runs it in the browser and tests run it as is.
-//
-// contracts/org_rules.schema.json and contracts/org_config.schema.json are the source of truth: the
-// bounds and defaults below restate them, and tests/model-settings.test.ts fails if they part. The
-// jobs that read these values lay them over the same defaults (pipelines/training/lifecycle.py).
+// The Settings page's Model section: org_rules model.lifecycle and org_config monitoring.drift. Pure, shared
+// with the browser; tests/model-settings.test.ts checks the bounds and defaults against the contracts.
 
 export const ORG_RULES_VERSION = "5.5";
 
@@ -129,10 +123,7 @@ export function toLifecycleDoc(l: Lifecycle) {
   };
 }
 
-/**
- * The stored org_rules document (tenant_settings.rules) with model.lifecycle set: every key this page
- * edits is overwritten, every other key (model.per_repo_layer, rules, keys added later) is kept.
- */
+/** The stored org_rules document with model.lifecycle set; every other key is kept. */
 export function mergeOrgRules(stored: unknown, l: Lifecycle): Record<string, unknown> {
   return mergeInto(obj(stored), { schema_version: ORG_RULES_VERSION, model: { lifecycle: toLifecycleDoc(l) } });
 }
@@ -270,10 +261,7 @@ export interface RepoModelStatus {
     n_outcomes: number;
     prediction_psi: number | null;
   } | null;
-  /**
-   * The last day this repository's own model was sent to be retrained, and why: the health check marked it
-   * due (schedule, drift), or an admin's "Retrain now" request finished (manual, ADR 0043).
-   */
+  /** The last day this repo's own model was sent to retrain, and why (schedule, drift or manual). */
   last_retrain: { day: string; reason: RetrainReason } | null;
 }
 
@@ -312,8 +300,7 @@ export const STATUS_TEXT: Record<HealthStatus, string> = {
   insufficient_data: "not enough data",
 };
 
-// ---- "Retrain now" (ADR 0043): the requests' shapes and what the Model section shows for them. The
-// database side is lib/retrain.ts.
+// ---- "Retrain now": the requests' shapes and what the Model section shows (database side: lib/retrain.ts).
 
 /** Requests per installation in 24 hours. */
 export const RETRAIN_DAILY_LIMIT = 5;

@@ -1,9 +1,6 @@
 "use server";
 
-// Switch an account between the Free and Pro plans. Plans are a test switch for now: there is no
-// billing, so whoever administers the account may pick either (ADR on plans: tenants.plan, read by
-// the scorer within PLAN_CACHE_SECONDS). Only the account itself (a personal account) or an org
-// admin may change it; the write runs under the tenant's row-level security.
+// Switch an account between the Free and Pro plans (no billing). Only the account itself or an org admin may.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireInstallation } from "@/lib/auth";

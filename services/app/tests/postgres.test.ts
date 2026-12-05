@@ -1,9 +1,5 @@
-// The query helper and the installation worker on a real Postgres with the real migrations, connected
-// as a riffle_app login like the services in the cluster (row-level security on). Skipped unless
-// APP_TEST_DATABASE_URL points at an empty database as an admin (its public schema is dropped):
-//
-//   docker run -d --name pg -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres:17
-//   APP_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:5432/postgres bun test
+// The query helper and the installation worker on a real Postgres as a riffle_app login (row-level security on).
+// Skipped unless APP_TEST_DATABASE_URL points at an empty database as an admin (its public schema is dropped).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -152,7 +148,7 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect(await applyEvent(install("48213", "acme-corp"), db)).toBe("tenant_active"); // reinstall cancels it
   });
 
-  // ---- settings (migration 20261207000001, ADR 0036)
+  // ---- settings
 
   const input = (over: Partial<SettingsInput> = {}): SettingsInput => ({
     settings: { mode: "risk_first", seniorTop: 0.1, reviewTop: 0.3, minScored: 30 },
@@ -241,7 +237,7 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect(pr).toEqual({ repo: "acme-corp/web", pr_number: 40, p_lands_clean: 0.4, p_lands_after_rework: 0.2, p_label_bad: 0.03, open: true });
   });
 
-  // ---- the Model section (migration 20261208000001, ADR 0037 and 0039)
+  // ---- the Model section
 
   test("model settings: lifecycle into rules, drift into config, merged; read back with the health rows", async () => {
     await admin.query("UPDATE tenant_settings SET rules = $1::jsonb WHERE tenant_id = '48213'", [
@@ -257,7 +253,7 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect(row.config.monitoring.drift).toEqual({ enabled: true, threshold: 0.3, window_days: 14 });
     expect(row.config.ranking.mode).toBe("risk_first");
 
-    // what serves and how it is doing, as health.py and the scorer write it
+    // what serves and how it is doing
     await admin.query(
       `INSERT INTO score_results (delivery_id, tenant_id, repo, pr_number, head_sha, rank_score, rank_band, model_version, rank_mode, scored_at)
        VALUES ('m1', '48213', 'acme-corp/web', 50, $1, 0.5, 'standard', 'riffle-outcome-setup-g/7/new_repos', 'merge_first', now())`,
@@ -283,7 +279,7 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect(page.global).toMatchObject({ version: "7", statuses: { ok: 0, warn: 0, drift: 0, insufficient_data: 1 } });
   });
 
-  // ---- history backfill progress (repo_backfills, migration 20261211000001, ADR 0040)
+  // ---- history backfill progress (repo_backfills)
 
   test("backfills: the repos trigger's rows, own tenant only, counts kept as null until written", async () => {
     const mine = await repoBackfills("48213", db);
@@ -301,7 +297,7 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect((await repoBackfills("123456", db)).size).toBe(0);
   });
 
-  // ---- "Retrain now" (retrain_requests, migration 20261212000001, ADR 0043)
+  // ---- "Retrain now" (retrain_requests)
 
   test("retrain requests: one open per repo, a daily limit, known repos only, own tenant only", async () => {
     expect(await requestRetrain("48213", "acme-corp/web", "octocat", db)).toBe("requested");

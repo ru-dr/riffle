@@ -1,8 +1,5 @@
 "use server";
-// "Retrain now" (ADR 0043). A Server Action is a public POST endpoint, so this checks everything again: the
-// session, that the user can see the installation, that GitHub says they administer its account (the same
-// check as saving settings, ADR 0036), and that the plan has repo models (Pro), like the Model section's
-// lifecycle controls (ADR 0039). The request goes through withTenant, so row-level security confines it.
+// "Retrain now". A Server Action is a public POST endpoint, so session, access, admin and plan are checked again.
 import { refresh } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { isTenantId } from "@/lib/db";

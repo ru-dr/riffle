@@ -1,6 +1,4 @@
-// One PR: what GitHub says about it (title, author, branch, files, CI) next to what Riffle made of it
-// (rank, band, how they were computed, score history, the services' activity). GitHub data is read
-// with the signed-in user's own token; each panel streams on its own and fails soft.
+// One PR: GitHub's data next to Riffle's rank, band, explanation and history. Each panel streams and fails soft.
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -67,9 +65,7 @@ export default async function PrPage({ params }: { params: Promise<Params> }) {
 
       <Header pull={pull} fullName={fullName} pr={pr} prUrl={prUrl} latest={latest} now={now} />
 
-      {/* One column below xl, in reading order (explanation, checks, files, activity, history): the
-          two column wrappers are `display: contents` there and each panel carries its order. From xl
-          the wrappers are the main column and the right rail. */}
+      {/* One column below xl (each panel carries its order); from xl a main column and a right rail. */}
       <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="contents xl:block xl:min-w-0 xl:space-y-6">
           <div className="@container order-1 min-w-0">

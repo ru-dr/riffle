@@ -1,25 +1,16 @@
-// A copy of site/components/brand/mark.tsx (generated there from site/public/brand by
-// `bun run brand`). Copy it again if the mark changes; the dashboard builds on its own.
-// `gradient` fills it with the brand gradient of site/public/brand/lockup-gradient.svg, its stops
-// from the --rf-brand-* variables so dark mode gets its lighter start. Give each mark on a page
-// its own `gradientId`: a url(#id) resolves to the first element with that id, and if that one is
-// inside a hidden (display: none) element the fill does not render.
+// A copy of the marketing site's mark. Give each mark on a page its own `gradientId`: url(#id) resolves to the
+// first element with that id.
 
 import type { SVGProps } from "react";
 
-/**
- * Defaults to an accessible name — a path-only SVG is invisible to screen
- * readers otherwise. Pass `aria-hidden` (or your own label) to override
- * when the mark is decorative next to real text.
- */
+/** Defaults to an accessible name; pass `aria-hidden` when decorative. */
 export function Mark({
   title = "Riffle",
   gradient = false,
   gradientId = "rf-mark-gradient",
   ...props
 }: SVGProps<SVGSVGElement> & { title?: string; gradient?: boolean; gradientId?: string }) {
-  // aria-hidden="false" is a string and therefore truthy — compare against
-  // the values that actually mean hidden.
+  // aria-hidden="false" is a truthy string: compare against the values that mean hidden.
   const hidden = props["aria-hidden"] === true || props["aria-hidden"] === "true";
   const labelled = hidden ? {} : { role: "img", "aria-label": title };
 

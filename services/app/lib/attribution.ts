@@ -1,10 +1,5 @@
-// The full attribution of one score (contracts/explanation.schema.json `attribution`, ADR 0035), and
-// the pure geometry of the PR page's attribution graph: every input on an outer ring, grouped by
-// feature family, feeding group hubs, the three outcomes and the rank at the centre. No React here,
-// so all of it is unit-tested (tests/attribution.test.ts).
-//
-// The parts add up: base + every top feature part + other + blend = final, for the rank and for each
-// outcome probability. A payload that does not add up is treated as absent, never drawn wrong.
+// The full attribution of one score and the pure geometry of the PR page's attribution graph.
+// The parts add up (base + top parts + other + blend = final); a payload that does not is treated as absent.
 
 export const OUTCOMES = ["p_lands_clean", "p_lands_after_rework", "p_goes_nowhere"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
@@ -199,10 +194,7 @@ export function signed(v: number, digits = 3): string {
 
 const lower = (s: string) => (s.length > 1 && s[1] === s[1].toLowerCase() ? s[0].toLowerCase() + s.slice(1) : s);
 
-/**
- * One sentence that says why the PR ranks where it does, from the numbers alone (no LLM): shown when
- * the optional AI summary is off or not written.
- */
+/** One sentence, from the numbers alone (no LLM), that says why the PR ranks where it does. */
 export function plainSentence(a: Attribution): string {
   const up = a.features.filter((f) => f.rank > 0).slice(0, 2);
   const down = a.features.filter((f) => f.rank < 0).slice(0, 1);
@@ -284,8 +276,7 @@ export const RADIAL: RadialSize = { ring: 232, hub: 164, inner: 84, core: 56, la
 
 const polar = (r: number, a: number) => ({ x: r * Math.cos(a), y: r * Math.sin(a) });
 
-/** Spread items along y so that neighbours are at least `gap` apart, staying near where they want to be
- * and inside [lo, hi]. Classic label de-overlap: sweep down, sweep up, then centre the clusters. */
+/** Spread items along y so neighbours are at least `gap` apart, inside [lo, hi]. */
 export function spread(want: number[], gap: number, lo: number, hi: number): number[] {
   const order = want.map((y, i) => ({ y, i })).sort((p, q) => p.y - q.y);
   const ys = order.map((o) => o.y);
@@ -297,13 +288,7 @@ export function spread(want: number[], gap: number, lo: number, hi: number): num
   return out;
 }
 
-/**
- * Lays the graph out in a square centred on 0,0. Groups take arcs of the outer ring in proportion to
- * how many inputs they hold (each at least a small share, so a one-input group still shows); within
- * a group the inputs with the largest parts sit near the middle of the arc and the rest fan out, so
- * the labelled ones spread around the ring. Labels go outside the ring in a left and a right column
- * with leader lines, spread so none overlap.
- */
+/** Lay the graph out in a square centred on 0,0, with labels in two columns outside the ring. */
 export function radialLayout(a: Attribution, size: RadialSize = RADIAL): Radial {
   const named = new Map(a.features.slice(0, size.named).map((f) => [f.feature, f]));
   const counts = new Map<GroupId, number>();
@@ -410,8 +395,7 @@ export function width(v: number, maxAbs: number, max = 9, min = 0.5): number {
   return min + Math.sqrt(Math.abs(v) / maxAbs) * (max - min);
 }
 
-/** The same arc drawn the other way (counter-clockwise from a1 to a0), so text on the lower half reads
- * left to right. */
+/** The same arc drawn counter-clockwise, so text on the lower half reads left to right. */
 export function arcReversed(r: number, a0: number, a1: number): string {
   const p0 = polar(r, a1);
   const p1 = polar(r, a0);

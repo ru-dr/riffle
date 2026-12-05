@@ -1,8 +1,4 @@
-// A PR's activity log: what each service logged for each of its score deliveries, from Loki.
-// The services write one JSON object per line with delivery_id (intake: Go slog; pr-miner, scorer,
-// app-github: Python's JsonFormatter); Alloy ships them to Loki with the labels namespace, service,
-// pod, container and level (infra/k8s/apps/staging/12-alloy.yaml). parseLine and buildTimeline are
-// pure and tested (tests/activity.test.ts); queryActivity takes the fetch to use.
+// A PR's activity log from Loki: what each service logged for each of its score deliveries.
 
 export interface LogEntry {
   /** Loki's timestamp, Unix nanoseconds as a string. */
@@ -49,10 +45,7 @@ function service(o: Json, labels: Record<string, string>): string {
 const short = (sha: unknown) => (typeof sha === "string" ? sha.slice(0, 7) : null);
 const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ") || null;
 
-/**
- * One log line as a step, or null if it is not JSON or belongs to another PR of the same delivery
- * (a check-suite webhook names several PRs; each gets its own :<pr> event).
- */
+/** One log line as a step, or null if it is not JSON or belongs to another PR of the same delivery. */
 export function parseLine(entry: LogEntry, prNumber?: number): Step | null {
   let o: Json;
   try {
@@ -140,10 +133,7 @@ export interface DeliveryTimeline {
   totalMs: number;
 }
 
-/**
- * Each delivery's steps in time order with the time since the previous step; deliveries newest
- * first. Lines seen twice (overlapping queries) count once.
- */
+/** Each delivery's steps in time order; deliveries newest first, duplicate lines counted once. */
 export function buildTimeline(byDelivery: Map<string, LogEntry[]>, prNumber?: number): DeliveryTimeline[] {
   const out: DeliveryTimeline[] = [];
   for (const [deliveryId, entries] of byDelivery) {
@@ -186,10 +176,7 @@ export function logql(deliveryId: string): string {
   return `{namespace=~"riffle-.*"} |= "${baseDeliveryId(deliveryId)}"`;
 }
 
-/**
- * Ask Loki for the last ACTIVITY_DAYS days of each delivery's lines (the newest ACTIVITY_DELIVERIES
- * deliveries), in parallel. Fails soft: if every query fails, the result says unreachable.
- */
+/** Ask Loki for each delivery's recent lines in parallel. Fails soft: if every query fails, it says unreachable. */
 export async function queryActivity(
   lokiUrl: string | undefined,
   deliveryIds: string[],

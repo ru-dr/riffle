@@ -1,5 +1,4 @@
 // The PR head commit's CI: GitHub check runs and commit statuses mapped to one list of states.
-// Pure, so it is tested without GitHub (tests/checks.test.ts).
 
 /** One entry of GET /repos/{o}/{r}/commits/{sha}/check-runs (the fields the page uses). */
 export interface CheckRun {
@@ -96,10 +95,7 @@ export interface CiItem {
 
 const date = (s: string | null | undefined) => (s ? new Date(s) : null);
 
-/**
- * Check runs and statuses as one list: the latest run per name (re-runs replace older ones),
- * Riffle's own check first, then by state (failures first) and name.
- */
+/** Check runs and statuses as one list: latest run per name, Riffle's own check first, then failures first. */
 export function ciItems(
   runs: CheckRun[],
   statuses: CommitStatus[],

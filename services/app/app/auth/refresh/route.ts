@@ -1,5 +1,4 @@
-// List the user's installations again (after installing the App on another account, or being added
-// to an org), then go back to `next`. A dead token means signing in again.
+// List the user's installations again, then go back to `next`. A dead token means signing in again.
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { absolute, cookieOptions, getSession, sealSession } from "@/lib/auth";

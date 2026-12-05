@@ -1,9 +1,5 @@
-# app: the dashboard (Next.js standalone server, app-dashboard) and the installation worker
-# (dist/worker.mjs, app-github) in one image. Build from this folder:
-#
-#   docker build -t riffle-app services/app        (CI: .github/workflows/images.yml)
-#
-# Dashboard: the default command (node server.js, port 3000). Worker: args ["worker.mjs"].
+# The dashboard (default command: node server.js, port 3000) and the installation worker (args ["worker.mjs"])
+# in one image. From the repository root: docker build -t riffle-app services/app
 
 FROM node:22-bookworm-slim AS build
 RUN npm install -g bun@1.3.14

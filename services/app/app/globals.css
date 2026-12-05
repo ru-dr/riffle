@@ -1,10 +1,6 @@
 @import "tailwindcss";
 
-/* The marketing site's tokens (site/app/globals.css): ink on a warm off-white, hairline strokes,
-   one green accent; its dark palette when the system asks for dark. Flat and sharp, small radii.
-   The brand gradient (site/public/brand/lockup-gradient.svg) is kept for brand moments only: the
-   mark, the PR header's top rule, the rank tile. Data stays flat. Every colour below is a
-   variable, so the dark block only swaps values. */
+/* Tokens shared with the marketing site; every colour is a variable, so the dark block only swaps values. */
 @theme {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -144,7 +140,7 @@ body {
     linear-gradient(120deg, var(--rf-brand-1), var(--rf-brand-2) 55%, var(--rf-brand-3)) border-box;
 }
 
-/* The site's small mono label (the "Docs" tag next to its logo). */
+/* A small mono label. */
 .eyebrow {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -236,8 +232,7 @@ summary::-webkit-details-marker {
   }
 }
 
-/* Settings controls (components/settings): a slider whose track fills to the value (--p, 0 to 100%),
-   with a round thumb that grows on hover and shows the focus ring from the keyboard. */
+/* A slider whose track fills to the value (--p, 0 to 100%). */
 .rf-range {
   -webkit-appearance: none;
   appearance: none;

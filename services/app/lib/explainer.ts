@@ -1,9 +1,5 @@
-// The "Ask AI" call: the dashboard asks the explainer (services/explainer, ADR 0038) for one score's AI
-// summary over the cluster network, POST {EXPLAINER_URL}/explain. The explainer checks the
-// installation's opt-in (tenants.ai_review), reads and writes under row-level security, applies the
-// hourly limit and ADR 0020's numbers check; this side only checked who is asking (the server action).
-// The call waits for the LLM, so it can take a minute; if it takes longer than EXPLAINER_TIMEOUT_SECONDS
-// the explainer still finishes and stores the summary, and asking again returns it.
+// "Ask AI": POST {EXPLAINER_URL}/explain for one score's AI summary. The explainer checks the opt-in and limits;
+// after a timeout it still stores the summary, and asking again returns it.
 
 export type AskResult =
   | { ok: true; summary: string; checklist: string[]; model: string; cached: boolean }

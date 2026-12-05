@@ -1,12 +1,5 @@
-// Postgres for the dashboard and the installation worker. Every query runs inside withTenant, which
-// opens a transaction and sets app.tenant_id for that transaction only, so row-level security
-// (infra/db/migrations, ADR 0025) decides what the query sees. There is no way to query without a
-// tenant: a forgotten tenant would see nothing anyway (riffle_current_tenant() is NULL), but here it
-// is refused before a connection is taken.
-//
-// In the cluster the Cloud SQL Proxy sidecar listens on 127.0.0.1:5432 and logs in with the pod's
-// Google account (IAM), so there is no password. The chart sets DB_HOST, DB_PORT and DB_USER;
-// riffle-platform-settings sets DB_NAME. The same names as the scorer (services/scorer/scorer/store.py).
+// Postgres for the dashboard and the worker. Every query runs inside withTenant, which sets app.tenant_id for
+// that transaction only, so row-level security decides what it sees.
 import { Pool, type QueryResultRow } from "pg";
 
 export type Query = <R extends QueryResultRow = QueryResultRow>(
@@ -61,11 +54,8 @@ export interface TenantOptions {
 }
 
 /**
- * Run fn in one transaction scoped to a tenant:
- *   BEGIN [READ ONLY]; SELECT set_config('app.tenant_id', $1, true); ...fn...; COMMIT
- * set_config(..., true) is SET LOCAL with a bind parameter (SET itself takes no parameters), so the
- * setting ends with the transaction and never leaks to the next user of the pooled connection.
- * On any error the transaction is rolled back and the connection is discarded.
+ * Run fn in one transaction scoped to a tenant. set_config(..., true) is SET LOCAL with a bind parameter, so the
+ * setting never leaks to the next user of a pooled connection. On error the transaction is rolled back.
  */
 export async function withTenant<T>(
   tenantId: string,

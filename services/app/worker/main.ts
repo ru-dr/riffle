@@ -1,9 +1,5 @@
-// The installation worker (deployment app-installations, service account app-github): reads installation-events (subscription app-installation-events)
-// and keeps the tenants and repos rows in step with GitHub (worker/installations.ts). Bundled by
-// `bun run build:worker` to dist/worker.mjs and run in the same image as the dashboard:
-//   node worker.mjs
-// Settings: PUBSUB_PROJECT_ID and SUBSCRIPTION_APP_INSTALLATION_EVENTS (riffle-platform-settings),
-// DB_* as for the dashboard (lib/db.ts). Logs are JSON lines on stdout.
+// The installation worker: reads installation-events and keeps the tenants and repos rows in step with GitHub.
+// Bundled to dist/worker.mjs and run as `node worker.mjs`. Logs are JSON lines on stdout.
 import { applyEvent, parseEvent } from "./installations";
 import { handleBatch, Subscription } from "./pubsub";
 

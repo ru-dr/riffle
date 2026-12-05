@@ -1,6 +1,5 @@
-// Liveness, and the load balancer's health check (infra/k8s/platform/gateway/backend-policies.yaml).
-// Never touches the database: a database outage must not take the page down (the queue page shows
-// the error itself).
+// Liveness and load-balancer health check. Never touches the database, so a database outage does not take
+// the page down.
 export const dynamic = "force-dynamic";
 
 export function GET() {

@@ -110,10 +110,10 @@ describe("CI states", () => {
         run({ id: 1, name: "build", conclusion: "failure" }),
         run({ id: 2, name: "build", conclusion: "success" }),
         run({ id: 3, name: "lint", status: "in_progress", conclusion: null, completed_at: null }),
-        run({ id: 4, name: "Riffle", app: { slug: "riffle-staging", name: "Riffle" }, output: { title: "Review first" } }),
+        run({ id: 4, name: "Riffle", app: { slug: "riffle", name: "Riffle" }, output: { title: "Review first" } }),
       ],
       [status],
-      { now: new Date("2026-12-01T10:01:00Z"), riffleSlug: "riffle-staging" },
+      { now: new Date("2026-12-01T10:01:00Z"), riffleSlug: "riffle" },
     );
     expect(items.map((i) => i.name)).toEqual(["Riffle", "ci/legacy", "lint", "build"]);
     expect(items[0]).toMatchObject({ riffle: true, detail: "Review first" });

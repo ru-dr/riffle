@@ -1,5 +1,4 @@
-// The Settings page's Model section (ADR 0039): its defaults and bounds against the org_rules and
-// org_config contracts, the documents it writes, the form's checks, and the status it reads.
+// The Model section: defaults and bounds against the org_rules and org_config contracts, form checks and status.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

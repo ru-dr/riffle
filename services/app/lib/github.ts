@@ -1,6 +1,4 @@
-// GitHub sign-in (the GitHub App's own OAuth: a user-to-server token) and the user's installations.
-// The installations GitHub lists for that token are exactly the tenants the user may see: GitHub
-// already applies the user's org membership and the installation's repository access.
+// GitHub sign-in (the App's user-to-server OAuth) and the user's installations: the tenants they may see.
 import type { Installation } from "./session";
 
 export interface Config {

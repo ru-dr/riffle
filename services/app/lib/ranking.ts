@@ -1,11 +1,5 @@
-// The queue's order. Pure, so it is tested without a database (tests/ranking.test.ts).
-//
-// rank_score is comparable only within one ranking mode (ADR 0019): merge_first is
-// p_lands_clean + 0.6 x p_lands_after_rework ("likely to land, clean": first), risk_first is
-// p_merge x p_label_bad ("likely to merge and break something": first). The installation picks the
-// mode on the Settings page (ADR 0036); higher is reviewed sooner in both.
-// The queue is therefore split by rank_mode, each part sorted by rank_score, highest first.
-// Unranked PRs are never dropped (fail open): they follow the ranked ones with their reason.
+// The queue's order. Pure. rank_score is comparable only within one rank_mode; unranked PRs are never
+// dropped (fail open).
 
 export type RankMode = "merge_first" | "risk_first" | "custom";
 export type RankBand = "senior_recommended" | "review_first" | "standard";
@@ -89,9 +83,8 @@ export function latestPerPr(rows: Score[]): Score[] {
 }
 
 /**
- * Ranked rows grouped by rank_mode (in MODE_ORDER), each sorted by rank_score descending; ties
- * go to the PR that has waited longest (earliest scored_at), then by repo and number so the order
- * is stable. Unranked rows follow, most recent first.
+ * Ranked rows grouped by rank_mode, each by rank_score descending (ties: longest waiting, then repo and number).
+ * Unranked rows follow, most recent first.
  */
 export function buildQueue(rows: Score[]): Queue {
   const latest = latestPerPr(rows);
