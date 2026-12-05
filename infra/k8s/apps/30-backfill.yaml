@@ -1,23 +1,21 @@
-# Wave -3. The Kubernetes service accounts of the Riffle services, each linked to its Google
-# service account (Terraform phase 9). Source: infra/k8s/platform/identity.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: identity
+  name: backfill
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: '-3'
+    argocd.argoproj.io/sync-wave: '4'
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   source:
-    repoURL: https://github.com/ru-dr/riffle.git
+    repoURL: __REPO_URL__
     targetRevision: main
-    path: infra/k8s/platform/identity
+    path: infra/k8s/platform/backfill
   destination:
     server: https://kubernetes.default.svc
-    namespace: riffle-serving
+    namespace: riffle-workers
   syncPolicy:
     automated:
       prune: true

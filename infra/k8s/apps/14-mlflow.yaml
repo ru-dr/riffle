@@ -1,23 +1,21 @@
-# Wave 3, beside Grafana. The Grafana dashboards (infra/k8s/platform/dashboards), as ConfigMaps
-# that Grafana's sidecar loads. Read-only in Grafana: change them in git.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: dashboards
+  name: mlflow
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: '3'
+    argocd.argoproj.io/sync-wave: '2'
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   source:
-    repoURL: https://github.com/ru-dr/riffle.git
+    repoURL: __REPO_URL__
     targetRevision: main
-    path: infra/k8s/platform/dashboards
+    path: infra/k8s/platform/mlflow
   destination:
     server: https://kubernetes.default.svc
-    namespace: observability
+    namespace: riffle-ml
   syncPolicy:
     automated:
       prune: true

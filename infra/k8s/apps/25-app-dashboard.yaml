@@ -1,0 +1,60 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-dashboard
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '4'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: __REPO_URL__
+    targetRevision: main
+    path: infra/k8s/charts/riffle-service
+    helm:
+      releaseName: app-dashboard
+      valuesObject:
+        name: app-dashboard
+        image:
+          repository: __IMAGE_REGISTRY__/app
+          tag: __IMAGE_TAG__
+        runAsUser: 65532            # the image's user nonroot
+        priorityClassName: riffle-serving
+        secrets: true
+        port: 3000
+        metricsPort: 0              # no /metrics yet
+        probes:
+          readinessPath: /app/readyz
+          livenessPath: /app/healthz
+        cloudSql:
+          enabled: true
+        env:
+          GITHUB_CLIENT_ID: __GITHUB_CLIENT_ID__
+          GITHUB_APP_SLUG: __GITHUB_APP_SLUG__
+          APP_BASE_URL: __APP_BASE_URL__
+          DB_POOL_MAX: '5'
+          LOKI_URL: http://loki.observability.svc:3100
+          EXPLAINER_URL: http://explainer.riffle-serving.svc.cluster.local:8080
+          EXPLAINER_TIMEOUT_SECONDS: '120'
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+        replicas: 2
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: riffle-serving
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true

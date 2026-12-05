@@ -1,8 +1,3 @@
-# Wave 4. The score-log writer (services/scorelog-writer), from the shared chart: reads score-log
-# and writes each tenant's rows as Parquet files encrypted with that tenant's data key, under
-# gs://<score-log bucket>/score_log/tenant=<id>/date=<day>/ (ADR 0024, ADR 0028). Background
-# work: riffle-workers, scaled by KEDA on its backlog. To deploy a new build, put the tag from
-# the images workflow's summary in image.tag.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -15,7 +10,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/ru-dr/riffle.git
+    repoURL: __REPO_URL__
     targetRevision: main
     path: infra/k8s/charts/riffle-service
     helm:
@@ -23,8 +18,8 @@ spec:
       valuesObject:
         name: scorelog-writer
         image:
-          repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/scorelog-writer
-          tag: sha-052266967f5d
+          repository: __IMAGE_REGISTRY__/scorelog-writer
+          tag: __IMAGE_TAG__
         priorityClassName: riffle-workers
         port: 8080
         metricsPort: 9090
@@ -37,7 +32,6 @@ spec:
           BATCH_ROWS: '500'
           FLUSH_SECONDS: '60'
           KEY_CACHE_SECONDS: '600'
-        # Up to MAX_HELD_MESSAGES rows (5000) held while their files fill.
         resources:
           requests:
             cpu: 200m

@@ -1,7 +1,3 @@
-# Grafana dashboards, as ConfigMaps labelled grafana_dashboard: "1" in observability. Grafana's
-# dashboard sidecar (infra/k8s/apps/staging/13-grafana.yaml) loads every such ConfigMap and
-# reloads it when it changes. A dashboard is a JSON file here plus one entry below; edit the
-# JSON in git, not in Grafana (dashboards loaded this way are read-only there).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: observability

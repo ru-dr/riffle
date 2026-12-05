@@ -13,7 +13,7 @@
   "from": "now-6h",
   "to": "now"
  },
- "description": "Logs of the Riffle services and the platform, from Loki (collected by Alloy: infra/k8s/apps/staging/12-alloy.yaml).",
+ "description": "Logs of the Riffle services and the platform, from Loki (collected by Alloy).",
  "templating": {
   "list": [
    {

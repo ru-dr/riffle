@@ -1,5 +1,3 @@
-# Wave 3. Alloy collects the Riffle pods' logs (through the Kubernetes API) for Loki, and
-# receives the services' traces (OTLP) for Tempo. One Deployment, not a DaemonSet.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

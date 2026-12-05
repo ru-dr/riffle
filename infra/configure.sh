@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Fills the __PLACEHOLDER__ values in infra/k8s from infra/config.env, in place.
+# Commit the result to the repository Argo CD deploys from.
+#
+#   infra/configure.sh [config file]    # default: infra/config.env
+#   infra/configure.sh --check          # list placeholders still unset
+#
+# Placeholders are replaced once. IMAGE_TAG can be changed and the script re-run: it rewrites every
+# image tag that follows an image in IMAGE_REGISTRY.
+set -euo pipefail
+cd "$(dirname "$0")"
+K8S=k8s
+
+if [ "${1:-}" = "--check" ]; then
+  if grep -rnoE '__[A-Z_]+__' "$K8S"; then exit 1; fi
+  echo "no placeholders left"; exit 0
+fi
+
+CONFIG=${1:-config.env}
+[ -f "$CONFIG" ] || { echo "missing $CONFIG: copy config.env.example and fill it in" >&2; exit 2; }
+set -a; . "$CONFIG"; set +a
+
+: "${IMAGE_REGISTRY:=${GCP_REGION:-}-docker.pkg.dev/${GCP_PROJECT:-}/riffle-${ENVIRONMENT:-}}"
+: "${LLM_ENABLED:=false}" "${LLM_PROVIDER:=anthropic}" "${LLM_MODEL:=}" "${LLM_BASE_URL:=}" "${LLM_FALLBACK_MODELS:=}"
+
+required=(REPO_URL GCP_PROJECT GCP_REGION ENVIRONMENT IMAGE_REGISTRY IMAGE_TAG
+          GITHUB_APP_ID GITHUB_APP_SLUG GITHUB_CLIENT_ID APP_BASE_URL)
+optional=(LLM_ENABLED LLM_PROVIDER LLM_MODEL LLM_BASE_URL LLM_FALLBACK_MODELS)
+for v in "${required[@]}"; do
+  [ -n "${!v:-}" ] || { echo "$v is not set in $CONFIG" >&2; exit 2; }
+done
+case "$ENVIRONMENT" in staging|prod) ;; *) echo "ENVIRONMENT must be staging or prod" >&2; exit 2 ;; esac
+
+files=$(grep -rlE '__[A-Z_]+__|newTag:|tag:' "$K8S" || true)
+for f in $files; do
+  for v in "${required[@]}" "${optional[@]}"; do
+    val=${!v}
+    val=${val//\\/\\\\}; val=${val//|/\\|}; val=${val//&/\\&}
+    sed -i.bak "s|__${v}__|${val}|g" "$f"
+  done
+  # Image tags: the line after an image of IMAGE_REGISTRY (Helm values and kustomize images).
+  awk -v reg="$IMAGE_REGISTRY/" -v tag="$IMAGE_TAG" '
+    prev && /^[[:space:]]*(newTag|tag):/ { sub(/:.*/, ": " tag) }
+    { prev = index($0, reg) > 0; print }
+  ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+  rm -f "$f.bak"
+done
+
+if left=$(grep -rnoE '__[A-Z_]+__' "$K8S"); then
+  echo "placeholders left:" >&2; echo "$left" >&2; exit 1
+fi
+echo "infra/k8s configured for $GCP_PROJECT ($ENVIRONMENT), images $IMAGE_REGISTRY:$IMAGE_TAG"

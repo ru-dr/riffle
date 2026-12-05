@@ -1,5 +1,3 @@
-# Wave 2. Tempo stores traces in the tempo bucket, as the tempo Google account; kept 14 days.
-# The Grafana and Tempo charts moved to grafana-community; the old ones are deprecated.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -23,7 +21,7 @@ spec:
             trace:
               backend: gcs
               gcs:
-                bucket_name: riffle-infra-platform-staging-tempo
+                bucket_name: __GCP_PROJECT__-__ENVIRONMENT__-tempo
               wal:
                 path: /var/tempo/wal
           retention: 336h
@@ -36,7 +34,7 @@ spec:
           create: true
           name: tempo
           annotations:
-            iam.gke.io/gcp-service-account: riffle-staging-tempo@riffle-infra-platform.iam.gserviceaccount.com
+            iam.gke.io/gcp-service-account: riffle-__ENVIRONMENT__-tempo@__GCP_PROJECT__.iam.gserviceaccount.com
         persistence:
           enabled: true
           size: 10Gi

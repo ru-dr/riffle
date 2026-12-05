@@ -1,5 +1,3 @@
-# Cloud Armor on each backend (the policy Terraform made in phase 11, riffle-staging-edge),
-# and how the load balancer checks each backend is healthy.
 apiVersion: networking.gke.io/v1
 kind: GCPBackendPolicy
 metadata:
@@ -7,7 +5,7 @@ metadata:
   namespace: riffle-serving
 spec:
   default:
-    securityPolicy: riffle-staging-edge
+    securityPolicy: riffle-__ENVIRONMENT__-edge
     timeoutSec: 15 # longer than intake's own 8 s request deadline
   targetRef:
     group: ""
@@ -21,9 +19,7 @@ metadata:
   namespace: riffle-serving
 spec:
   default:
-    securityPolicy: riffle-staging-edge
-    # "Ask AI" (ADR 0038) waits for the LLM in one request: up to EXPLAINER_TIMEOUT_SECONDS (120)
-    # in 25-app-dashboard.yaml. The load balancer's default of 30 s would cut it off.
+    securityPolicy: riffle-__ENVIRONMENT__-edge
     timeoutSec: 150
   targetRef:
     group: ""

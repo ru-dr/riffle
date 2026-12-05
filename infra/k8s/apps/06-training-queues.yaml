@@ -1,24 +1,21 @@
-# Wave 2, after the Argo Workflows controller and its CRDs (wave -2) and the secrets (wave -1). The tenant workflow's
-# templates (ADR 0032, ADR 0041) in riffle-workers: tenant-backfill, and the rights app-github needs to submit them.
-# Source: infra/k8s/platform/argo-workflows.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: tenant-workflow
+  name: training-queues
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: '2'
+    argocd.argoproj.io/sync-wave: '-1'
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   source:
-    repoURL: https://github.com/ru-dr/riffle.git
+    repoURL: __REPO_URL__
     targetRevision: main
-    path: infra/k8s/platform/argo-workflows
+    path: infra/k8s/platform/training-queues
   destination:
     server: https://kubernetes.default.svc
-    namespace: riffle-workers
+    namespace: riffle-ml
   syncPolicy:
     automated:
       prune: true
@@ -31,3 +28,4 @@ spec:
         maxDuration: 5m
     syncOptions:
     - ServerSideApply=true
+    - SkipDryRunOnMissingResource=true

@@ -1,19 +1,18 @@
-# Wave 4. The history backfill CronJob (ADR 0040), as tenant-workflow. Source: infra/k8s/platform/backfill.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: backfill
+  name: db-migrate
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: '4'
+    argocd.argoproj.io/sync-wave: '1'
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   source:
-    repoURL: https://github.com/ru-dr/riffle.git
+    repoURL: __REPO_URL__
     targetRevision: main
-    path: infra/k8s/platform/backfill
+    path: infra/k8s/platform/db-migrate
   destination:
     server: https://kubernetes.default.svc
     namespace: riffle-workers

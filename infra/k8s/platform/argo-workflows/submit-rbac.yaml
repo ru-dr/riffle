@@ -1,7 +1,3 @@
-# ADR 0032: services/app starts the tenant workflows, in riffle-workers only. The installation worker
-# (apps/staging/28-app-installations.yaml) runs as the app-github account in riffle-serving; this lets that account
-# create Workflows from the templates here and read them back, nothing else. Unused until the worker submits
-# (ADR 0041, Open): today it writes the tenants and repos rows itself.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

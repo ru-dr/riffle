@@ -1,9 +1,3 @@
-# Wave 4, after the platform and MLflow. The scorer (services/scorer), from the shared chart
-# infra/k8s/charts/riffle-service: reads pr-features, ranks each PR with the model registered in
-# MLflow as riffle-outcome-setup-g@champion, writes score_results, publishes score-results and
-# score-log. A queue worker: KEDA scales it on the subscription's backlog, never below one warm pod.
-# To deploy a new build, put the tag from the images workflow's summary in image.tag. Until a
-# model is uploaded (services/scorer/README.md) every PR is stored unranked, model_unavailable.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -16,7 +10,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/ru-dr/riffle.git
+    repoURL: __REPO_URL__
     targetRevision: main
     path: infra/k8s/charts/riffle-service
     helm:
@@ -24,8 +18,8 @@ spec:
       valuesObject:
         name: scorer
         image:
-          repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/scorer
-          tag: sha-d3303dc0afa9
+          repository: __IMAGE_REGISTRY__/scorer
+          tag: __IMAGE_TAG__
         priorityClassName: riffle-serving
         port: 8080
         metricsPort: 9090
@@ -41,7 +35,6 @@ spec:
           MODEL_VARIANT: new_repos
           WORKERS: '16'
           TENANT_MAX_IN_FLIGHT: '4'
-        # The model (one variant, three seeds) and the pandas, LightGBM and XGBoost runtimes.
         resources:
           requests:
             cpu: 500m

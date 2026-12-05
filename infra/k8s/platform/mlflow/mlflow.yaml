@@ -1,11 +1,3 @@
-# MLflow, the model registry (diagram: "Model registry · MLflow · versions pinned"). Run
-# metadata and model versions live in the Cloud SQL database mlflow; model files go to the
-# models bucket, uploaded and downloaded through this server (--serve-artifacts), so clients
-# only need to reach MLflow. Aliases "champion" and "previous" are moved by register_model.py.
-#
-# It logs in to Cloud SQL as its own Google account through the proxy sidecar (no password);
-# the database grants come from platform/db-migrate/grants.sql. Reached inside the cluster at
-# http://mlflow.riffle-ml.svc:5000; from a laptop with kubectl port-forward (infra/k8s/README.md).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -25,7 +17,7 @@ spec:
         app.kubernetes.io/name: mlflow
         app.kubernetes.io/part-of: riffle
     spec:
-      serviceAccountName: mlflow # Google account riffle-staging-mlflow
+      serviceAccountName: mlflow # Google account riffle-__ENVIRONMENT__-mlflow
       priorityClassName: riffle-workers
       securityContext:
         runAsNonRoot: true
@@ -61,12 +53,10 @@ spec:
             - --host=0.0.0.0
             - --port=5000
             - --workers=2
-            # The IAM database user is the Google account without .gserviceaccount.com (@ as %40).
-            - --backend-store-uri=postgresql+psycopg2://riffle-staging-mlflow%40riffle-infra-platform.iam@127.0.0.1:5432/mlflow
+            - --backend-store-uri=postgresql+psycopg2://riffle-__ENVIRONMENT__-mlflow%40__GCP_PROJECT__.iam@127.0.0.1:5432/mlflow
             - --serve-artifacts
             - --artifacts-destination=gs://$(BUCKET_MODELS)/mlflow
-            # MLflow refuses Host headers other than localhost and private IPs unless listed:
-            # these are the names pods use to reach it.
+            # MLflow refuses other Host headers; these are the in-cluster names.
             - --allowed-hosts=mlflow,mlflow:5000,mlflow.riffle-ml,mlflow.riffle-ml:5000,mlflow.riffle-ml.svc,mlflow.riffle-ml.svc:5000,mlflow.riffle-ml.svc.cluster.local,mlflow.riffle-ml.svc.cluster.local:5000,localhost,localhost:5000
             - --expose-prometheus=/tmp/prometheus
           envFrom:

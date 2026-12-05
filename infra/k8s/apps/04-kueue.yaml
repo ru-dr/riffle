@@ -1,23 +1,24 @@
-# Wave 2 (after db-migrate has granted the mlflow user its database). MLflow, the model registry:
-# metadata in Cloud SQL, files in the models bucket. Source: infra/k8s/platform/mlflow.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: mlflow
+  name: kueue
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: '2'
+    argocd.argoproj.io/sync-wave: '-2'
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   source:
-    repoURL: https://github.com/ru-dr/riffle.git
-    targetRevision: main
-    path: infra/k8s/platform/mlflow
+    repoURL: registry.k8s.io/kueue/charts
+    chart: kueue
+    targetRevision: 0.20.8
+    helm:
+      releaseName: kueue
+      valuesObject: {}
   destination:
     server: https://kubernetes.default.svc
-    namespace: riffle-ml
+    namespace: kueue-system
   syncPolicy:
     automated:
       prune: true
@@ -30,3 +31,4 @@ spec:
         maxDuration: 5m
     syncOptions:
     - ServerSideApply=true
+    - CreateNamespace=true

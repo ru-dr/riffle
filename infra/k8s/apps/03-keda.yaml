@@ -1,8 +1,7 @@
-# Wave -2. External Secrets Operator: copies Secret Manager secrets into Kubernetes Secrets.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: external-secrets
+  name: keda
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: '-2'
@@ -11,30 +10,32 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://charts.external-secrets.io
-    chart: external-secrets
-    targetRevision: 2.15.0
+    repoURL: https://kedacore.github.io/charts
+    chart: keda
+    targetRevision: 2.21.1
     helm:
-      releaseName: external-secrets
+      releaseName: keda
       valuesObject:
-        installCRDs: true
+        podIdentity:
+          gcp:
+            enabled: true
+            gcpIAMServiceAccount: riffle-__ENVIRONMENT__-keda@__GCP_PROJECT__.iam.gserviceaccount.com
         resources:
-          requests:
-            cpu: 50m
-            memory: 128Mi
-        webhook:
-          resources:
+          operator:
             requests:
-              cpu: 25m
-              memory: 64Mi
-        certController:
-          resources:
+              cpu: 100m
+              memory: 128Mi
+          metricServer:
             requests:
-              cpu: 25m
+              cpu: 100m
+              memory: 128Mi
+          webhooks:
+            requests:
+              cpu: 50m
               memory: 64Mi
   destination:
     server: https://kubernetes.default.svc
-    namespace: external-secrets
+    namespace: keda
   syncPolicy:
     automated:
       prune: true

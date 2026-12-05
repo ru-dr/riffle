@@ -1,11 +1,3 @@
-# Incoming traffic is denied by default in the Riffle namespaces; each rule below opens one
-# path. Pods are matched by app.kubernetes.io/name, which every service chart must set.
-# Outgoing traffic is not restricted (Google APIs, GitHub through Cloud NAT).
-#
-# 35.191.0.0/16 and 130.211.0.0/22 are Google's load balancer and health-check ranges: the
-# only way in from outside the cluster.
-
-# ---- riffle-serving ----
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -27,11 +19,10 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from:
+        # Google load balancer and health-check ranges.
         - ipBlock: { cidr: 35.191.0.0/16 }
         - ipBlock: { cidr: 130.211.0.0/22 }
 ---
-# "Ask AI" on the PR page: the dashboard calls the explainer's POST /explain (ADR 0038). The scorer
-# never calls it (ADR 0034), so no other pod may.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -48,7 +39,6 @@ spec:
       ports:
         - { port: http }
 ---
-# ---- riffle-workers ----
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -58,7 +48,6 @@ spec:
   podSelector: {}
   policyTypes: [Ingress]
 ---
-# The app starts the tenant workflow when an installation event arrives.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -75,7 +64,6 @@ spec:
           podSelector:
             matchLabels: { app.kubernetes.io/name: app-github }
 ---
-# ---- riffle-ml ----
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -85,8 +73,6 @@ spec:
   podSelector: {}
   policyTypes: [Ingress]
 ---
-# The model registry: training writes to it, the scorer reads which version is champion, the weekly
-# mlflow-gc Job (platform/mlflow/gc.yaml) deletes the files of purged runs through it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -106,7 +92,6 @@ spec:
           podSelector:
             matchLabels: { app.kubernetes.io/name: scorer }
 ---
-# The trainer's API (POST /train): the retrain service may call it; people use kubectl port-forward.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -123,8 +108,6 @@ spec:
       ports:
         - { port: 8081 }
 ---
-# ---- every Riffle namespace: metrics scraping by Managed Prometheus ----
-# GKE's managed collectors run in gke-gmp-system (gmp-system is only for self-deployed GMP).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

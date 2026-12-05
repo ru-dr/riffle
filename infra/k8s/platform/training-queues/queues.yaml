@@ -1,9 +1,3 @@
-# The bounded training pool (README invariant: training runs under backpressure). A training
-# Job joins it with the label kueue.x-k8s.io/queue-name: training. Kueue admits Jobs only while
-# their requests fit in the quota below; the rest wait in order, never start and fail.
-# Admitted Jobs run on Spot capacity, apart from the live path.
-
-# Spot: Autopilot gives a pod Spot capacity when it asks for this node label.
 apiVersion: kueue.x-k8s.io/v1beta2
 kind: ResourceFlavor
 metadata:
@@ -27,15 +21,9 @@ spec:
     matchLabels:
       kubernetes.io/metadata.name: riffle-ml
   queueingStrategy: BestEffortFIFO # a small Job may start while a big one waits for room
-  # ephemeral-storage is covered too: Autopilot adds an ephemeral-storage request to every
-  # container, and Kueue refuses a Job that asks for a resource the queue does not cover
-  # ("NoMatchingFlavor ... ephemeral-storage unavailable in ClusterQueue"), so without it no
-  # training Job is ever admitted.
   resourceGroups:
+    # Autopilot adds an ephemeral-storage request to every container; Kueue refuses Jobs asking for an uncovered resource.
     - coveredResources: [cpu, memory, ephemeral-storage]
-      # Flavors are tried in order. on-demand first, capped small: a repo retrain (1 CPU, 4 GiB) runs on
-      # the free room of the regular nodes. A Job bigger than its cap (global training, 8 CPU) goes to
-      # spot, which needs a new Spot node and so CPU quota (CPUS_ALL_REGIONS was 12 on 2026-12-05).
       flavors:
         - name: on-demand
           resources:

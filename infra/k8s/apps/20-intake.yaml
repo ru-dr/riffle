@@ -1,8 +1,3 @@
-# Wave 4, after the platform. intake, the webhook front door (services/intake), from the shared
-# chart infra/k8s/charts/riffle-service. The Gateway sends /webhook and /healthz to it.
-# To deploy a new build, put the tag from the images workflow's summary in image.tag.
-# Until the first image is pushed, the tag is a placeholder and the pod cannot start (the
-# Application shows Degraded).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -15,7 +10,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/ru-dr/riffle.git
+    repoURL: __REPO_URL__
     targetRevision: main
     path: infra/k8s/charts/riffle-service
     helm:
@@ -23,9 +18,9 @@ spec:
       valuesObject:
         name: intake
         image:
-          repository: us-east4-docker.pkg.dev/riffle-infra-platform/riffle-staging/intake
-          tag: sha-052266967f5d
-        # The distroless image names its user (nonroot), so runAsNonRoot needs the number to check it.
+          repository: __IMAGE_REGISTRY__/intake
+          tag: __IMAGE_TAG__
+        # Distroless names its user (nonroot); runAsNonRoot needs the number.
         runAsUser: 65532
         priorityClassName: riffle-serving
         secrets: true

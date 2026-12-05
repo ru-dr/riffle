@@ -1,20 +1,3 @@
-# Weekly global training (diagram: Retrain triggers "weekly" -> Global training -> Promotion
-# gate). Each run is a Job in the Kueue queue "training": it waits until the queue's quota has
-# room, then runs on Spot capacity, apart from the live path.
-#
-#   1. fetch-data  copies the data release from the snapshots bucket
-#   2. train       the outcome model container (infra/docker/outcome-training): notebook,
-#                  bias report, SHAP and model_gates.py; exits 1 if a gate fails
-#   3. register    register_model.py: registers the run in MLflow (no alias) only if it is not worse
-#                  than the champion; a weaker run is not registered, and that never fails the job.
-#                  promote-models (promote.py, ADR 0030) decides whether it becomes @champion
-#   4. publish     copies the results (models, eval, notebook) to the models bucket, under
-#                  runs/<job name>/; only reached when every gate passed
-#
-# SUSPENDED until a data release is in the snapshots bucket (README, "Training"). The image is
-# there (kustomization.yaml). Checked 2026-12-03: gs://riffle-infra-platform-staging-snapshots is
-# empty, so fetch-data would fail. Copy the merged miner dataset (merge_shards.py output) to
-# gs://$BUCKET_SNAPSHOTS/releases/dataset_merged.parquet, then set suspend: false.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -26,6 +9,7 @@ metadata:
 spec:
   schedule: "0 2 * * 0" # Sundays 02:00 UTC
   timeZone: Etc/UTC
+  # Unsuspend once a data release is at gs://$BUCKET_SNAPSHOTS/releases/dataset_merged.parquet.
   suspend: true
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
@@ -37,8 +21,6 @@ spec:
         app.kubernetes.io/name: trainer
     spec:
       backoffLimit: 2
-      # A failed gate or step (train exits 1 or 2) fails the run at once: retrying the same
-      # data gives the same answer. A Spot preemption is not counted: the run starts again.
       podFailurePolicy:
         rules:
           - action: FailJob
@@ -58,9 +40,7 @@ spec:
             app.kubernetes.io/name: trainer
             app.kubernetes.io/part-of: riffle
         spec:
-          serviceAccountName: trainer # Google account riffle-staging-trainer
-          # No Kubernetes API token: Workload Identity does not need one, and the trainer account may create Jobs
-          # (the Role in retrain-dispatch.yaml, ADR 0045), which only the dispatcher's pod should use.
+          serviceAccountName: trainer # Google account riffle-__ENVIRONMENT__-trainer
           automountServiceAccountToken: false
           priorityClassName: riffle-batch
           restartPolicy: Never

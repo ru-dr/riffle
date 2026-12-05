@@ -1,10 +1,3 @@
-# Wave -2, beside KEDA and Kueue. Argo Workflows (ADR 0032, ADR 0041): the engine the tenant workflow runs on, so a
-# failed step is retried and resumed instead of leaving a tenant half done. Controller only: no argo-server, so no
-# UI, no API and nothing reachable from outside the cluster. Read workflows with
-#   kubectl -n riffle-workers get workflows
-# The controller lives in its own namespace `argo` and runs workflows in riffle-workers only (--namespaced with
-# --managed-namespace). Its templates are in infra/k8s/platform/argo-workflows (17-tenant-workflow.yaml).
-# No workflow archive (ADR 0041): a finished workflow is kept for its TTL (workflowDefaults below), its logs in Loki.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -28,8 +21,6 @@ spec:
         crds:
           install: true
           keep: true
-          # The small CRDs, rendered as plain manifests. The full ones are applied by a Helm pre-install hook Job,
-          # which Argo CD would run as a PreSync hook on every sync.
           full: false
         server:
           enabled: false
@@ -47,7 +38,7 @@ spec:
               memory: 128Mi
           workflowDefaults:
             spec:
-              serviceAccountName: tenant-workflow # platform/identity: Google account riffle-staging-tenant-workflow
+              serviceAccountName: tenant-workflow
               podPriorityClassName: riffle-workers
               podMetadata:
                 labels:
@@ -63,7 +54,6 @@ spec:
                 secondsAfterSuccess: 86400   # 1 day
                 secondsAfterFailure: 604800  # 7 days
         executor:
-          # The init and wait containers Argo adds to every workflow pod.
           resources:
             requests:
               cpu: 20m

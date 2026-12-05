@@ -1,0 +1,62 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: explainer
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '4'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: __REPO_URL__
+    targetRevision: main
+    path: infra/k8s/charts/riffle-service
+    helm:
+      releaseName: explainer
+      valuesObject:
+        name: explainer
+        image:
+          repository: __IMAGE_REGISTRY__/explainer
+          tag: __IMAGE_TAG__
+        priorityClassName: riffle-serving
+        port: 8080
+        metricsPort: 9090
+        probes:
+          readinessPath: /readyz
+          livenessPath: /healthz
+        secrets: true
+        cloudSql:
+          enabled: true
+        replicas: 1
+        pdb:
+          enabled: false
+        env:
+          LLM_ENABLED: '__LLM_ENABLED__'
+          LLM_PROVIDER: __LLM_PROVIDER__
+          LLM_BASE_URL: '__LLM_BASE_URL__'
+          LLM_MODEL: '__LLM_MODEL__'
+          LLM_FALLBACK_MODELS: '__LLM_FALLBACK_MODELS__'
+          LLM_TIMEOUT_SECONDS: '60'
+          LLM_MAX_CALLS_PER_HOUR: '60'
+          GITHUB_APP_ID: '__GITHUB_APP_ID__'
+        resources:
+          requests:
+            cpu: 25m
+            memory: 96Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: riffle-serving
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+    - ServerSideApply=true
