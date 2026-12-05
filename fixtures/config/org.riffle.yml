@@ -14,4 +14,4 @@ llm:
 availability: { timezone: America/New_York }
 reviewer_routing: { mode: suggest, use_codeowners: true }
 review_targets: { standard_hours: 8 }
-monitoring: { drift: { threshold: 0.25, window_days: 14 } }   # org only (ADR 0037)
+monitoring: { drift: { threshold: 0.25, window_days: 14 } }   # org only

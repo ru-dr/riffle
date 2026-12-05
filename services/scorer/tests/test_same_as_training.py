@@ -1,10 +1,11 @@
 """predict.py's model code matches the training notebook's, and the model library pins match the training image's."""
 import ast
+import json
 import re
 
 from conftest import ROOT, HERE
 
-NOTEBOOK = ROOT / "pipelines" / "training" / "outcome" / "experiments" / "notebook_build" / "pipeline_src.py"
+NOTEBOOK = ROOT / "pipelines" / "training" / "outcome" / "pipeline.ipynb"
 PREDICT = HERE.parent / "scorer" / "predict.py"
 FUNCTIONS = ("_flag", "apply_vector", "apply_blend", "member_scores", "predict_bundle", "prediction_columns",
              "load_bundle")
@@ -39,7 +40,8 @@ def dump(node):
 
 
 def test_the_model_code_is_the_notebooks():
-    nb = NOTEBOOK.read_text(encoding="utf-8")
+    nb = "\n\n".join("".join(c["source"]) for c in json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"]
+                     if c["cell_type"] == "code")
     for old, new in KNOWN:
         assert old in nb, f"the notebook changed near {old!r}: update predict.py and this test"
         nb = nb.replace(old, new)

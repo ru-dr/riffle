@@ -7,7 +7,6 @@
 pipelines/training/outcome/models/
 pipelines/training/outcome/predictions/
 pipelines/training/outcome/mlruns/
-pipelines/training/outcome/experiments/
 pipelines/training/outcome/eval/*/predictions.csv
 pipelines/training/outcome/eval/*/train.csv
 **/__pycache__/

@@ -55,3 +55,6 @@ Postgres tests against the migrations.
 | `HEALTH_PORT` | `8080` | `POST /explain` and the probes |
 | `METRICS_PORT` | `9090` | Prometheus metrics |
 | `LOG_LEVEL` | `INFO` | JSON logs on stdout |
+
+In the cluster the provider's key lives in Secret Manager as `riffle-<env>-llm-api-key`; that one secret is mapped to
+both `ANTHROPIC_API_KEY` and `LLM_API_KEY`.
