@@ -113,6 +113,27 @@ jobs:
         working-directory: site
         run: bun run build
 
+  # The setup wizard without a cloud: shellcheck, its helpers' tests and a full --dry-run. Fast; runs on every change.
+  setup:
+    name: setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: shellcheck
+        run: |
+          pip install shellcheck-py
+          shellcheck setup.sh
+
+      - name: Helpers and dry run
+        run: |
+          pip install pytest
+          python -m pytest infra/setup/tests -q
+
   # Schemas, their flat form, and the repo miner's tables matching their contracts, on core dependencies only.
   contracts:
     needs: changes
