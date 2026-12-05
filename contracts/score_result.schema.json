@@ -3,7 +3,7 @@
   "$id": "https://riffle.dev/contracts/score_result.schema.json",
   "title": "Score result",
   "x-riffle-version": "1.2",
-  "description": "What the scorer publishes on score-results after writing it to Postgres, and the app consumes: one PR's predicted outcome, its rank and band (ADR 0019), and the versions that made them. A PR is either ranked (rank_score, rank_band and model_version set, unranked_reason null) or unranked with a reason and still shown. The feature vector is not carried here; it is in the score log (ADR 0024).",
+  "description": "What the scorer publishes on score-results after writing it to Postgres, and the app consumes: one PR's predicted outcome, its rank and band, and the versions that made them. A PR is either ranked (rank_score, rank_band and model_version set, unranked_reason null) or unranked with a reason and still shown. The feature vector is not carried here; it is in the score log.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -166,7 +166,7 @@
       ],
       "minimum": 0,
       "maximum": 1,
-      "description": "Chance of label_bad (ADR 0002)"
+      "description": "Chance of label_bad"
     },
     "p_label_revert": {
       "type": [
@@ -202,7 +202,7 @@
       ],
       "minimum": 0,
       "maximum": 1,
-      "description": "The number the queue is sorted by, from the repo's ranking mode (ADR 0019); null when unranked"
+      "description": "The number the queue is sorted by, from the repo's ranking mode; null when unranked"
     },
     "rank_mode": {
       "enum": [
@@ -210,7 +210,7 @@
         "risk_first",
         "custom"
       ],
-      "description": "The ranking mode that made rank_score (ADR 0019); merge_first = p_lands_clean + 0.6 x p_lands_after_rework"
+      "description": "The ranking mode that made rank_score; merge_first = p_lands_clean + 0.6 x p_lands_after_rework"
     },
     "rank_band": {
       "enum": [
@@ -234,7 +234,7 @@
         "null"
       ],
       "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
-      "description": "Version of the miner that made the features (ADR 0027)"
+      "description": "Version of the miner that made the features"
     },
     "layer_weight": {
       "type": "number",

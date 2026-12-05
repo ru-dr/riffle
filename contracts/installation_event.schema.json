@@ -3,7 +3,7 @@
   "$id": "https://riffle.dev/contracts/installation_event.schema.json",
   "title": "Installation event",
   "x-riffle-version": "1.0",
-  "description": "What intake publishes on the installation-events topic (riffle-<environment>-installation-events in GCP) and the app consumes to run the tenant workflow (ADR 0025): an installation created, deleted, suspended or unsuspended, or repositories added to or removed from it. Signature verified and duplicates dropped. The ordering key is the tenant_id, so one installation's events arrive in order.",
+  "description": "What intake publishes on the installation-events topic (riffle-<environment>-installation-events in GCP) and the app consumes to run the tenant workflow: an installation created, deleted, suspended or unsuspended, or repositories added to or removed from it. Signature verified and duplicates dropped. The ordering key is the tenant_id, so one installation's events arrive in order.",
   "type": "object",
   "additionalProperties": false,
   "required": [

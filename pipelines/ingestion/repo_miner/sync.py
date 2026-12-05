@@ -51,7 +51,7 @@ def settings() -> tuple[str, str] | None:
 
 def mirror_settings() -> tuple[str, str] | None:
     """(base_url, token) of an optional second store, RIFFLE_MIRROR_URL and RIFFLE_MIRROR_TOKEN: it gets a copy of
-    everything the first store gets (a PC that runs its own Loki and Airflow while it reports to the team's store).
+    everything the first store gets.
     None when unset, insecure, or the same as the first; a failing copy never touches the first store's sync."""
     url = (os.environ.get("RIFFLE_MIRROR_URL") or "").strip().rstrip("/")
     token = (os.environ.get("RIFFLE_MIRROR_TOKEN") or "").strip()

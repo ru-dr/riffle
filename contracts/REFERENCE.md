@@ -335,7 +335,7 @@ Stacked PR tooling, so a stack is understood as related changes.
 | `labels.unobserved_weight` | number 0.05–1 | `0.5` |  | downweight only. Multiplies the row's sample weight for each unobserved source (0.5 with one missing, 0.25 with two) |
 | `labels.target_sources` | list of `revert`, `ci_fail`, `hotfix`, `szz`, `follow_up_fix`, `route_override`, `incident_link`, `external_import` | `["revert", "ci_fail", "hotfix"]` |  | Sources that can make a row positive. Others still get mined and reported as ablations, but do not enter the target |
 | `labels.merge_outcome.enabled` | boolean | `true` |  | Mine closed-unmerged PRs and the merge-outcome labels: label_merged, label_rework, label_duplicate, label_unwanted, label_abandoned, label_ci_technical, close_reason |
-| `labels.merge_outcome.rework_grace_seconds` | integer 0–3600 | `300` |  | Commits and force-pushes this soon after open are part of opening the PR, not rework. Also the cut for the at-open snapshot the features are computed from (docs/adr/0010-features-at-open.md) |
+| `labels.merge_outcome.rework_grace_seconds` | integer 0–3600 | `300` |  | Commits and force-pushes this soon after open are part of opening the PR, not rework. Also the cut for the at-open snapshot the features are computed from |
 | `labels.merge_outcome.abandon_days` | integer 14–365 | `60` |  | A PR still open this many days after opening with no human non-author response counts as unmerged and abandoned |
 | `labels.merge_outcome.close_reason_classifier` | `llm`, `rules` | `"llm"` |  | llm: an LLM reads each unmerged PR's comments, reviews and labels up to close and picks close_reason, falling back to rules when the LLM is off or fails. Training data only, never the scoring path |
 | `labels.merge_outcome.stale_bot_logins` | list of string | `["stale[bot]", "stale-bot", "stalebot"]` | union | A PR closed by one of these accounts is abandoned |
@@ -449,7 +449,7 @@ How the app behaves. Settings never change what the model sees or learns; those 
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
-| `ranking.mode` | `merge_first`, `risk_first` | `"merge_first"` |  | How rank_score is made from the model's probabilities (ADR 0019). merge_first: p_lands_clean + 0.6 x p_lands_after_rework, PRs likely to land first. risk_first: p_merge x p_label_bad, PRs likely to be merged and then break something first; a score without p_label_bad falls back to merge_first and records that mode. Ordering only, never a model input |
+| `ranking.mode` | `merge_first`, `risk_first` | `"merge_first"` |  | How rank_score is made from the model's probabilities. merge_first: p_lands_clean + 0.6 x p_lands_after_rework, PRs likely to land first. risk_first: p_merge x p_label_bad, PRs likely to be merged and then break something first; a score without p_label_bad falls back to merge_first and records that mode. Ordering only, never a model input |
 
 ### `rank_bands`
 
@@ -739,7 +739,7 @@ Body of POST /v1/outcomes. Lets an org report outcomes Riffle cannot see (intern
 
 **Version:** 1.1
 
-Why one ranked score is where it is: a row of the explanations table (infra/db/migrations), shown only on the dashboard (ADR 0020). The scorer writes the reasons after the score is stored and published, from SHAP values of the model's LightGBM outcome member on exactly the inputs the score used (ADR 0034); a failure leaves no row and never changes the score. The explainer may later add an LLM summary and review checklist, only when the installation opted in and the LLM is configured; otherwise the llm_* fields stay null. Since 1.1 the scorer also stores the full attribution of the rank (ADR 0035), which the dashboard draws. Null means not written, never empty.
+Why one ranked score is where it is: a row of the explanations table (infra/db/migrations), shown only on the dashboard. The scorer writes the reasons after the score is stored and published, from SHAP values of the model's LightGBM outcome member on exactly the inputs the score used; a failure leaves no row and never changes the score. The explainer may later add an LLM summary and review checklist, only when the installation opted in and the LLM is configured; otherwise the llm_* fields stay null. Since 1.1 the scorer also stores the full attribution of the rank, which the dashboard draws. Null means not written, never empty.
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
@@ -748,15 +748,15 @@ Why one ranked score is where it is: a row of the explanations table (infra/db/m
 | `repo` | string matching `^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$` |  |  | Repository as owner/name |
 | `pr_number` | integer 1– |  |  |  |
 | `model_version` | string |  |  | The model that made the score and whose inputs are explained, as in score_results |
-| `explains` | `rank_score` |  |  | What the reasons push up or down. rank_score under merge_first: the chance the PR lands, clean counting more than after rework (ADR 0019) |
-| `method` | `lgb_tree_shap` |  |  | lgb_tree_shap: LightGBM's exact TreeSHAP (pred_contrib) on the outcome member, averaged over seeds. The XGBoost and logistic-regression members and the calibration are not included, so the reasons approximate the blend (ADR 0034) |
+| `explains` | `rank_score` |  |  | What the reasons push up or down. rank_score under merge_first: the chance the PR lands, clean counting more than after rework |
+| `method` | `lgb_tree_shap` |  |  | lgb_tree_shap: LightGBM's exact TreeSHAP (pred_contrib) on the outcome member, averaged over seeds. The XGBoost and logistic-regression members and the calibration are not included, so the reasons approximate the blend |
 | `reasons` | list of objects |  |  | The inputs that moved the rank most, largest \|weight\| first |
 | `reasons[].feature` | string |  |  | The model input's name (pipelines/training/outcome_features.py FEATURES) |
 | `reasons[].value` | number or string or boolean or null |  |  | The input's value as the model saw it; null when it was unknown (null is not 0) |
 | `reasons[].direction` | `raises`, `lowers` |  |  | Whether this input raised or lowered the rank (see explains) |
 | `reasons[].weight` | number |  |  | Its contribution to the rank's raw score: (clean - nowhere) + 0.6 x (rework - nowhere) of the SHAP values per outcome class. Comparable within one explanation only |
 | `reasons[].text` | string |  |  | Plain-language reason from the template table, or the generic '<feature> = <value>' line |
-| `attribution` | object or null |  |  | Since 1.1, optional. The rank and the three outcome probabilities taken apart from a base value to this score (ADR 0035): base + every features[] part + other + blend = final. Per input, LightGBM's TreeSHAP margins (as in reasons) become probability changes by integrating the softmax along the straight path from the base margins to this PR's margins, so the parts add up; an input's three outcome parts sum to 0 (it moves probability between outcomes). blend is the XGBoost and logistic-regression members and the calibration: the stored score minus the LightGBM member's output. Null or absent on rows written before 1.1, or when it could not be computed; the reasons still stand. Dashboard only |
+| `attribution` | object or null |  |  | Since 1.1, optional. The rank and the three outcome probabilities taken apart from a base value to this score: base + every features[] part + other + blend = final. Per input, LightGBM's TreeSHAP margins (as in reasons) become probability changes by integrating the softmax along the straight path from the base margins to this PR's margins, so the parts add up; an input's three outcome parts sum to 0 (it moves probability between outcomes). blend is the XGBoost and logistic-regression members and the calibration: the stored score minus the LightGBM member's output. Null or absent on rows written before 1.1, or when it could not be computed; the reasons still stand. Dashboard only |
 | `llm_summary` | string or null |  |  | Optional AI summary (3 or 4 sentences) of why the PR ranks where it does, rephrasing only the reasons, the attribution and the PR facts it was given. Null unless the explainer wrote one |
 | `llm_checklist` | array or null |  |  | Optional short review checklist for the maintainer from the same call. Null unless written |
 | `llm_model` | string or null |  |  | The model id that wrote llm_summary, e.g. claude-sonnet-5-5 |
@@ -767,7 +767,7 @@ Why one ranked score is where it is: a row of the explanations table (infra/db/m
 
 **Version:** 1.0
 
-What intake publishes on the installation-events topic (riffle-<environment>-installation-events in GCP) and the app consumes to run the tenant workflow (ADR 0025): an installation created, deleted, suspended or unsuspended, or repositories added to or removed from it. Signature verified and duplicates dropped. The ordering key is the tenant_id, so one installation's events arrive in order.
+What intake publishes on the installation-events topic (riffle-<environment>-installation-events in GCP) and the app consumes to run the tenant workflow: an installation created, deleted, suspended or unsuspended, or repositories added to or removed from it. Signature verified and duplicates dropped. The ordering key is the tenant_id, so one installation's events arrive in order.
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
@@ -851,7 +851,7 @@ Code features of each head commit a PR had while open, captured during mining (s
 
 **Version:** 1.3
 
-One row of the training dataset written by the repo miner (pipelines/ingestion/repo_miner, .parquet or .jsonl): one closed PR, merged or unmerged (ADR 0009), with every feature computed from the PR as it opened (ADR 0010) and its outcome labels. Labels and the counts behind them are outcomes and never model inputs. The nine repo-local columns are defined in mined_features.schema.json. null means not observed or not enough history, never 0. Every column is present on every row; a stage that is turned off leaves its columns null. Since 1.1 rows also carry provenance (miner_version, miner_commit, llm_model, llm_prompt_version) and domain; these are optional in the schema so rows mined before miner 4.0.0 still validate, and the miner writes them on every row. Since 1.2: outcome_3class, nowhere_reason, ci_fail_flaky_only and author_confirmed_maintainer, optional in the schema for older rows; the miner writes them on every row.
+One row of the training dataset written by the repo miner (pipelines/ingestion/repo_miner, .parquet or .jsonl): one closed PR, merged or unmerged, with every feature computed from the PR as it opened and its outcome labels. Labels and the counts behind them are outcomes and never model inputs. The nine repo-local columns are defined in mined_features.schema.json. null means not observed or not enough history, never 0. Every column is present on every row; a stage that is turned off leaves its columns null. Since 1.1 rows also carry provenance (miner_version, miner_commit, llm_model, llm_prompt_version) and domain; these are optional in the schema so rows mined before miner 4.0.0 still validate, and the miner writes them on every row. Since 1.2: outcome_3class, nowhere_reason, ci_fail_flaky_only and author_confirmed_maintainer, optional in the schema for older rows; the miner writes them on every row.
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
@@ -893,10 +893,10 @@ One row of the training dataset written by the repo miner (pipelines/ingestion/r
 | `ccn_delta` | number or null |  |  | Source 4d scanners. Computed in `pipelines/ingestion/repo_miner/features/scanners.py`. |
 | `change_intent` | `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build_ci`, `chore`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `changes_public_api_signature` | boolean or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
-| `changes_requested_reviews` | number or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `ci_observed` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `close_reason` | `duplicate`, `unwanted`, `ci_technical`, `abandoned`, `other`, `None` |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `close_reason_source` | `llm`, `rules`, `None` |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `changes_requested_reviews` | number or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `ci_observed` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `close_reason` | `duplicate`, `unwanted`, `ci_technical`, `abandoned`, `other`, `None` |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `close_reason_source` | `llm`, `rules`, `None` |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
 | `closed_at` | string or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `cochange_degree` | number or null |  |  | Source 2 repo history. Computed in `pipelines/ingestion/repo_miner/features/history.py`. |
 | `cochange_partners_missing` | number or null |  |  | Source 2 repo history. Computed in `pipelines/ingestion/repo_miner/features/history.py`. |
@@ -904,9 +904,9 @@ One row of the training dataset written by the repo miner (pipelines/ingestion/r
 | `concurrent_open_prs_same_hunks` | number or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `config_or_feature_flag_change` | `none`, `config`, `feature_flag`, `both`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `created_at` | string or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
-| `days_to_hotfix` | any |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
-| `days_to_revert` | any |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
-| `days_to_szz_fix` | any |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
+| `days_to_hotfix` | any |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
+| `days_to_revert` | any |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
+| `days_to_szz_fix` | any |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
 | `db_schema_or_query_change` | `none`, `schema`, `query`, `both`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `declared_hotfix` | boolean or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `dependency_major_bump_count` | number or null |  |  | Source 5 deterministic checks. Computed in `pipelines/ingestion/repo_miner/features/deterministic.py`. |
@@ -928,22 +928,22 @@ One row of the training dataset written by the repo miner (pipelines/ingestion/r
 | `head_branch_agent_prefix` | boolean or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `head_from_fork` | boolean or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `head_sha` | string |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
-| `hotfix_window_closed` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `hotfix_window_closed` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
 | `input_validation_change` | `none`, `added`, `weakened`, `modified`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `la_norm` | number or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
-| `label_abandoned` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `label_bad` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `label_bad_observed` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `label_ci_fail` | any |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
-| `label_ci_fail_optional` | any |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
-| `label_ci_technical` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `label_duplicate` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `label_hotfix` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `label_merged` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `label_revert` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `label_rework` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `label_szz_bug` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `label_unwanted` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_abandoned` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_bad` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `label_bad_observed` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `label_ci_fail` | any |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
+| `label_ci_fail_optional` | any |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
+| `label_ci_technical` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_duplicate` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_hotfix` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `label_merged` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_revert` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `label_rework` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_szz_bug` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `label_unwanted` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
 | `lang_mix` | number or null |  |  | Source 4a/4b diff and paths. Computed in `pipelines/ingestion/repo_miner/features/diff_stats.py`. |
 | `ld_norm` | number or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `llm_touches_authn_authz` | boolean or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
@@ -1010,8 +1010,8 @@ One row of the training dataset written by the repo miner (pipelines/ingestion/r
 | `path_failure_mode_hotfix` | any |  |  | Repo-local mined feature (mined_features.schema.json). Computed in `pipelines/ingestion/repo_miner/features/repo_local.py`. Type not pinned yet: null in every sampled row. |
 | `path_failure_mode_revert` | any |  |  | Repo-local mined feature (mined_features.schema.json). Computed in `pipelines/ingestion/repo_miner/features/repo_local.py`. Type not pinned yet: null in every sampled row. |
 | `path_size_pctile` | number or null |  |  | Repo-local mined feature (mined_features.schema.json). Computed in `pipelines/ingestion/repo_miner/features/repo_local.py`. |
-| `post_open_commits` | number or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `post_open_force_pushes` | number or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `post_open_commits` | number or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `post_open_force_pushes` | number or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
 | `pr_number` | integer |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `pr_size_pctile_repo` | number or null |  |  | Source 2 repo history. Computed in `pipelines/ingestion/repo_miner/features/history.py`. |
 | `refactor_vs_behavior` | `pure_refactor`, `behavior_change`, `mixed`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
@@ -1025,7 +1025,7 @@ One row of the training dataset written by the repo miner (pipelines/ingestion/r
 | `resource_lifecycle_change` | `none`, `acquire_no_release`, `release_removed`, `modified`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `retry_timeout_idempotency_change` | boolean or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `revealed_path_scrutiny` | any |  |  | Repo-local mined feature (mined_features.schema.json). Computed in `pipelines/ingestion/repo_miner/features/repo_local.py`. Type not pinned yet: null in every sampled row. |
-| `revert_window_closed` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `revert_window_closed` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
 | `satd_added` | integer or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `security_sensitive_ops` | boolean or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `semantic_risk_1to5` | integer or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
@@ -1058,7 +1058,7 @@ One row of the training dataset written by the repo miner (pipelines/ingestion/r
 | `miner_commit` | string |  |  | The miner's git commit (12 characters), with -dirty when its files had uncommitted changes, or unknown. Provenance (proposal 1.7, 1.8). Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `llm_model` | string or null |  |  | LLM model the row's LLM columns were asked of; null when the LLM was off. Provenance (proposal 1.7, 1.8). Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `llm_prompt_version` | string or null |  |  | Hash of the LLM prompts and schemas (flags and close-reason classifier); null when the LLM was off. Provenance (proposal 1.7, 1.8). Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
-| `domain` | string or null |  |  | Dataset domain of the repository (ADR 0011), from its [domain: NAME] tag in the repos file; null when untagged. Computed in `pipelines/ingestion/repo_miner/build_dataset.py`. |
+| `domain` | string or null |  |  | Dataset domain of the repository, from its [domain: NAME] tag in the repos file; null when untagged. Computed in `pipelines/ingestion/repo_miner/build_dataset.py`. |
 | `outcome_3class` | `lands_clean`, `lands_after_rework`, `goes_nowhere`, `None` |  |  | Training target (proposal Part 4): lands_clean (merged, no rework), lands_after_rework (merged after rework), goes_nowhere (closed unmerged, or abandoned); null when rework wasn't observable. An outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
 | `nowhere_reason` | `abandoned`, `duplicate`, `unwanted`, `ci_technical`, `unknown`, `None` |  |  | For goes_nowhere rows: abandoned, duplicate, unwanted, ci_technical, or unknown (read, but no rule or classifier found a reason); null on merged rows and when the timeline was unreadable. An outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
 | `ci_fail_flaky_only` | boolean or null |  |  | True when the merge commit's required CI failure came only from checks flaky at merge time (3+ rerun-passes in the prior 90 days, rules.mining.flaky_detection); label_ci_fail is then False. Null when CI wasn't observed and on unmerged rows. An outcome detail, never a model input. Computed in `pipelines/ingestion/repo_miner/flaky.py`. |
@@ -1070,7 +1070,7 @@ One row of the training dataset written by the repo miner (pipelines/ingestion/r
 
 **Version:** 1.1
 
-Superseded: nothing writes or reads this manifest. The Go history miner (services/miner, ADR 0004) was never built; the Python repo miner writes the mined_dataset, mined_snapshot and mined_commit_features tables instead (ADR 0007), and the live path reads mined_prs (ADR 0029). Kept so the history of the contract stays readable. Manifest written by the Go history miner (services/miner) for one repository and one run, next to the Parquet tables it lists. pipelines/ and scorer read the tables only through this manifest. Tables are raw history, not model features: every feature is computed in Python from these tables, in training and serving alike. Data stays inside the installation; author emails are stored only as salted hashes. A run is usable only when status is complete; partial runs carry a checkpoint and are resumed, never read.
+Superseded: nothing writes or reads this manifest. The Go history miner (services/miner) was never built; the Python repo miner writes the mined_dataset, mined_snapshot and mined_commit_features tables instead, and the live path reads mined_prs. Kept so the history of the contract stays readable. Manifest written by the Go history miner (services/miner) for one repository and one run, next to the Parquet tables it lists. pipelines/ and scorer read the tables only through this manifest. Tables are raw history, not model features: every feature is computed in Python from these tables, in training and serving alike. Data stays inside the installation; author emails are stored only as salted hashes. A run is usable only when status is complete; partial runs carry a checkpoint and are resumed, never read.
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
@@ -1211,10 +1211,10 @@ One PR at one moment while it was open (pipelines/ingestion/repo_miner/snapshots
 | `ccn_delta` | number or null |  |  | Source 4d scanners. Computed in `pipelines/ingestion/repo_miner/features/scanners.py`. |
 | `change_intent` | `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build_ci`, `chore`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `changes_public_api_signature` | boolean or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
-| `changes_requested_reviews` | number or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `ci_observed` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `close_reason` | `duplicate`, `unwanted`, `ci_technical`, `abandoned`, `other`, `None` |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `close_reason_source` | `llm`, `rules`, `None` |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `changes_requested_reviews` | number or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `ci_observed` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `close_reason` | `duplicate`, `unwanted`, `ci_technical`, `abandoned`, `other`, `None` |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `close_reason_source` | `llm`, `rules`, `None` |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
 | `closed_at` | string or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `cochange_degree` | number or null |  |  | Source 2 repo history. Computed in `pipelines/ingestion/repo_miner/features/history.py`. |
 | `cochange_partners_missing` | number or null |  |  | Source 2 repo history. Computed in `pipelines/ingestion/repo_miner/features/history.py`. |
@@ -1222,9 +1222,9 @@ One PR at one moment while it was open (pipelines/ingestion/repo_miner/snapshots
 | `concurrent_open_prs_same_hunks` | number or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `config_or_feature_flag_change` | `none`, `config`, `feature_flag`, `both`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `created_at` | string or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
-| `days_to_hotfix` | any |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
-| `days_to_revert` | any |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
-| `days_to_szz_fix` | any |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
+| `days_to_hotfix` | any |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
+| `days_to_revert` | any |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
+| `days_to_szz_fix` | any |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
 | `db_schema_or_query_change` | `none`, `schema`, `query`, `both`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `declared_hotfix` | boolean or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `dependency_major_bump_count` | number or null |  |  | Source 5 deterministic checks. Computed in `pipelines/ingestion/repo_miner/features/deterministic.py`. |
@@ -1246,22 +1246,22 @@ One PR at one moment while it was open (pipelines/ingestion/repo_miner/snapshots
 | `head_branch_agent_prefix` | boolean or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `head_from_fork` | boolean or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `head_sha` | string |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
-| `hotfix_window_closed` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `hotfix_window_closed` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
 | `input_validation_change` | `none`, `added`, `weakened`, `modified`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `la_norm` | number or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
-| `label_abandoned` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `label_bad` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `label_bad_observed` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `label_ci_fail` | any |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
-| `label_ci_fail_optional` | any |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
-| `label_ci_technical` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `label_duplicate` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `label_hotfix` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `label_merged` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `label_revert` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `label_rework` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `label_szz_bug` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
-| `label_unwanted` | boolean or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_abandoned` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_bad` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `label_bad_observed` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `label_ci_fail` | any |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
+| `label_ci_fail_optional` | any |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row. |
+| `label_ci_technical` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_duplicate` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_hotfix` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `label_merged` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_revert` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `label_rework` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `label_szz_bug` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `label_unwanted` | boolean or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
 | `lang_mix` | number or null |  |  | Source 4a/4b diff and paths. Computed in `pipelines/ingestion/repo_miner/features/diff_stats.py`. |
 | `ld_norm` | number or null |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `llm_touches_authn_authz` | boolean or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
@@ -1328,8 +1328,8 @@ One PR at one moment while it was open (pipelines/ingestion/repo_miner/snapshots
 | `path_failure_mode_hotfix` | any |  |  | Repo-local mined feature (mined_features.schema.json). Computed in `pipelines/ingestion/repo_miner/features/repo_local.py`. Type not pinned yet: null in every sampled row. |
 | `path_failure_mode_revert` | any |  |  | Repo-local mined feature (mined_features.schema.json). Computed in `pipelines/ingestion/repo_miner/features/repo_local.py`. Type not pinned yet: null in every sampled row. |
 | `path_size_pctile` | number or null |  |  | Repo-local mined feature (mined_features.schema.json). Computed in `pipelines/ingestion/repo_miner/features/repo_local.py`. |
-| `post_open_commits` | number or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
-| `post_open_force_pushes` | number or null |  |  | Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `post_open_commits` | number or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
+| `post_open_force_pushes` | number or null |  |  | Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
 | `pr_number` | integer |  |  | Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `pr_size_pctile_repo` | number or null |  |  | Source 2 repo history. Computed in `pipelines/ingestion/repo_miner/features/history.py`. |
 | `refactor_vs_behavior` | `pure_refactor`, `behavior_change`, `mixed`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
@@ -1343,7 +1343,7 @@ One PR at one moment while it was open (pipelines/ingestion/repo_miner/snapshots
 | `resource_lifecycle_change` | `none`, `acquire_no_release`, `release_removed`, `modified`, `None` |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `retry_timeout_idempotency_change` | boolean or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `revealed_path_scrutiny` | any |  |  | Repo-local mined feature (mined_features.schema.json). Computed in `pipelines/ingestion/repo_miner/features/repo_local.py`. Type not pinned yet: null in every sampled row. |
-| `revert_window_closed` | boolean or null |  |  | Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
+| `revert_window_closed` | boolean or null |  |  | Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. |
 | `satd_added` | integer or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `security_sensitive_ops` | boolean or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
 | `semantic_risk_1to5` | integer or null |  |  | Source 6 LLM flag (diff only). Computed in `pipelines/ingestion/repo_miner/features/llm_flags.py`. |
@@ -1405,7 +1405,7 @@ One PR at one moment while it was open (pipelines/ingestion/repo_miner/snapshots
 | `miner_commit` | string |  |  | The miner's git commit (12 characters), with -dirty when its files had uncommitted changes, or unknown. Provenance (proposal 1.7, 1.8). Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `llm_model` | string or null |  |  | LLM model the row's LLM columns were asked of; null when the LLM was off. Provenance (proposal 1.7, 1.8). Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
 | `llm_prompt_version` | string or null |  |  | Hash of the LLM prompts and schemas (flags and close-reason classifier); null when the LLM was off. Provenance (proposal 1.7, 1.8). Computed in `pipelines/ingestion/repo_miner/mine_repo.py`. |
-| `domain` | string or null |  |  | Dataset domain of the repository (ADR 0011), from its [domain: NAME] tag in the repos file; null when untagged. Computed in `pipelines/ingestion/repo_miner/build_dataset.py`. |
+| `domain` | string or null |  |  | Dataset domain of the repository, from its [domain: NAME] tag in the repos file; null when untagged. Computed in `pipelines/ingestion/repo_miner/build_dataset.py`. |
 | `outcome_3class` | `lands_clean`, `lands_after_rework`, `goes_nowhere`, `None` |  |  | Training target (proposal Part 4): lands_clean (merged, no rework), lands_after_rework (merged after rework), goes_nowhere (closed unmerged, or abandoned); null when rework wasn't observable. An outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
 | `nowhere_reason` | `abandoned`, `duplicate`, `unwanted`, `ci_technical`, `unknown`, `None` |  |  | For goes_nowhere rows: abandoned, duplicate, unwanted, ci_technical, or unknown (read, but no rule or classifier found a reason); null on merged rows and when the timeline was unreadable. An outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`. |
 | `ci_fail_flaky_only` | boolean or null |  |  | True when the merge commit's required CI failure came only from checks flaky at merge time (3+ rerun-passes in the prior 90 days, rules.mining.flaky_detection); label_ci_fail is then False. Null when CI wasn't observed and on unmerged rows. An outcome detail, never a model input. Computed in `pipelines/ingestion/repo_miner/flaky.py`. |
@@ -1461,7 +1461,7 @@ What intake publishes on the pr-events topic (riffle-<environment>-pr-events in 
 
 **Version:** 1.0
 
-What the pr-miner publishes on the pr-features topic (riffle-<environment>-pr-features in GCP) and the scorer consumes: one pull request as the repo miner describes it, so the model sees the same shape it was trained on (ADR 0027). row is a row of mined_dataset.schema.json, made by the miner's own code; while the PR is open its outcome and label fields are null. The ordering key is <tenant_id>/<repo>#<pr_number>.
+What the pr-miner publishes on the pr-features topic (riffle-<environment>-pr-features in GCP) and the scorer consumes: one pull request as the repo miner describes it, so the model sees the same shape it was trained on. row is a row of mined_dataset.schema.json, made by the miner's own code; while the PR is open its outcome and label fields are null. The ordering key is <tenant_id>/<repo>#<pr_number>.
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
@@ -1480,7 +1480,7 @@ What the pr-miner publishes on the pr-features topic (riffle-<environment>-pr-fe
 
 **Version:** 1.2
 
-One row per score the scorer writes, with the features it saw (ADR 0024): published on score-log after the result is committed, batched into Parquet per tenant and day by the score-log writer, never rewritten. Training reads it beside the miner's rows; a row is used only with the miner version it records.
+One row per score the scorer writes, with the features it saw: published on score-log after the result is committed, batched into Parquet per tenant and day by the score-log writer, never rewritten. Training reads it beside the miner's rows; a row is used only with the miner version it records.
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
@@ -1492,21 +1492,21 @@ One row per score the scorer writes, with the features it saw (ADR 0024): publis
 | `trigger` | `opened`, `synchronize`, `reopened`, `ready_for_review`, `edited`, `labeled`, `ci_completed` |  |  | The PR event's action that caused this score |
 | `scored_at` | string (date-time) |  |  | When the result was written, RFC 3339 in UTC |
 | `model_version` | string or null |  |  | The registered model version and variant used, pinned for this request (e.g. riffle-outcome-setup-g/7/new_repos); null when no model was available |
-| `miner_version` | string or null |  |  | Version of the miner that made the features (ADR 0027) |
-| `rank_score` | number or null 0–1 |  |  | The number the queue is sorted by, from the repo's ranking mode (ADR 0019); null when unranked |
+| `miner_version` | string or null |  |  | Version of the miner that made the features |
+| `rank_score` | number or null 0–1 |  |  | The number the queue is sorted by, from the repo's ranking mode; null when unranked |
 | `rank_band` | `senior_recommended`, `review_first`, `standard`, `None` |  |  | Band from the repo's rank_bands; null when unranked |
 | `layer_weight` | number 0–1 |  |  | The repo layer's share of the score; 0 while no repo layer is served |
 | `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open) |
 | `p_lands_clean` | number or null 0–1 |  |  | Chance the PR is merged without rework |
 | `p_lands_after_rework` | number or null 0–1 |  |  | Chance the PR is merged after rework |
 | `p_goes_nowhere` | number or null 0–1 |  |  | Chance the PR is never merged |
-| `features` | object |  |  | The row the model read, as name to value: the miner's columns from pr_features.row plus the engineered features, in flat form (ADR 0012) |
+| `features` | object |  |  | The row the model read, as name to value: the miner's columns from pr_features.row plus the engineered features, in flat form |
 
 ## Score result (`score_result.schema.json`)
 
 **Version:** 1.2
 
-What the scorer publishes on score-results after writing it to Postgres, and the app consumes: one PR's predicted outcome, its rank and band (ADR 0019), and the versions that made them. A PR is either ranked (rank_score, rank_band and model_version set, unranked_reason null) or unranked with a reason and still shown. The feature vector is not carried here; it is in the score log (ADR 0024).
+What the scorer publishes on score-results after writing it to Postgres, and the app consumes: one PR's predicted outcome, its rank and band, and the versions that made them. A PR is either ranked (rank_score, rank_band and model_version set, unranked_reason null) or unranked with a reason and still shown. The feature vector is not carried here; it is in the score log.
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
@@ -1525,15 +1525,15 @@ What the scorer publishes on score-results after writing it to Postgres, and the
 | `p_reason_unwanted` | number or null 0–1 |  |  | Given it goes nowhere, chance the reason is unwanted |
 | `p_reason_ci_technical` | number or null 0–1 |  |  | Given it goes nowhere, chance the reason is ci_technical |
 | `p_reason_unknown` | number or null 0–1 |  |  | Given it goes nowhere, chance the reason is unknown |
-| `p_label_bad` | number or null 0–1 |  |  | Chance of label_bad (ADR 0002) |
+| `p_label_bad` | number or null 0–1 |  |  | Chance of label_bad |
 | `p_label_revert` | number or null 0–1 |  |  | Chance of a revert |
 | `p_label_hotfix` | number or null 0–1 |  |  | Chance of a hotfix |
 | `p_label_szz_bug` | number or null 0–1 |  |  | Chance of a later bug fix traced back to it |
-| `rank_score` | number or null 0–1 |  |  | The number the queue is sorted by, from the repo's ranking mode (ADR 0019); null when unranked |
-| `rank_mode` | `merge_first`, `risk_first`, `custom` |  |  | The ranking mode that made rank_score (ADR 0019); merge_first = p_lands_clean + 0.6 x p_lands_after_rework |
+| `rank_score` | number or null 0–1 |  |  | The number the queue is sorted by, from the repo's ranking mode; null when unranked |
+| `rank_mode` | `merge_first`, `risk_first`, `custom` |  |  | The ranking mode that made rank_score; merge_first = p_lands_clean + 0.6 x p_lands_after_rework |
 | `rank_band` | `senior_recommended`, `review_first`, `standard`, `None` |  |  | Band from the repo's rank_bands; null when unranked |
 | `model_version` | string or null |  |  | The registered model version and variant used, pinned for this request (e.g. riffle-outcome-setup-g/7/new_repos); null when no model was available |
-| `miner_version` | string or null |  |  | Version of the miner that made the features (ADR 0027) |
+| `miner_version` | string or null |  |  | Version of the miner that made the features |
 | `layer_weight` | number 0–1 |  |  | The repo layer's share of the score; 0 while no repo layer is served |
 | `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open) |
 | `scored_at` | string (date-time) |  |  | When the result was written, RFC 3339 in UTC |

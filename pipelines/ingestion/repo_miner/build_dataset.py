@@ -1467,7 +1467,7 @@ def build_parser() -> argparse.ArgumentParser:
                          "that is still flagged after its re-mine does not loop")
     ap.add_argument("--live-tracking", action=argparse.BooleanOptionalAction, default=False,
                     help="upload this run's trace to the team store every 10 s (and write a worker heartbeat every 10 s), "
-                         "so Loki, the store's log search and the Airflow graph follow the run as it goes. Off by default: "
+                         "so the store follows the run as it goes. Off by default: "
                          "the trace is then uploaded every 15 minutes and after each repo. A lead setting; it changes no row. "
                          "An explicit RIFFLE_SYNC_BEAT_S, RIFFLE_SYNC_LOG_BEAT_S or RIFFLE_HEARTBEAT_S still wins")
     ap.add_argument("--audit", action="store_true",
@@ -1658,7 +1658,7 @@ def main():
 
     print(f"[batch] {len(entries)} repos -> {args.out}\n", flush=True)
     progress.emit("batch_start", repos=[f"{o}/{n}" for o, n, _ in entries], out=args.out)
-    runlog.info("batch", "repos", repos=[f"{o}/{n}" for o, n, _ in entries])    # the Airflow DAG draws one chain per repo
+    runlog.info("batch", "repos", repos=[f"{o}/{n}" for o, n, _ in entries])
     _sync_begin(entries, done_repos)
     _catch_up_snapshots(args, done_repos)
     attempts = max(1, args.repo_retries + 1)
@@ -1854,7 +1854,7 @@ def main():
     _sync_now("batch aborted" if aborted else "batch done", repos_total=len(entries), repos_ok=ok, failed=list(failed))
     progress.emit("batch_done", ok=ok, n=len(entries), failed=failed, skipped=skipped)
     if runlog.enabled("INFO"):
-        print(f"[trace] {os.environ['RIFFLE_TRACE']}  (summary: python trace_report.py <file>)", flush=True)
+        print(f"[trace] {os.environ['RIFFLE_TRACE']}", flush=True)
     if skipped:
         print("[batch] skipped (mine them later by running again without the skip):")
         for s_ in skipped:

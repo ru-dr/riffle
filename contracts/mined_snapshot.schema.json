@@ -542,14 +542,14 @@
         "number",
         "null"
       ],
-      "description": "Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
+      "description": "Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
     },
     "ci_observed": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
     },
     "close_reason": {
       "enum": [
@@ -560,7 +560,7 @@
         "other",
         null
       ],
-      "description": "Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
+      "description": "Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
     },
     "close_reason_source": {
       "enum": [
@@ -568,7 +568,7 @@
         "rules",
         null
       ],
-      "description": "Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
+      "description": "Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
     },
     "closed_at": {
       "type": [
@@ -626,13 +626,13 @@
       "description": "Row metadata or Source 4c PR metadata. Computed in `pipelines/ingestion/repo_miner/mine_repo.py`."
     },
     "days_to_hotfix": {
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row."
     },
     "days_to_revert": {
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row."
     },
     "days_to_szz_fix": {
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row."
     },
     "db_schema_or_query_change": {
       "enum": [
@@ -808,7 +808,7 @@
         "boolean",
         "null"
       ],
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
     },
     "input_validation_change": {
       "enum": [
@@ -834,83 +834,83 @@
         "boolean",
         "null"
       ],
-      "description": "Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
+      "description": "Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
     },
     "label_bad": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
     },
     "label_bad_observed": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
     },
     "label_ci_fail": {
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row."
     },
     "label_ci_fail_optional": {
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`. Type not pinned yet: null in every sampled row."
     },
     "label_ci_technical": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
+      "description": "Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
     },
     "label_duplicate": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
+      "description": "Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
     },
     "label_hotfix": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
     },
     "label_merged": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
+      "description": "Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
     },
     "label_revert": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
     },
     "label_rework": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
+      "description": "Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
     },
     "label_szz_bug": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
     },
     "label_unwanted": {
       "type": [
         "boolean",
         "null"
       ],
-      "description": "Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
+      "description": "Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
     },
     "lang_mix": {
       "type": [
@@ -1417,14 +1417,14 @@
         "number",
         "null"
       ],
-      "description": "Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
+      "description": "Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
     },
     "post_open_force_pushes": {
       "type": [
         "number",
         "null"
       ],
-      "description": "Merge-outcome label or its counts (ADR 0009), an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
+      "description": "Merge-outcome label or its counts, an outcome, never a model input. Computed in `pipelines/ingestion/repo_miner/merge_labels.py`."
     },
     "pr_number": {
       "type": "integer",
@@ -1518,7 +1518,7 @@
         "boolean",
         "null"
       ],
-      "description": "Post-merge label or outcome detail (ADR 0002), never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
+      "description": "Post-merge label or outcome detail, never a model input; null on unmerged rows. Computed in `pipelines/ingestion/repo_miner/labels.py`."
     },
     "satd_added": {
       "type": [
@@ -1951,7 +1951,7 @@
         "string",
         "null"
       ],
-      "description": "Dataset domain of the repository (ADR 0011), from its [domain: NAME] tag in the repos file; null when untagged. Computed in `pipelines/ingestion/repo_miner/build_dataset.py`.",
+      "description": "Dataset domain of the repository, from its [domain: NAME] tag in the repos file; null when untagged. Computed in `pipelines/ingestion/repo_miner/build_dataset.py`.",
       "x-riffle-non-input": true
     },
     "outcome_3class": {
