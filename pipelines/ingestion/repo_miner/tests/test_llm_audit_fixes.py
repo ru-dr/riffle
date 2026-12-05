@@ -1,4 +1,4 @@
-"""Audit fixes in llm_flags, merge_labels and llm_compare: validation, empty and
+"""Audit fixes in llm_flags and merge_labels: validation, empty and
 failed answers, reuse, prompt version, quota handling, transcript escaping."""
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ import pytest
 MINER = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(MINER))
 import config  # noqa: E402
-import llm_compare  # noqa: E402
 import merge_labels as ML  # noqa: E402
 from features import llm_flags as L  # noqa: E402
 
@@ -222,19 +221,3 @@ def test_llm_never_lowers_a_rules_true():
     assert out["label_unwanted"] is True and out["label_abandoned"] is True
     assert out["close_reason_source"] == "llm"
 
-
-# ---- llm_compare --------------------------------------------------------------
-
-def test_compare_sample_normalises_repo_and_keeps_unknown_association(tmp_path):
-    (tmp_path / "o_r").mkdir()
-    rows = [{"repo": "https://github.com/o/r.git", "pr_number": 1, "author_association": None,
-             "base_sha": "a", "head_sha": "b"}]
-    got = llm_compare.sample(rows, str(tmp_path), 5, 1)
-    assert len(got) == 1 and got[0]["repo"] == "o/r"
-
-
-def test_compare_macro_agreement():
-    ans = {"a": {"k1": {"satd_added": 1}, "k2": {"satd_added": 2}},
-           "b": {"k1": {"satd_added": 1}, "k2": {"satd_added": 3}}}
-    rep = llm_compare.agreement(ans, "a", "b")
-    assert rep["satd_added"] == 0.5 and rep["macro"] == 0.5

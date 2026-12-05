@@ -1,7 +1,6 @@
-"""The structured run trace (runlog.py) and its report."""
+"""The structured run trace (runlog.py)."""
 from __future__ import annotations
 
-import io
 import json
 import os
 import sys
@@ -12,7 +11,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest  # noqa: E402
 
 import runlog  # noqa: E402
-import trace_report  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -73,7 +71,7 @@ def test_warn_echoes_to_stderr_and_failing_span_is_logged(tmp_path, monkeypatch,
     assert [e for e in _events(path) if e["lvl"] == "ERROR" and e["exc"] == "ValueError"]
 
 
-def test_stage_marks_print_duration_and_report_runs(tmp_path, capsys):
+def test_stage_marks_print_duration(tmp_path, capsys):
     path = str(tmp_path / "t.jsonl")
     runlog.configure(path=path, level="INFO")
     runlog._STAGE.update(name="szz", t0=time.monotonic() - 125)
@@ -82,10 +80,6 @@ def test_stage_marks_print_duration_and_report_runs(tmp_path, capsys):
     assert "[stage] szz done in 2m05s" in capsys.readouterr().err
     with runlog.pr_scope(7):
         runlog.step("diff")
-    buf = io.StringIO()
-    trace_report.report(trace_report.load(path), out=buf)
-    text = buf.getvalue()
-    assert "Stages" in text and "szz" in text and "#7" in text
 
 
 def test_fields_named_like_parameters_do_not_collide(tmp_path):
