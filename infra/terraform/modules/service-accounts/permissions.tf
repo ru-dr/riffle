@@ -1,9 +1,3 @@
-# Every permission a service gets, one resource per kind. Each grant is on one topic,
-# subscription, bucket, secret or key, never on the whole project, except the two Cloud SQL
-# roles (Cloud SQL has no per-instance permissions) and any project_roles listed explicitly.
-#
-# Resource keys are "<service>/<thing>", so plan output and errors name both.
-
 locals {
   member = { for k, sa in google_service_account.this : k => "serviceAccount:${sa.email}" }
 
@@ -17,8 +11,6 @@ locals {
 
   kms = { for s, c in var.services : s => c if c.tenant_kek }
 
-  # Logging in to Cloud SQL as an IAM user needs both: connect through the connector (client)
-  # and log in with a Google identity (instanceUser).
   database = merge([for s, c in var.services : {
     for role in ["roles/cloudsql.client", "roles/cloudsql.instanceUser"] : "${s}/${role}" => { service = s, role = role }
   } if c.database || c.database_superuser]...)
@@ -26,7 +18,6 @@ locals {
   project_role = merge([for s, c in var.services : { for role in c.project_roles : "${s}/${role}" => { service = s, role = role } }]...)
 }
 
-# Publish to a topic.
 resource "google_pubsub_topic_iam_member" "publish" {
   for_each = local.publish
 
@@ -36,7 +27,6 @@ resource "google_pubsub_topic_iam_member" "publish" {
   member  = local.member[each.value.service]
 }
 
-# Read and acknowledge on a subscription.
 resource "google_pubsub_subscription_iam_member" "subscribe" {
   for_each = local.subscribe
 
@@ -46,7 +36,6 @@ resource "google_pubsub_subscription_iam_member" "subscribe" {
   member       = local.member[each.value.service]
 }
 
-# Read or write objects in one bucket.
 resource "google_storage_bucket_iam_member" "bucket" {
   for_each = local.bucket
 
@@ -55,8 +44,6 @@ resource "google_storage_bucket_iam_member" "bucket" {
   member = local.member[each.value.service]
 }
 
-# Read one secret. External Secrets reads it as this service, so only this service's
-# namespace can get it.
 resource "google_secret_manager_secret_iam_member" "secret" {
   for_each = local.secret
 
@@ -66,7 +53,6 @@ resource "google_secret_manager_secret_iam_member" "secret" {
   member    = local.member[each.value.service]
 }
 
-# Wrap and unwrap tenant data keys with the tenant key-encryption key (ADR 0025).
 resource "google_kms_crypto_key_iam_member" "tenant_kek" {
   for_each = local.kms
 
@@ -75,7 +61,6 @@ resource "google_kms_crypto_key_iam_member" "tenant_kek" {
   member        = local.member[each.key]
 }
 
-# Connect to Cloud SQL and log in as an IAM user.
 resource "google_project_iam_member" "database" {
   for_each = local.database
 
@@ -84,7 +69,6 @@ resource "google_project_iam_member" "database" {
   member  = local.member[each.value.service]
 }
 
-# Anything else that only exists project-wide (e.g. reading metrics for KEDA).
 resource "google_project_iam_member" "project_role" {
   for_each = local.project_role
 

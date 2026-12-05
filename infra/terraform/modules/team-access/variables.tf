@@ -4,7 +4,7 @@ variable "project_id" {
 }
 
 variable "members" {
-  description = "Who gets access, as IAM members: user:you@northeastern.edu or group:riffle-devops@... A group is easier to keep up to date."
+  description = "Who gets access, as IAM members: user:you@example.com or group:team@example.com A group is easier to keep up to date."
   type        = list(string)
 
   validation {

@@ -1,8 +1,3 @@
-# The message queue between the services (diagram: "Message queue"), built from
-# infra/pubsub/topics.json. Per topic: the topic, its subscriptions, a dead-letter topic and a
-# hold subscription that keeps dead letters. Who may publish or read is set per service in
-# phase 9.
-
 locals {
   topics = { for t in var.spec.topics : t.name => t }
 
@@ -12,7 +7,6 @@ locals {
     }
   ]...)
 
-  # Pub/Sub's own service agent moves a message to the dead-letter topic after the last try.
   pubsub_agent = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
 }
 
@@ -26,7 +20,6 @@ resource "google_pubsub_topic" "main" {
   project = var.project_id
   name    = "${var.name_prefix}-${each.key}"
 
-  # Messages are stored only in this region: nothing leaves the installation's region.
   message_storage_policy {
     allowed_persistence_regions = [var.region]
   }
@@ -68,8 +61,7 @@ resource "google_pubsub_subscription" "main" {
     max_delivery_attempts = var.spec.dead_letter.max_delivery_attempts
   }
 
-  # Never expire. By default Pub/Sub deletes a subscription nobody has read for 31 days,
-  # which would silently drop a quiet staging environment's queues.
+  # Never expire: by default Pub/Sub deletes a subscription unread for 31 days.
   expiration_policy {
     ttl = ""
   }
@@ -77,7 +69,6 @@ resource "google_pubsub_subscription" "main" {
   labels = merge(var.labels, { consumer = replace(lower(each.value.consumer), "/[^a-z0-9_-]/", "-") })
 }
 
-# Without a subscription on it, a dead-letter topic would discard what it receives.
 resource "google_pubsub_subscription" "hold" {
   for_each = local.topics
 
@@ -95,8 +86,6 @@ resource "google_pubsub_subscription" "hold" {
   labels = merge(var.labels, { dead_letter = "true" })
 }
 
-# The two permissions dead-lettering needs: publish to the dead-letter topic, and acknowledge
-# the failed message on the original subscription.
 resource "google_pubsub_topic_iam_member" "dead_letter_publisher" {
   for_each = local.topics
 

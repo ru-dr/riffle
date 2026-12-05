@@ -1,8 +1,4 @@
-# Postgres (diagram: "Postgres", and the Model registry's metadata). Private IP only, no
-# passwords: every login is a Google identity, through the Cloud SQL connector.
-
-# Cloud SQL keeps a deleted instance's name reserved for about a week, so a fixed name would
-# block re-creating staging after a destroy. A random suffix avoids that.
+# Instance names stay reserved for about a week after deletion; the suffix allows re-creating.
 resource "random_id" "suffix" {
   byte_length = 2
 }
@@ -15,7 +11,6 @@ resource "google_sql_database_instance" "this" {
   deletion_protection = var.deletion_protection # Terraform refuses to destroy it
 
   settings {
-    # Postgres 16+ defaults to Enterprise Plus, which costs several times more.
     edition           = "ENTERPRISE"
     tier              = var.tier
     availability_type = var.availability_type # REGIONAL = standby in a second zone, automatic failover
@@ -28,13 +23,9 @@ resource "google_sql_database_instance" "this" {
     deletion_protection_enabled = var.deletion_protection # GCP refuses to delete it, even outside Terraform
     retain_backups_on_delete    = var.deletion_protection
 
-    # Every connection must come through the Cloud SQL connector (the Auth Proxy sidecar or a
-    # language connector): TLS and Google IAM on every login, no IPs or passwords to manage.
     connector_enforcement = "REQUIRED"
 
     ip_configuration {
-      # Private IP only: reachable from inside the VPC (pods), never from the internet. People
-      # connect through a proxy pod in the cluster (infra/k8s/tools/db-proxy.yaml).
       ipv4_enabled    = false
       private_network = var.network_id
       ssl_mode        = "ENCRYPTED_ONLY"
@@ -52,7 +43,6 @@ resource "google_sql_database_instance" "this" {
       }
     }
 
-    # Sunday 04:00 UTC, after the cluster's weekend window has started.
     maintenance_window {
       day          = 7
       hour         = 4
@@ -88,10 +78,6 @@ resource "google_sql_database" "this" {
   name     = each.value
 }
 
-# Google identities that may log in; nobody has a password. A service account's database user
-# is its email without ".gserviceaccount.com"; a person's is their full email. The migration
-# account gets cloudsqlsuperuser so it can create the riffle_app role; services get riffle_app
-# once the first migration has made it (see the README).
 resource "google_sql_user" "iam" {
   for_each = var.iam_users
 

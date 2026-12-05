@@ -1,14 +1,3 @@
-# The edge (diagram: "Edge · WAF · Load balancer"). The load balancer itself is created in
-# the cluster by the Gateway API (phase 12); it uses this fixed IP and this Cloud Armor policy.
-#
-# Cloud Armor checks rules from the lowest priority number up and stops at the first match:
-#   1000  GitHub's webhook IP ranges       -> allow (webhooks never hit the limits below)
-#   1100  anyone else calling /webhook     -> 403
-#   1500  SQL injection patterns           -> 403 (preview: logged only, until tuned)
-#   1600  cross-site scripting patterns    -> 403 (preview: logged only, until tuned)
-#   2000  more than N requests a minute    -> 429 for that IP
-#   default                                -> allow
-
 resource "google_compute_global_address" "ingress" {
   project    = var.project_id
   name       = "${var.name}-ingress"

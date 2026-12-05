@@ -1,8 +1,3 @@
-# One Google service account per service, and the Workload Identity link that lets that
-# service's Kubernetes service account act as it (diagram: Cluster platform, pod identity).
-# No keys are ever created: a pod gets short-lived tokens through Workload Identity.
-# Every permission is in permissions.tf.
-
 resource "google_service_account" "this" {
   for_each = var.services
 
@@ -12,8 +7,6 @@ resource "google_service_account" "this" {
   description  = each.value.description
 }
 
-# Only the Kubernetes service account <namespace>/<ksa> in this cluster may act as the Google
-# account. A pod in another namespace, or with another service account, gets nothing.
 resource "google_service_account_iam_member" "workload_identity" {
   for_each = var.services
 

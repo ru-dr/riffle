@@ -1,7 +1,3 @@
-# Cloud Storage buckets (diagram: "Object storage", "Score log"). Every bucket is private, with
-# the same safety settings; what differs per bucket (versioning, when data gets cheaper or is
-# deleted) comes from var.buckets.
-
 resource "google_storage_bucket" "this" {
   for_each = var.buckets
 
@@ -14,7 +10,6 @@ resource "google_storage_bucket" "this" {
   public_access_prevention    = "enforced" # can never be made public, even by mistake
   force_destroy               = var.force_destroy
 
-  # A deleted or overwritten object can be restored for this long.
   soft_delete_policy {
     retention_duration_seconds = var.soft_delete_days * 86400
   }
@@ -23,7 +18,6 @@ resource "google_storage_bucket" "this" {
     enabled = each.value.versioning
   }
 
-  # Older data moves to Nearline, which costs less to keep and more to read.
   dynamic "lifecycle_rule" {
     for_each = each.value.nearline_after_days == null ? [] : [each.value.nearline_after_days]
     content {
@@ -38,7 +32,6 @@ resource "google_storage_bucket" "this" {
     }
   }
 
-  # Data that is only useful for a while is deleted.
   dynamic "lifecycle_rule" {
     for_each = each.value.delete_after_days == null ? [] : [each.value.delete_after_days]
     content {
@@ -51,7 +44,6 @@ resource "google_storage_bucket" "this" {
     }
   }
 
-  # With versioning, keep only the last few old versions of an object, and none older than 30 days.
   dynamic "lifecycle_rule" {
     for_each = each.value.versioning && each.value.noncurrent_versions_kept != null ? [each.value.noncurrent_versions_kept] : []
     content {

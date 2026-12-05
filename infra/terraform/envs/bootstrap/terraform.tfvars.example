@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (gitignored).
+project_id   = "your-gcp-project"
+region       = "us-central1"
+cluster_name = "riffle-staging"
+git_repo_url = "https://github.com/your-github-user/riffle.git"
+state_bucket = "YOUR-STATE-BUCKET"

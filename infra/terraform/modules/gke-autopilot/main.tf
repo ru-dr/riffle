@@ -1,8 +1,3 @@
-# The Kubernetes cluster (diagram: "Kubernetes cluster"). Autopilot: Google runs the nodes and
-# bills per pod, so there are no node pools to size or patch here.
-
-# Nodes run as this account, not the default Compute Engine one (which has Editor on the
-# whole project). It may only write logs and metrics and pull images.
 resource "google_service_account" "nodes" {
   project      = var.project_id
   account_id   = "${var.name}-nodes"
@@ -37,16 +32,11 @@ resource "google_container_cluster" "this" {
     services_secondary_range_name = var.services_range_name
   }
 
-  # Nodes get no public IP (they go out through Cloud NAT), and the control plane's IP
-  # endpoint is private. People and CI reach the control plane through its DNS endpoint,
-  # which checks Google IAM on every call, so there is no IP allow-list to keep up to date.
   private_cluster_config {
     enable_private_nodes    = true
     enable_private_endpoint = true
   }
 
-  # GKE requires authorized networks when the IP endpoint is private. No CIDR blocks and no
-  # Google public ranges: only the cluster's own subnet reaches the private IP endpoint.
   master_authorized_networks_config {
     gcp_public_cidrs_access_enabled = false
   }
@@ -67,7 +57,6 @@ resource "google_container_cluster" "this" {
     }
   }
 
-  # Pods act as Google service accounts (phase 9), never with keys.
   workload_identity_config {
     workload_pool = "${var.project_id}.svc.id.goog"
   }
@@ -76,12 +65,10 @@ resource "google_container_cluster" "this" {
     channel = var.release_channel
   }
 
-  # The Gateway API creates the load balancer for /webhook and /app (phase 12).
   gateway_api_config {
     channel = "CHANNEL_STANDARD"
   }
 
-  # Google Managed Prometheus collects riffle_* metrics (diagram: Prometheus).
   monitoring_config {
     enable_components = ["SYSTEM_COMPONENTS"] # Autopilot refuses a cluster without them
     managed_prometheus {
@@ -89,13 +76,10 @@ resource "google_container_cluster" "this" {
     }
   }
 
-  # Cost per namespace and label in billing reports.
   cost_management_config {
     enabled = true
   }
 
-  # Upgrades only at the weekend, UTC night. Autopilot needs at least 48 hours of windows in
-  # any 32 days; this gives 64.
   maintenance_policy {
     recurring_window {
       start_time = "2026-01-03T00:00:00Z"
