@@ -29,6 +29,8 @@ skip without torch.
 | `logs/` | | Logs of the clean rerun |
 | `notebook_build/` | 5 | `pipeline_src.py` (the notebook as a script), `build_notebook.py` (writes the outcome folder's `pipeline.ipynb`), `frozen_features.json` (the 161 inputs) |
 | `eda.ipynb` | before 1 | The exploratory analysis the leaks and features came from |
+| `dataset_compare.py` | after 5 | Setup G (the notebook's own cells) trained on two data releases and scored on one identical test set from the newer release; eval_script, bias, gates, bootstrap deltas, per repo |
+| `dataset_compare_v02.md`, `dataset_compare_v02.json` | after 5 | Its result for dataset v0.1 against the cleaned v0.2 (miner 6.x rows dropped): v0.2 is not worse; every gate passes for both |
 
 The saved test predictions (`fe_preds/`), profiled models (`fe_profile/`) and feature importances are not in git;
 the scripts regenerate them.
