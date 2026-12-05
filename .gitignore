@@ -2,12 +2,12 @@ node_modules
 .next
 next-env.d.ts
 *.tsbuildinfo
+/out/
 
-# Environment
+# Secrets: local settings and keys never go in git
 .env
 .env.local
-# Every password of the platform, written by infra/fetch-credentials.sh: never commit
-infra/credentials.local.md
+*.pem
 
 # Python
 __pycache__/
@@ -20,10 +20,10 @@ __pycache__/
 # Go
 /services/intake/bin/
 
-# ML / data: raw downloads are never committed. DVC pointer files are.
+# Data and model runs: never committed
 /data/*
 !/data/*.dvc
-# Drop folder for commands run on the host: Alloy ships these into Loki. Never committed.
+*.parquet
 /logs/
 mlruns/
 
@@ -33,30 +33,6 @@ mlruns/
 !*.tfvars.example
 *.tfstate
 *.tfstate.*
-*.tfvars
-!*.tfvars.example
 tfplan
 *.tfplan
 backend.hcl
-
-# Full-resolution source paintings (not served)
-site/assets/source/
-
-# Confidential design docs - marked "do not redistribute".
-# Note: /docs at the repo root is the tracked engineering docs directory.
-site/docs/
-
-# Viewport probe, local debugging only
-site/public/viewport.html
-
-# Licensed fonts: free for personal use, not for distribution.
-# next/font/local inlines them into hashed build assets at build time,
-# so they must exist locally but are never committed or served raw.
-site/assets/fonts/
-
-# Derived woff2 subsets ARE committed (see site/public/fonts) - they are
-# webfonts, not installable font files.
-
-# Docs content compiled by site/scripts/build-docs.mjs on every dev/build.
-site/components/docs/content.generated.ts
-/out/

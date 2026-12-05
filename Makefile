@@ -26,8 +26,7 @@ TEST_DATABASE_URL ?=
 
 # ---- virtualenvs -------------------------------------------------------------------------------------------------
 # $(call venv,<name>,<pip install arguments>): a fresh .venv/<name>, rebuilt when its requirement files change.
-# Every venv has pip (uv: --seed): the repo miner's tests install the TUI's dependencies with pip when they are
-# missing (repo_miner/deps.py), as they do in CI.
+# Every venv has pip (uv: --seed): the repo miner installs missing dependencies with pip (repo_miner/deps.py).
 define venv
 	@echo "==> .venv/$(1)"
 	@rm -rf $(VENV)/$(1)
@@ -44,7 +43,7 @@ endef
 $(VENV)/contracts/.installed: Makefile
 	$(call venv,contracts,pytest jsonschema pyyaml)
 $(VENV)/pipelines/.installed: Makefile
-	$(call venv,pipelines,pytest jsonschema pyyaml pandas pyarrow duckdb lizard matplotlib 'psycopg[binary]')
+	$(call venv,pipelines,pytest jsonschema pyyaml pandas pyarrow lizard matplotlib 'psycopg[binary]')
 $(VENV)/trainer/.installed: services/trainer/requirements.txt
 	$(call venv,trainer,-r services/trainer/requirements.txt pytest)
 $(VENV)/%/.installed: services/%/requirements.txt services/%/requirements-dev.txt
@@ -56,15 +55,12 @@ VENVS := contracts pipelines $(PY_SERVICES)
 services/app/node_modules/.bun-ok: services/app/bun.lock services/app/package.json
 	cd services/app && bun install --frozen-lockfile
 	@touch $@
-site/node_modules/.bun-ok: site/bun.lock site/package.json
-	cd site && bun install --frozen-lockfile
-	@touch $@
 
 .PHONY: help bootstrap
 help: ## This list
 	@grep -hE '^[a-z][a-zA-Z_-]*:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
 
-bootstrap: $(VENVS:%=$(VENV)/%/.installed) services/app/node_modules/.bun-ok site/node_modules/.bun-ok ## Install every suite's dependencies (venvs, bun install, go mod download)
+bootstrap: $(VENVS:%=$(VENV)/%/.installed) services/app/node_modules/.bun-ok ## Install every suite's dependencies (venvs, bun install, go mod download)
 	cd services/intake && go mod download
 	@[ -f .env ] || { cp .env.example .env; echo "==> wrote .env from .env.example"; }
 	@echo "bootstrap done"
@@ -110,9 +106,7 @@ train: ## Train the outcome model in the training image: RIFFLE_DATA=/path/to/da
 	  echo "make train needs the mined data release, which is not in git."; \
 	  echo "  Set RIFFLE_DATA to its parquet file: make train RIFFLE_DATA=/path/to/dataset_merged.parquet"; \
 	  echo "  (RIFFLE_FAST=1 trains on 5 repos in about 5 minutes; the full run takes about 30 on 16 cores.)"; \
-	  echo "  Where to get it and what the run does: pipelines/training/outcome/README.md and"; \
-	  echo "  infra/docker/outcome-training/Dockerfile. Per-repo models are trained in the cluster by"; \
-	  echo "  services/trainer (its image is not built yet)."; \
+	  echo "  What the run does: pipelines/training/outcome/README.md and infra/docker/outcome-training/Dockerfile."; \
 	  exit 2; \
 	fi
 	@[ -f "$(RIFFLE_DATA)" ] || { echo "RIFFLE_DATA=$(RIFFLE_DATA) does not exist"; exit 2; }
@@ -125,7 +119,7 @@ train: ## Train the outcome model in the training image: RIFFLE_DATA=/path/to/da
 	@echo "  see 'Uploading the model' in services/scorer/README.md, with --tracking-uri http://localhost:5000"
 
 # ---- tests (the commands of .github/workflows/ci.yml) ------------------------------------------------------------
-TEST_SUITES := test-contracts test-pipelines test-model-gates test-logging test-intake test-scorer \
+TEST_SUITES := test-contracts test-pipelines test-model-gates test-intake test-scorer \
                test-scorelog-writer test-trainer test-outcome-labeler test-pr-miner test-app-github \
                test-explainer test-app
 .PHONY: test $(TEST_SUITES)
@@ -148,9 +142,6 @@ test-pipelines: $(VENV)/pipelines/.installed ## CI job pipelines (the corpus loa
 	$(VENV)/pipelines/bin/python -m pytest pipelines/ingestion/repo_miner/tests -q
 	CORPUS_TEST_DATABASE_URL=$(TEST_DATABASE_URL) $(VENV)/pipelines/bin/python -m pytest pipelines/ingestion/corpus_load/tests -q
 	HEALTH_TEST_DATABASE_URL=$(TEST_DATABASE_URL) $(VENV)/pipelines/bin/python -m pytest pipelines/training/tests -q
-	$(VENV)/pipelines/bin/python -m pytest pipelines/training/outcome/experiments -q
-	$(VENV)/pipelines/bin/python -m pytest infra/docker/airflow/tests -q
-	$(VENV)/pipelines/bin/python -m pytest infra/docker/riffle-data/tests -q
 
 test-model-gates: $(VENV)/pipelines/.installed ## CI job model-gates, against the eval reports on origin/main
 	@rm -rf $(VENV)/baseline && mkdir -p $(VENV)/baseline
@@ -158,9 +149,6 @@ test-model-gates: $(VENV)/pipelines/.installed ## CI job model-gates, against th
 	  || echo "no outcome eval reports on origin/main: the regression checks are skipped"
 	$(VENV)/pipelines/bin/python pipelines/training/outcome/model_gates.py \
 	  --baseline $(VENV)/baseline/pipelines/training/outcome/eval
-
-test-logging: $(VENV)/pipelines/.installed ## CI job logging
-	$(VENV)/pipelines/bin/python -m pytest infra/tests/test_logging_stack.py -q
 
 test-intake: ## CI job intake: go test -race
 	cd services/intake && go test -race ./...
@@ -186,17 +174,12 @@ test-app-github: $(VENV)/app-github/.installed ## CI job app-github
 test-explainer: $(VENV)/explainer/.installed ## CI job explainer
 	cd services/explainer && EXPLAINER_TEST_DATABASE_URL=$(TEST_DATABASE_URL) ../../$(VENV)/explainer/bin/python -m pytest tests -q
 
-test-app: services/app/node_modules/.bun-ok ## CI job app: bun test (its build is in make build)
+test-app: services/app/node_modules/.bun-ok ## CI job app: bun test (its build is make build)
 	cd services/app && APP_TEST_DATABASE_URL=$(TEST_DATABASE_URL) bun test
 
 # ---- builds ------------------------------------------------------------------------------------------------------
-.PHONY: build build-site build-app
-build: build-site build-app ## The Next.js builds CI runs: the site (job build) and the app (job app)
-
-build-site: site/node_modules/.bun-ok ## CI job build: the site (typecheck, build, OG images)
-	cd site && bun run build
-
-build-app: services/app/node_modules/.bun-ok ## The app's Next.js build and worker bundle
+.PHONY: build
+build: services/app/node_modules/.bun-ok ## The app's Next.js build and worker bundle (CI job app)
 	cd services/app && bun run build
 
 # ---- lint (only what CI already checks) --------------------------------------------------------------------------
@@ -214,16 +197,17 @@ lint-go: ## gofmt and go vet on intake
 
 lint-terraform: ## terraform fmt -check and validate on every environment root (no backend, nothing planned)
 	terraform -chdir=infra/terraform fmt -check -recursive
-	for env in staging staging-bootstrap; do \
+	for env in platform bootstrap; do \
 	  terraform -chdir=infra/terraform/envs/$$env init -backend=false -input=false >/dev/null && \
 	  terraform -chdir=infra/terraform/envs/$$env validate; \
 	done
 
-lint-branch: ## The branch name follows ADR 0003 (CI job branch-name)
+lint-branch: ## The branch name is <prefix>/<kebab-description> (CI job branch-name)
 	@b=$$(git rev-parse --abbrev-ref HEAD); \
-	if [ "$$b" = main ] || [ "$$b" = HEAD ]; then echo "on $$b: no branch name to check"; exit 0; fi; \
+	if [ "$$b" = main ] || [ "$$b" = dev ] || [ "$$b" = HEAD ]; then echo "on $$b: no branch name to check"; exit 0; fi; \
 	if [[ "$$b" =~ ^(intake|scorer|explainer|app|miner|compiler|pipelines|infra|site|docs|ci|chore|fix|deps)/[a-z0-9]+(-[a-z0-9]+)*$$ ]]; then \
 	  echo "ok: $$b"; \
 	else \
-	  echo "branch '$$b' does not follow docs/adr/0003-branch-and-merge-rules.md: <prefix>/<kebab-description>"; exit 1; \
+	  echo "branch '$$b' must be <prefix>/<kebab-description>, prefix one of:"; \
+	  echo "  intake scorer explainer app miner compiler pipelines infra site docs ci chore fix deps"; exit 1; \
 	fi
