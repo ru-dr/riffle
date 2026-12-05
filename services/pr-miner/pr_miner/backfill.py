@@ -291,6 +291,11 @@ class Backfill:
         today = self.now().date()
         st.window_from, st.window_to = (today - timedelta(days=self.days)).isoformat(), today.isoformat()
         st.max_prs = self.max_prs
+        # Keep PRs closed recently too. The miner's min_age_days (90) leaves out PRs whose labels are not mature,
+        # which with a 90-day window left nothing at all. Maturity is decided at training time from
+        # observed_through (pipelines/training/outcome_features.py `mature`), and the outcome labeller moves
+        # observed_through forward as outcomes settle, so a recent row serves as history now and as a label later.
+        st.min_age_days = 0
         st.ci_cache_dir = state_dir
         return st
 

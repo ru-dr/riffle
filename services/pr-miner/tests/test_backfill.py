@@ -154,6 +154,7 @@ def test_mines_writes_valid_rows_and_rescores_open_prs(tmp_path):
     assert (st.window_from, st.window_to, st.max_prs) == ("2026-09-05", "2026-12-04", 500)
     assert not (st.enable_llm or st.enable_semgrep or st.enable_deps_cve or st.enable_szz or st.enable_snapshots)
     assert st.enable_merge_outcome and st.github_tokens == ()
+    assert st.min_age_days == 0                                             # recent PRs kept; maturity at training
     msg, attrs = pub.sent[0]
     assert msg["delivery_id"] == f"rescan-48213-101-{int(REQUESTED.timestamp())}:7"
     assert msg["action"] == "synchronize" and msg["head_sha"] == SHA

@@ -118,7 +118,8 @@ For each request, tenants taking turns:
 1. If fewer than `BACKFILL_RATE_RESERVE` core requests are left for the installation, the request
    waits for the reset (not counted as an attempt).
 2. Clone, then the batch miner's `mine_repo()` in window mode: closed PRs created in the last
-   `BACKFILL_DAYS`, at most `BACKFILL_MAX_PRS`, merge-outcome labels on; LLM, Semgrep, OSV and SZZ
+   `BACKFILL_DAYS`, at most `BACKFILL_MAX_PRS`, merge-outcome labels on, recent PRs included (the
+   miner's `min_age_days` is 0: training decides maturity from `observed_through`); LLM, Semgrep, OSV and SZZ
    off. The installation token is renewed during the run.
 3. Each row is checked against `mined_dataset` (a broken row is logged and skipped) and upserted
    into the tenant's `mined_prs` rows; an existing row is replaced only by one observed as late or
