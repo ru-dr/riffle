@@ -21,7 +21,7 @@ metadata:
     app.kubernetes.io/name: retrain-dispatch
     app.kubernetes.io/part-of: riffle
 spec:
-  schedule: "0 * * * *" # hourly: a request waits at most an hour, plus Kueue admission
+  schedule: "30 * * * *" # hourly: a request waits at most an hour, plus Kueue admission
   timeZone: Etc/UTC
   # Suspended until the outcome-trainer tag in kustomization.yaml is an image with riffle_trainer.dispatch
   # (this PR or later); the current tag would fail with "No module named riffle_trainer.dispatch" every hour.
