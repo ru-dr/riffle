@@ -157,7 +157,7 @@ jobs:
           cache: pip
           cache-dependency-path: .github/workflows/ci.yml
 
-      - run: pip install pytest jsonschema pyyaml pandas pyarrow lizard matplotlib 'psycopg[binary]'
+      - run: pip install pytest jsonschema pyyaml pandas pyarrow lizard matplotlib 'psycopg[binary]' cryptography
 
       - name: Repo miner (tables match their contracts)
         run: python -m pytest pipelines/ingestion/repo_miner/tests -q
