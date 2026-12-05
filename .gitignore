@@ -6,6 +6,8 @@ next-env.d.ts
 
 # Secrets: local settings and keys never go in git
 .env
+# ./setup.sh answers (with secrets), state and logs
+/.riffle/
 .env.local
 *.pem
 
