@@ -26,6 +26,7 @@ from prometheus_client import Counter, Histogram, start_http_server
 
 from . import history, mining
 from .github_app import GitHubApp
+from .runtime import JsonFormatter, Publisher, load_library, setup_logging  # noqa: F401  (re-exported)
 from .workspace import Workspace
 
 MESSAGES = Counter("riffle_pr_miner_messages_total", "PrEvent messages handled", ["tenant", "result"])
@@ -33,24 +34,6 @@ LATENCY = Histogram("riffle_pr_miner_latency_seconds", "Time to handle one messa
                     buckets=(0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800))
 SKIPPED_FAIR_SHARE = Counter("riffle_pr_miner_fair_share_deferred_total", "Messages deferred: tenant over its share",
                              ["tenant"])
-
-RESERVED = set(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {"message", "asctime"}
-
-
-class JsonFormatter(logging.Formatter):
-    def format(self, r):
-        o = {"time": self.formatTime(r, "%Y-%m-%dT%H:%M:%S"), "level": r.levelname.lower(), "logger": r.name,
-             "msg": r.getMessage(), **{k: v for k, v in vars(r).items() if k not in RESERVED}}
-        if r.exc_info:
-            o["error"] = self.formatException(r.exc_info)
-        return json.dumps(o, default=str)
-
-
-def setup_logging():
-    h = logging.StreamHandler(sys.stdout)
-    h.setFormatter(JsonFormatter())
-    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), handlers=[h], force=True)
-
 
 class Health:
     def __init__(self):
@@ -79,24 +62,6 @@ class Health:
         srv = ThreadingHTTPServer(("", port), H)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         return srv
-
-
-class Publisher:
-    """Publishes PrFeatures to TOPIC_PR_FEATURES (riffle-platform-settings), ordered per PR."""
-
-    def __init__(self, project: str, topic: str):
-        from google.cloud import pubsub_v1
-        self.client = pubsub_v1.PublisherClient(
-            publisher_options=pubsub_v1.types.PublisherOptions(enable_message_ordering=True))
-        self.path = self.client.topic_path(project, topic)
-
-    def publish(self, message: dict, attributes: dict):
-        attrs = dict(attributes)
-        key = attrs.pop("ordering_key", "")
-        return self.client.publish(self.path, json.dumps(message).encode(), ordering_key=key, **attrs)
-
-    def resume(self, ordering_key: str):
-        self.client.resume_publish(self.path, ordering_key)
 
 
 class FairShare:
@@ -143,23 +108,6 @@ def make_callback(miner: mining.Miner, fair: FairShare):
             LATENCY.labels(result).observe(time.perf_counter() - t0)
 
     return callback
-
-
-def load_library():
-    """The repo miner's library (pipelines/ingestion/repo_miner, on PYTHONPATH in the image). Its .env loading and
-    API cache are for operators' PCs, not a service."""
-    os.environ.setdefault("RIFFLE_NO_DOTENV", "1")
-    os.environ.setdefault("RIFFLE_NO_AUTO_UPDATE", "1")
-    os.environ.setdefault("RIFFLE_NO_DOCTOR", "1")
-    import config  # noqa: PLC0415
-    import library  # noqa: PLC0415
-
-    def settings():
-        st = config.Settings()
-        st.github_token, st.github_tokens = None, ()     # only the installation token, passed per call
-        st.workers = int(os.environ.get("MINER_GIT_WORKERS", "2"))
-        return st
-    return library, settings
 
 
 def run():

@@ -382,7 +382,7 @@ class Backfill:
 def run() -> int:
     """The CronJob's entry point: one pass over what is due, then exit."""
     from . import history, mining
-    from .__main__ import Publisher, load_library, setup_logging
+    from .runtime import Publisher, load_library, setup_logging
     from .github_app import GitHubApp
     from .workspace import Workspace
 
