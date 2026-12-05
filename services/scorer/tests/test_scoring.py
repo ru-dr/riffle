@@ -57,7 +57,7 @@ def test_an_outside_contributors_pr_is_ranked(fakes, loaded, message, history):
     assert result["miner_version"] == "7.2.2" and log["features"]["ah_n"] == 3 and len(log["features"]) == 161
     stored = fakes["store"].rows[message["delivery_id"]]
     assert stored["rank_score"] == result["rank_score"]
-    assert "features" not in stored                     # the inputs go to the score log only (ADR 0024)
+    assert "features" not in stored                     # the inputs go to the score log only
 
 
 def test_the_band_comes_from_the_repos_recent_scores(fakes, loaded, message):

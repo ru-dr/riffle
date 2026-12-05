@@ -1,5 +1,4 @@
-"""The tenant's own ranking settings (scorer/settings.py, ADR 0036): read, cached, validated, failing open to the
-defaults; and what the scorer does with them: the ranking mode, the band cut-offs and repositories turned off."""
+"""The tenant's ranking settings: read, cached, validated, failing open, and how the scorer uses them."""
 import json
 
 import pytest

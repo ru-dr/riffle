@@ -1,14 +1,4 @@
-"""The repo's earlier PRs, which the 23 history features are built from: rows of mined_prs (ADR 0029).
-
-mined_prs is the table the trainer (services/trainer) trains on, so the scorer builds history from the same rows
-the model learned from, over the same window: the repo's PRs created in the last HISTORY_DAYS days (the trainer's
-RIFFLE_HISTORY_DAYS, 365). Row-level security gives the tenant's own rows and the public corpus (tenant_id null);
-when a PR is in both, the tenant's row wins. A repo with no rows yet has no history: every history feature is then
-what it is for a repo's first PR, as in training. build_features keeps point-in-time: only PRs that closed before
-this PR opened count. Results are cached per repo for CACHE_SECONDS.
-
-The rows are written by the pr-miner, the install backfill and the outcome labeller (none built yet).
-"""
+"""The repo's earlier PRs from mined_prs, the rows the history features are built from (same window as training)."""
 from __future__ import annotations
 
 import os
@@ -39,8 +29,7 @@ class HistoryStore:
         self._lock = threading.Lock()
 
     def rows(self, tenant_id: str, repo: str) -> pd.DataFrame:
-        """The repo's earlier rows (empty when there are none). Raises when Postgres cannot be read: scoring without
-        the history the repo has would give different features, so the message is retried instead."""
+        """The repo's earlier rows. Raises when Postgres fails: scoring without history would change the features."""
         key = (tenant_id, repo)
         now = time.monotonic()
         with self._lock:

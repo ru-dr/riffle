@@ -1,10 +1,6 @@
-"""The queue scorer and the trainer run the same model arithmetic.
+"""scorer/predict.py and riffle_scorer/bundle.py (the trainer's) compute the same encodings and probabilities.
 
-There are two loaders of a saved bundle: scorer/predict.py (the queue scorer; a statement-for-statement copy of the
-training notebook, checked by test_same_as_training.py) and riffle_scorer/bundle.py (the model library the trainer
-builds on and scores its held-out rows with). This test loads one bundle through both and fails if any input
-encoding or probability differs, so the trainer can never judge a model with different arithmetic from the one
-that serves it. predict.py is the reference: when they differ, bundle.py is the one to fix.
+predict.py is the reference: when they differ, fix bundle.py.
 """
 from __future__ import annotations
 

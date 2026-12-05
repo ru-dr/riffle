@@ -1,1 +1,1 @@
-"""The scorer: ranks each live PR with the outcome model (setup G). See README.md."""
+"""The scorer: ranks each live PR with the outcome model."""

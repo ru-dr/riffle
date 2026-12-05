@@ -1,13 +1,6 @@
-"""Score log rows to one Parquet file (ADR 0024), in the flat form of ADR 0012.
+"""Score log rows to one flat Parquet file (columns are JSON Pointers; non-scalars stored as JSON text).
 
-Each column is a JSON Pointer of the score_log message: /delivery_id, /rank_score, /features/LA, ... (from
-contracts/flatten.py, shared with every contract). A value that is not a scalar (an empty features object on an
-unranked row, a list) is stored as its JSON text. Files live at
-
-    score_log/tenant=<tenant_id>/date=<YYYY-MM-DD>/<HHMMSS>-<random>.parquet.enc
-
-dated by the rows' scored_at (UTC), and are encrypted with the tenant's data key (crypto.py). Rows are never
-rewritten; a message delivered twice may appear in two files, so readers keep one row per /delivery_id.
+Readers must keep one row per /delivery_id: a redelivered message may appear in two files.
 """
 from __future__ import annotations
 

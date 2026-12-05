@@ -1,5 +1,4 @@
-# Build context for services/scorer/Dockerfile (BuildKit reads <Dockerfile>.dockerignore): everything is excluded
-# except what the image copies, so the repo's data, clones and models never reach the build.
+# Everything is excluded except what the image copies.
 *
 !services/scorer/requirements.txt
 !services/scorer/scorer/

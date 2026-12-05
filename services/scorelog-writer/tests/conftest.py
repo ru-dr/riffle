@@ -62,7 +62,7 @@ class Bucket:
 class FakeKms:
     """Wraps by XOR with a per-tenant pad and checks the context, like KMS's associated data."""
 
-    kek_name = "projects/p/locations/us-east4/keyRings/riffle-staging/cryptoKeys/tenant-kek"
+    kek_name = "projects/example-project/locations/example-region/keyRings/example-ring/cryptoKeys/tenant-kek"
 
     def __init__(self):
         self.wraps = 0

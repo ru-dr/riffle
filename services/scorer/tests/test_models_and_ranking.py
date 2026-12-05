@@ -161,7 +161,7 @@ def test_ready_only_after_the_first_model_check_and_while_consuming():
     srv.shutdown()
 
 
-# ---- a repo's own model (registered by services/trainer), else the global model
+# ---- a repo's own model, else the global model
 
 class Registry:
     """A fake MLflow: per model name, the champion version and the folders that version holds."""
@@ -271,7 +271,6 @@ def test_only_the_most_recently_used_repo_models_are_kept(reg, tmp_path):
                                         ("Acme Corp/Pay.ments", "riffle-outcome-acme-corp-pay.ments"),
                                         ("acme_corp/x@y", "riffle-outcome-acme_corp-x-y")])
 def test_repo_model_names_follow_the_trainers_rule(repo, name):
-    # services/trainer/riffle_trainer/publish.py model_name, with the default template
     assert models.model_name(repo, "riffle-outcome-{owner}-{repo}") == name
 
 

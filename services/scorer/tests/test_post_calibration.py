@@ -1,7 +1,4 @@
-"""The extra calibration a tenant can ask for (org_rules model.lifecycle.calibration, ADR 0037): saved in a bundle's
-meta.json as post_calibration, it is applied the same way by the queue scorer (scorer/predict.py, after the
-notebook's predict_bundle) and by the model library the trainer scores with (riffle_scorer/bundle.py), the
-probabilities still sum to 1, and a bundle without it scores exactly as before."""
+"""Optional post-calibration: applied the same way by predict.py and riffle_scorer.bundle, and a no-op when absent."""
 from __future__ import annotations
 
 import json

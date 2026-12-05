@@ -1,14 +1,4 @@
-"""From the model's probabilities to the queue's order and band.
-
-rank_score depends on the tenant's ranking mode (org_config ranking.mode, ADR 0019; scorer/settings.py):
-  merge_first (default)  p_lands_clean + 0.6 x p_lands_after_rework: PRs likely to land, clean first, come first
-  risk_first             p_merge x p_label_bad (p_merge = p_lands_clean + p_lands_after_rework, p_label_bad is
-                         P(revert or hotfix | merged)): PRs likely to be merged and then break something come first.
-                         Without p_label_bad the score falls back to merge_first and records that mode.
-Bands are percentiles of the repo's recent rank scores in the same mode, with the tenant's rank_bands settings
-(defaults from contracts/org_config.schema.json): the top 5% senior_recommended, the top 20% review_first, the rest
-standard, once the repo has 20 other scored PRs. Settings never change what the model sees, only the order and bands.
-"""
+"""From the model's probabilities to the queue's order (rank_score) and band (percentile of recent scores)."""
 from __future__ import annotations
 
 from typing import Sequence

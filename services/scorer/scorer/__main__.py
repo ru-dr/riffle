@@ -1,12 +1,4 @@
-"""The scorer process: model checks, the Pub/Sub consumer, health on 8080 and metrics on 9090.
-
-    python -m scorer               # run
-    python -m scorer healthcheck   # exit 0 if /healthz answers (for a local docker run)
-
-Fair shares: at most TENANT_MAX_IN_FLIGHT messages of one tenant are scored at once out of WORKERS; a tenant over
-its share has the message nacked and redelivered after the subscription's backoff, so one busy installation cannot
-hold every worker.
-"""
+"""The scorer process; `python -m scorer healthcheck` exits 0 if /healthz answers."""
 from __future__ import annotations
 
 import json
@@ -81,7 +73,7 @@ class Health:
 
 
 class Publisher:
-    """Publishes to the topics named in riffle-platform-settings (TOPIC_SCORE_RESULTS, TOPIC_SCORE_LOG)."""
+    """Publishes to the topics named by TOPIC_SCORE_RESULTS and TOPIC_SCORE_LOG."""
 
     def __init__(self, project: str, topics: dict[str, str]):
         from google.cloud import pubsub_v1
@@ -93,6 +85,8 @@ class Publisher:
 
 
 class FairShare:
+    """Caps one tenant's in-flight messages so a busy tenant cannot hold every worker."""
+
     def __init__(self, per_tenant: int):
         self.per_tenant, self.lock, self.busy = per_tenant, threading.Lock(), defaultdict(int)
 
@@ -171,8 +165,7 @@ def run():
         publisher=Publisher(project, {"score-results": env["TOPIC_SCORE_RESULTS"],
                                       "score-log": env["TOPIC_SCORE_LOG"]}),
         contracts=scoring.Contracts(), plans=plans.from_env(db), settings=settings.from_env(db),
-        # The top SHAP reasons of each ranked score, after it is stored and published (ADR 0034). EXPLAIN=false
-        # turns them off; they never change a score.
+        # SHAP reasons run after the score is stored and published; they never change a score.
         explainer=(explain.Explainer(db, timeout=float(env.get("EXPLAIN_TIMEOUT_SECONDS", "2")),
                                      top_k=int(env.get("EXPLAIN_TOP_K", str(explain.TOP_K))))
                    if env.get("EXPLAIN", "true").lower() != "false" else None))

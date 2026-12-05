@@ -1,15 +1,6 @@
-"""Running the outcome model (setup G, ADR 0023) exactly as training does.
+"""Running the outcome model exactly as training does.
 
-The model-running code below is copied from the training notebook
-(pipelines/training/outcome/pipeline.ipynb, source in experiments/notebook_build/pipeline_src.py:
-_flag, Encoder, Dense, apply_vector, apply_blend, member_scores, predict_bundle,
-prediction_columns, load_bundle). The notebook's file is a template and cannot be imported, so
-the code lives here; change it only together with the notebook. The engineered features come
-from pipelines/training/outcome_features.py (build_features), shared with training.
-
-A saved model folder (one variant: seen_repos or new_repos) holds meta.json (the feature list in
-order, category levels, calibration, blend) and, per seed, LightGBM, XGBoost and logistic
-regression files. No pickles.
+The model code is a copy of the training notebook's (tests/test_same_as_training.py checks it); change both together.
 """
 from __future__ import annotations
 
@@ -101,9 +92,7 @@ def apply_blend(Ps, th):
 
 
 def apply_post(P, post):
-    """Not in the notebook: the optional extra calibration of org_rules model.lifecycle.calibration (ADR 0037),
-    saved by the trainer in meta.json as post_calibration and applied by predict() after predict_bundle, which stays
-    the notebook's. The same code as riffle_scorer/bundle.py apply_post (tests/test_one_model_code.py)."""
+    """Optional per-outcome post-calibration from meta.json (not in the notebook); same as riffle_scorer.bundle."""
     if not post or post.get("method", "none") == "none":
         return P
     P = np.clip(np.asarray(P, dtype=float), 1e-9, 1 - 1e-9)
@@ -191,8 +180,6 @@ def load_bundle(path):
     return b
 
 
-# ---- the scorer's use of the above ----
-
 @dataclass(frozen=True)
 class Prediction:
     p_lands_clean: float
@@ -201,7 +188,7 @@ class Prediction:
     reasons: dict          # abandoned, duplicate, unwanted, ci_technical, unknown
     labels: dict           # bad, revert, hotfix, szz_bug
     features: dict         # the model's input row, name -> value, for the score log
-    matrix: object = None  # the encoded one-row frame the model read, for the explanation (scorer/explain.py)
+    matrix: object = None  # the encoded one-row frame the model read, for the explanation
 
 
 class Variant:
@@ -216,22 +203,20 @@ class Variant:
 
 
 def is_outside_contributor(row: dict) -> bool:
-    """The model was trained and is evaluated on outside contributors only: build_features' `outside` rule
-    (not a bot, not a confirmed maintainer; unknown counts as neither)."""
+    """The model covers outside contributors only: not a bot, not a confirmed maintainer (unknown counts as neither)."""
     hit = lambda c: np.nan_to_num(OF.flag(pd.Series([row.get(c)], dtype=object)))[0] == 1
     return not hit("author_is_bot") and not hit("author_confirmed_maintainer")
 
 
 def predict(variant: Variant, history: pd.DataFrame, row: dict) -> Prediction:
-    """Score one PR the way training scores it: the repo's earlier rows plus this row through
-    build_features (history only from PRs that closed before this one opened), then the model."""
+    """Score one PR as training does: earlier rows plus this row through build_features (point in time)."""
     if len(history):
         history = history[history["pr_number"] != row["pr_number"]]      # an earlier row of this PR (reopened)
     table = pd.concat([history, pd.DataFrame([row])], ignore_index=True) if len(history) else pd.DataFrame([row])
     d = OF.build_features(table)
     X = variant.bundle["encoder"].transform(d.iloc[[len(d) - 1]])
     P, R, B = predict_bundle(variant.bundle, X)
-    P = apply_post(P, variant.bundle["meta"].get("post_calibration"))      # ADR 0037; absent: P unchanged
+    P = apply_post(P, variant.bundle["meta"].get("post_calibration"))
     cols = prediction_columns(P, R, B).iloc[0]
     features = {c: _plain(X[c].iloc[0]) for c in variant.features}
     return Prediction(

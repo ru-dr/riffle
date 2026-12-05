@@ -1,14 +1,6 @@
-"""score-log messages to encrypted Parquet files, one per tenant and day per flush (ADR 0024).
+"""score-log messages to encrypted Parquet files, one per tenant and day per flush.
 
-Messages are held, unacknowledged, in a buffer per (tenant, date) and written when a buffer reaches BATCH_ROWS
-or its oldest message has waited FLUSH_SECONDS. A message is acknowledged only after its file is stored, so a
-crash or a failed write loses nothing: Pub/Sub delivers the messages again. Rows the writer can never store are
-acknowledged and counted:
-  invalid      the message breaks contracts/score_log.schema.json
-  duplicate    the same delivery_id twice in one file
-  tenant_gone  the tenant is being deleted or does not exist (its data is being deleted)
-If Postgres, KMS or the bucket fails, the batch is nacked and retried; after the subscription's
-max_delivery_attempts the messages go to the dead letter.
+A message is acknowledged only after its file is stored, so a failed write is redelivered, not lost.
 """
 from __future__ import annotations
 
@@ -24,7 +16,7 @@ from . import crypto, files
 
 log = logging.getLogger("scorelog_writer")
 
-ROWS = Counter("riffle_score_log_rows_total", "Score log rows handled (ADR 0024)", ["result"])
+ROWS = Counter("riffle_score_log_rows_total", "Score log rows handled", ["result"])
 FILES = Counter("riffle_score_log_files_total", "Score log files written")
 FAILURES = Counter("riffle_score_log_write_failures_total", "Batches not written (retried)")
 BUFFERED = Gauge("riffle_score_log_buffered_rows", "Rows held, waiting for their file")

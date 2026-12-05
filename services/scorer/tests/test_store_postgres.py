@@ -1,9 +1,4 @@
-"""score_results on a real Postgres with the real migrations, connected as a riffle_app login like the scorer in the
-cluster (row-level security on). Skipped unless SCORER_TEST_DATABASE_URL points at an empty database as an admin:
-
-    docker run -d --name pg -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres:17
-    SCORER_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:5432/postgres python -m pytest tests
-"""
+"""score_results on a real Postgres with row-level security; needs SCORER_TEST_DATABASE_URL (an empty admin DB)."""
 import json
 import os
 
@@ -43,7 +38,7 @@ def test_a_scored_pr_is_stored_once_and_read_back(db, message, tiny_model_dir):
     pub.sent.clear()
     assert s.handle(json.dumps(message).encode()) == "duplicate"      # read back from Postgres and republished
     assert [t for t, _, _ in pub.sent] == ["score-results"] and pub.sent[0][1] == first
-    # ...and are never stored in Postgres (ADR 0024).
+    # ...and are never stored in Postgres.
     assert db._run("48213", lambda c: c.execute("SELECT features FROM score_results WHERE delivery_id = %s",
                                                 (message["delivery_id"],)).fetchone()[0]) is None
 
@@ -74,7 +69,7 @@ def test_a_ranked_score_gets_its_explanation_under_row_level_security(db, messag
     attribution = db._run("48213", lambda c: c.execute("SELECT attribution FROM explanations WHERE delivery_id = %s",
                                                        ("explained-1",)).fetchone()[0])
     stored = db.get("48213", "explained-1")
-    assert attribution["final"]["rank"] == pytest.approx(stored["rank_score"], abs=1e-6)    # the full picture (ADR 0035)
+    assert attribution["final"]["rank"] == pytest.approx(stored["rank_score"], abs=1e-6)
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         db._run("48213", lambda c: c.execute("UPDATE explanations SET attribution = '{}' WHERE delivery_id = %s",
                                              ("explained-1",)))
@@ -103,7 +98,7 @@ def test_recent_scores_are_the_latest_per_other_pr(db, message):
     assert 0.4 in got and 0.2 not in got and 0.9 not in got     # PR 50's latest only; PR 51 is the one being scored
 
 
-# ---- history from mined_prs (ADR 0029): the tenant's rows and the public corpus, never another tenant's
+# ---- history from mined_prs: the tenant's rows and the public corpus, never another tenant's
 
 def insert_mined(admin, row, tenant):
     cols = ", ".join(f'"{c}"' for c in ["tenant_id", *row])
@@ -155,7 +150,7 @@ def test_a_pr_is_scored_with_its_history_from_postgres(db, message, mined, tiny_
     assert features["ah_n"] == 3 and features["ah_merged"] == 2      # PRs 10, 11 (tenant) and 12 (corpus)
 
 
-# ---- plans (migration 20261204000001): read as the tenant through plan_entitlements
+# ---- plans: read as the tenant through plan_entitlements
 
 def test_a_tenants_plan_and_its_ranked_repos_come_from_postgres(db):
     import psycopg
@@ -186,7 +181,7 @@ def test_a_tenant_with_no_row_is_on_free(db):
     assert p.plan == "free" and p.max_repos == 5 and p.ranked_repos == ()
 
 
-# ---- settings (migration 20261207000001, ADR 0036): the tenant's own row, its repos turned off
+# ---- settings: the tenant's own row, its repos turned off
 
 def test_a_tenants_settings_and_repos_turned_off_come_from_postgres(db):
     import psycopg

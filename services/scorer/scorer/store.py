@@ -1,9 +1,4 @@
-"""score_results in Postgres (infra/db/migrations): one row per delivery, append-only.
-
-The scorer connects through the Cloud SQL Proxy sidecar (127.0.0.1:5432) as its IAM login, a member of riffle_app,
-so row-level security applies: every transaction sets app.tenant_id first, and a forgotten tenant sees and writes
-nothing. delivery_id is the key, so a redelivered message finds its row and is not scored twice.
-"""
+"""score_results in Postgres: one row per delivery_id, append-only, under row-level security per tenant."""
 from __future__ import annotations
 
 import json
@@ -14,7 +9,7 @@ from datetime import timezone
 COLUMNS = ("delivery_id", "tenant_id", "repo", "pr_number", "head_sha", "trigger", "p_lands_clean",
            "p_lands_after_rework", "p_goes_nowhere", "rank_score", "rank_mode", "rank_band", "model_version",
            "miner_version", "layer_weight", "predictions", "explanation", "unranked_reason", "scored_at")
-# The features column stays null: the model's inputs go to the score log, not Postgres (ADR 0024).
+# The features column stays null: the model's inputs go to the score log, not Postgres.
 JSON_COLUMNS = ("predictions",)
 
 INSERT = (f"INSERT INTO score_results ({', '.join(COLUMNS)}) VALUES ({', '.join(['%s'] * len(COLUMNS))}) "
@@ -30,8 +25,6 @@ SELECT rank_score FROM (
 ) latest ORDER BY scored_at DESC LIMIT %s
 """
 
-# One explanation per ranked score (contracts/explanation.schema.json, ADR 0034); the llm_* columns are the
-# explainer's and start null.
 EXPLANATION_COLUMNS = ("delivery_id", "tenant_id", "repo", "pr_number", "model_version", "explains", "method",
                        "reasons", "attribution", "created_at")
 INSERT_EXPLANATION = (f"INSERT INTO explanations ({', '.join(EXPLANATION_COLUMNS)}) "
@@ -109,7 +102,7 @@ def _record(row) -> dict:
 def from_env() -> Store:
     host, port = os.environ.get("DB_HOST", "127.0.0.1"), os.environ.get("DB_PORT", "5432")
     user, db = os.environ["DB_USER"], os.environ["DB_NAME"]
-    password = os.environ.get("DB_PASSWORD", "")      # empty in the cluster: the proxy logs in with IAM
+    password = os.environ.get("DB_PASSWORD", "")      # empty for IAM auth through a proxy
     from psycopg.conninfo import make_conninfo
     return Store(make_conninfo(host=host, port=port, user=user, dbname=db, password=password or None,
                                sslmode=os.environ.get("DB_SSLMODE", "disable")))

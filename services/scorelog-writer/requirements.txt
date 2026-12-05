@@ -1,5 +1,4 @@
-# pyarrow has the training image's version (infra/docker/outcome-training/requirements.txt), so training reads
-# these files with the library that wrote them.
+# pyarrow is pinned to the training image's version.
 pyarrow==25.0.1
 cryptography==50.0.2
 google-cloud-kms==3.19.0

@@ -1,11 +1,4 @@
-"""The score-log writer process: reads score-log, writes encrypted Parquet, health on 8080, metrics on 9090.
-
-    python -m scorelog_writer               # run
-    python -m scorelog_writer read <gs://bucket/score_log/...parquet.enc>   # decrypt one file to stdout (as CSV)
-
-On SIGTERM it stops pulling, writes every held batch, then exits, so a rollout loses nothing; anything not
-acknowledged is delivered again.
-"""
+"""The score-log writer process; `python -m scorelog_writer read gs://...` decrypts one file to CSV."""
 from __future__ import annotations
 
 import json
@@ -115,7 +108,6 @@ def run():
 
     subscriber = pubsub_v1.SubscriberClient()
     path = subscriber.subscription_path(env["PUBSUB_PROJECT_ID"], env["SUBSCRIPTION_SCORE_LOG_WRITER"])
-    # Enough messages in hand to fill several files; the client keeps extending their deadlines while held.
     future = subscriber.subscribe(path, callback, flow_control=pubsub_v1.types.FlowControl(
         max_messages=int(env.get("MAX_HELD_MESSAGES", "5000")), max_lease_duration=600))
     ready.set()

@@ -1,6 +1,4 @@
-"""A tiny model folder in the exact format the training notebook saves (save_bundle in
-pipelines/training/outcome/experiments/notebook_build/pipeline_src.py), trained in a second on random rows, so the
-scorer's loading and scoring run in tests without the real model (89 MB, not in git)."""
+"""A tiny model folder in the training notebook's saved format, trained in a second on random rows."""
 from __future__ import annotations
 
 import json

@@ -1,21 +1,7 @@
 """The models in service, from the MLflow registry, kept in memory.
 
-Which model scores a repo (the same rule as services/trainer and riffle_scorer.registry):
-  1. The repo's own model, `riffle-outcome-{owner}-{repo}@champion`, if it is registered: the global model
-     continued on that repo's PRs by the trainer (paid plans). Its `seen_repos` bundle is the one fitted on the repo.
-  2. Otherwise the global model, `riffle-outcome-setup-g@champion`, with its `new_repos` bundle, whose calibration was
-     fitted on repos it had not seen (ADR 0001: global first).
-
-The global model is checked every CHECK_SECONDS in the background, so it is loaded before the first PR. A repo model
-is looked up when that repo's first PR arrives and again once CHECK_SECONDS have passed; at most MAX_REPO_MODELS are
-kept, the least recently used dropped first. A new version is loaded beside the old one and swapped in one step, so a
-request always sees one whole model (one pinned model_version). If MLflow cannot be reached or a version does not
-load, the loaded one stays in service, and a repo with no loaded model of its own is scored by the global model
-(fail open).
-
-A version's files are found by their meta.json, whatever the layout: register_model.py and the trainer register a
-folder holding seen_repos/ and new_repos/ (a repo model holds seen_repos/ only). They come through the MLflow server
-(--serve-artifacts), so the scorer needs no access to the models bucket.
+A repo's own model (its @champion) scores it when registered, else the global model. A new version is swapped in
+one step, so a request always sees one whole model; if MLflow fails, the loaded model stays in service.
 """
 from __future__ import annotations
 
@@ -47,8 +33,7 @@ class Loaded:
 
 
 def model_name(repo: str, template: str) -> str:
-    """acme-corp/payments -> riffle-outcome-acme-corp-payments: the name the trainer registers a repo model under
-    (services/trainer/riffle_trainer/publish.py), so anything MLflow dislikes becomes a hyphen in the same way."""
+    """acme-corp/payments -> riffle-outcome-acme-corp-payments, the name the trainer registers a repo model under."""
     owner, _, name = repo.partition("/")
     slug = lambda s: re.sub(r"[^A-Za-z0-9_.-]+", "-", s.strip()).strip("-").lower()  # noqa: E731
     return template.format(owner=slug(owner), repo=slug(name), slug=slug(repo.replace("/", "-")))
@@ -106,8 +91,7 @@ class ModelStore:
                                                    tracking_uri=self._tracking_uri)
 
     def _load(self, name: str, mv, variant: str, source: str) -> Loaded:
-        """Download one version's bundle and load it. Tries <source>/<variant> first (one bundle, not both); falls
-        back to the whole version and picks by meta.json: variant, then new_repos, then seen_repos."""
+        """Download one version's bundle (<source>/<variant> first, else the whole version) and load it."""
         dst = tempfile.mkdtemp(prefix=f"model-{mv.version}-", dir=self.cache_dir)
         try:
             src = mv.source.rstrip("/")

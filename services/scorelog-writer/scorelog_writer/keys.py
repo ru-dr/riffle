@@ -1,11 +1,6 @@
-"""Each tenant's data key: kept in Postgres (tenant_keys) wrapped by the KMS key tenant-kek, unwrapped in
-memory for CACHE_SECONDS (ADR 0028).
+"""Each tenant's data key: stored in Postgres (tenant_keys) wrapped by KMS, cached unwrapped in memory.
 
-The tenant workflow (ADR 0025) is meant to make the key at install. Until it exists, and in case a key is
-missing, the first writer that needs one makes it: a new random key, wrapped by KMS with the tenant id as
-context, inserted with ON CONFLICT DO NOTHING and read back, so two writers racing end with the same key.
-Keys are made only for tenants that are active or suspended: a tenant being deleted, or gone, gets none and
-its rows are dropped (its data is being deleted anyway).
+A missing key is made on first use; ON CONFLICT DO NOTHING plus a read-back makes racing writers agree.
 """
 from __future__ import annotations
 
@@ -26,7 +21,7 @@ def context(tenant_id: str) -> bytes:
 
 
 class Kms:
-    """Wraps and unwraps with the KMS key tenant-kek (TENANT_KEK_ID)."""
+    """Wraps and unwraps with the KMS key named by TENANT_KEK_ID."""
 
     def __init__(self, kek_name: str, client=None):
         self.kek_name = kek_name
@@ -92,8 +87,7 @@ class KeyStore:
         self._lock = threading.Lock()
 
     def data_key(self, tenant_id: str) -> bytes | None:
-        """The tenant's plain data key; None when the tenant is being deleted or does not exist. Raises when
-        Postgres or KMS cannot be reached: the rows then wait in the queue (ADR 0025)."""
+        """The tenant's plain data key, or None when the tenant is being deleted or gone. Raises if unreachable."""
         with self._lock:
             hit = self._cache.get(tenant_id)
             if hit and self.now() - hit[0] < self.cache_seconds:

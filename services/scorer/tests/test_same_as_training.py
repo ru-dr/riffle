@@ -1,9 +1,4 @@
-"""The scorer runs the model with the training notebook's own code and library versions.
-
-predict.py holds a copy of the notebook's model-running functions (the notebook source is a template that cannot be
-imported). These tests fail if the copy and the notebook drift apart, or if the scorer's model libraries stop
-matching the training image's.
-"""
+"""predict.py's model code matches the training notebook's, and the model library pins match the training image's."""
 import ast
 import re
 
@@ -15,8 +10,7 @@ FUNCTIONS = ("_flag", "apply_vector", "apply_blend", "member_scores", "predict_b
              "load_bundle")
 METHODS = {"Encoder": ("transform",), "Dense": ("_log", "transform", "from_dict")}
 CONSTANTS = ("REASONS", "CLOSE_NAME", "BINARY_TASKS", "MEMBERS", "CATEGORICAL")
-# The one deliberate difference: the scorer's Encoder takes the feature list from the model's meta.json instead of
-# the notebook's FEATURES constant, so a model always reads the columns it was trained on, in its order.
+# The one deliberate difference: the scorer's Encoder reads the feature list from meta.json.
 KNOWN = [("Encoder(meta[\"categorical_levels\"])", "Encoder(meta[\"features\"], meta[\"categorical_levels\"])"),
          ("for c in FEATURES:", "for c in self.features:")]
 

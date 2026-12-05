@@ -1,12 +1,10 @@
-"""riffle_scorer: the at-open outcome model library (ADR 0023) the trainer builds on: bundle loading and scoring
-(bundle.py) and champion resolution (registry.py). Not the deployed scorer, which is services/scorer/scorer/."""
+"""The outcome model library the trainer imports: bundle loading (bundle.py) and champion resolution (registry.py)."""
 import os
 import sys
 
 __version__ = "1.0.0"
 
-# outcome_features.py is the feature code shared with training. The image copies it next to this package; a
-# checkout has it in pipelines/training/, so add that when it is not already importable.
+# In a checkout, outcome_features.py lives in pipelines/training/.
 if "outcome_features" not in sys.modules:
     try:
         import outcome_features  # noqa: F401

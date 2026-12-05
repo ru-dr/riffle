@@ -1,10 +1,4 @@
-"""Encrypting a tenant's file with its data key (ADR 0028).
-
-    file = MAGIC (5 bytes) | nonce (12 bytes) | AES-256-GCM ciphertext and tag
-
-The object's name is the GCM associated data, so a file cannot be moved to another tenant's or day's path
-and still decrypt. Without the tenant's data key (deleted with the tenant) the file is unreadable.
-"""
+"""Per-tenant file encryption: MAGIC | nonce | AES-256-GCM, with the object name as associated data."""
 from __future__ import annotations
 
 import os
@@ -22,8 +16,7 @@ def encrypt(data: bytes, key: bytes, object_name: str) -> bytes:
 
 
 def decrypt(blob: bytes, key: bytes, object_name: str) -> bytes:
-    """Raises ValueError for a file in another format, and cryptography's InvalidTag for a wrong key, a
-    changed file or a file read under another name."""
+    """Raises ValueError for another format, InvalidTag for a wrong key, changed file or other name."""
     if not blob.startswith(MAGIC):
         raise ValueError("not a Riffle encrypted file")
     nonce = blob[len(MAGIC):len(MAGIC) + NONCE]

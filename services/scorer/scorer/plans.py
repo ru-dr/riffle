@@ -1,14 +1,6 @@
-"""The tenant's plan and what it may use, read from Postgres and cached per tenant for CACHE_SECONDS.
+"""The tenant's plan entitlements (view plan_entitlements), read from Postgres and cached per tenant.
 
-What each plan gets is defined once, in the view plan_entitlements (infra/db/migrations/20261204000001_tenant_plan.sql);
-the scorer reads it, it does not repeat it:
-  free  the global model only; of the repos turned on (repos.enabled, ADR 0036), the first 5 that had a PR ranked (then
-        the earliest added) are ranked, the others are unranked with reason
-        plan_limit (stored and shown, never hidden)
-  pro   the repo's own model when one is registered; every repo ranked
-
-A tenant with no row (not registered yet) is on free. Fail open: when the plan cannot be read, the PR is scored as on
-free with the global model and no repo limit, and the next message tries the read again (a failure is not cached).
+Fail open: an unreadable plan scores as free with the global model and no repo limit.
 """
 from __future__ import annotations
 
@@ -20,7 +12,6 @@ from dataclasses import dataclass
 
 log = logging.getLogger("scorer.plans")
 
-# The tenant's entitlements and, when its plan caps repos, the repos inside the cap (earliest added first).
 QUERY = """
 SELECT e.plan, e.repo_model, e.max_repos,
        CASE WHEN e.max_repos IS NULL THEN NULL ELSE ARRAY(

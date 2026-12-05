@@ -1,27 +1,7 @@
 """One PrFeatures message in, one score_results row and two messages out (ScoreResult, ScoreLog).
 
-    parse and check  ->  already stored? publish what is stored  ->  score (or unranked with a reason)
-                     ->  store (Postgres, key delivery_id)  ->  publish score-results and score-log
-
-Fail open: a PR is always stored and published, ranked or unranked with a reason. Unranked reasons:
-  invalid_input            the row breaks its contract, or was made by a miner version the model was not trained with
-  not_outside_contributor  a bot or a confirmed maintainer: the model is trained and evaluated on outside contributors
-  repo_disabled            an admin turned the repository off on the dashboard's Settings page (settings.py, ADR 0036)
-  plan_limit               the tenant's plan ranks fewer repos than it installed on, and this repo is not among them
-                           (plans.py; the free plan ranks the 5 earliest added of the repos turned on)
-  model_unavailable        no model loaded (none registered yet, or MLflow never answered)
-  scoring_failed           scoring raised on MAX_ATTEMPTS deliveries in a row (until then the message is retried)
-Ranked PRs get the tenant's ranking mode and band cut-offs (settings.py; the defaults when none are saved or they
-cannot be read). Settings never change the model's inputs, only rank_score's formula and the band.
-The message is stored before it is published, so a crash in between republishes the stored row on redelivery, never
-a second score. The model's inputs are not stored in Postgres (ADR 0024: feature vectors would grow the transactional
-store without bound); they go only to the score log. So a republished score sends its ScoreResult again but not its
-score log row, which is counted in riffle_score_log_dropped_total like any other lost log row.
-
-After a ranked merge_first score is stored and published, its top SHAP reasons are written to the explanations table
-(scorer/explain.py, ADR 0034), time-boxed; a failure there is logged and never changes the score or the message's
-acknowledgement. The LLM is never called here, and ScoreResult.explanation stays null: the reasons live in their own
-table, shown only on the dashboard (ADR 0020).
+Fail open: a PR is always stored and published, ranked or unranked with a reason. The row is stored before it is
+published, so a redelivery republishes the stored row instead of scoring twice.
 """
 from __future__ import annotations
 
@@ -41,7 +21,7 @@ from .models import REPO
 log = logging.getLogger("scorer")
 
 MAX_ATTEMPTS = 3
-SCORE_LOG_DROPPED = Counter("riffle_score_log_dropped_total", "Score log rows not published (ADR 0024)")
+SCORE_LOG_DROPPED = Counter("riffle_score_log_dropped_total", "Score log rows not published")
 IDS = ("delivery_id", "tenant_id", "repo", "pr_number", "head_sha", "action")
 
 
@@ -82,7 +62,7 @@ def utcnow() -> str:
 
 
 def same_major(a: str | None, b: str | None) -> bool:
-    """A miner MAJOR version changes the columns or their meaning (pipelines/ingestion/repo_miner/version.py)."""
+    """A miner MAJOR version changes the columns or their meaning."""
     return a is None or b is None or a.split(".")[0] == b.split(".")[0]
 
 
@@ -96,8 +76,7 @@ class Scorer:
         self.explainer = explainer      # scorer/explain.Explainer, or None: no reasons are written
 
     def handle(self, data: bytes, delivery_attempt: int | None = None) -> str:
-        """Returns what happened (ranked, an unranked reason, duplicate, dropped). Raises Retry to be redelivered;
-        any other exception (store or Pub/Sub down) also means: not done, redeliver."""
+        """Returns ranked, an unranked reason, duplicate or dropped. Any exception means: redeliver."""
         try:
             msg = json.loads(data)
         except ValueError:
@@ -120,7 +99,7 @@ class Scorer:
         explain_with = record.pop("explain_with", None)     # (variant, encoded row): never stored or published
         if self.store.insert(record):
             self.publish(record, features=features or {})
-            # The reasons are SHAP weights on the merge_first formula (explain.py), so a risk_first score gets none.
+            # The reasons are SHAP weights on the merge_first formula, so a risk_first score gets none.
             if self.explainer is not None and explain_with is not None and record["unranked_reason"] is None \
                     and record["rank_mode"] == "merge_first":
                 self.explainer.run(record, explain_with[0], explain_with[1], features or {})    # never raises
@@ -181,9 +160,7 @@ class Scorer:
         return record
 
     def publish(self, record: dict, features: dict | None):
-        """score-results must be stored by Pub/Sub, or the message is redelivered. score-log is never on the scoring
-        path (ADR 0024): if it fails the score still goes out, and riffle_score_log_dropped_total counts the loss.
-        features None (a republished score: its inputs are not stored) sends no score log row and counts it."""
+        """score-results must be published or the message is redelivered; a lost score-log row is only counted."""
         attrs = {"delivery_id": record["delivery_id"], "tenant_id": record["tenant_id"]}
         result = self.publisher.publish("score-results", score_result(record),
                                         {**attrs, "schema": f"score_result/{self.contracts.version['score_result']}"})

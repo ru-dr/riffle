@@ -48,7 +48,7 @@ def test_a_full_batch_is_written_encrypted_and_then_acknowledged(setup, validato
 
 
 def test_flat_columns_rebuild_the_message(setup):
-    """Columns are the message's JSON Pointers (ADR 0012), so contracts/flatten.py's unflatten rebuilds it."""
+    """Columns are the message's JSON Pointers, so unflatten rebuilds it."""
     import json
     w, db, kms, bucket, clock, ks = setup
     for i in range(3):

@@ -1,23 +1,4 @@
-"""
-registry.py - which model scores this repo, and where its files are.
-
-A repo on a paid plan has its own registered model: the global model recalibrated on that repo's own scores and
-retrained as outcomes mature, with `@champion` on the version in service. A repo without one falls back to the
-global model. Both come from the MLflow registry at MLFLOW_TRACKING_URI.
-
-Downloads are cached on disk by model name and version, so a restart or a second request reuses the files; a
-version is immutable, so a cached copy never goes stale. What can change is which version `@champion` points at,
-so the alias is resolved again every CHAMPION_TTL seconds.
-
-Settings, all optional except the tracking URI:
-  MLFLOW_TRACKING_URI      the registry, e.g. http://mlflow:5000
-  RIFFLE_MODEL_TEMPLATE    per-repo model name; default riffle-outcome-{owner}-{repo}
-  RIFFLE_GLOBAL_MODEL      fallback model name; default riffle-outcome-setup-g
-  RIFFLE_MODEL_ALIAS       default champion
-  RIFFLE_MODEL_CACHE       default /var/cache/riffle/models
-  RIFFLE_BUNDLE            force a bundle (seen_repos or new_repos) instead of the rule below
-  RIFFLE_CHAMPION_TTL      seconds between alias lookups; default 300
-"""
+"""Which MLflow model scores a repo (its own @champion, else the global one), downloaded and cached on disk."""
 from __future__ import annotations
 
 import os
@@ -99,8 +80,7 @@ class Registry:
         return version
 
     def download(self, name: str, version: str) -> tuple[str, bool]:
-        """The version's files, from the cache when they are already there. A version never changes, so a cached
-        copy is never stale; the marker file is written last, so an interrupted download is fetched again."""
+        """The version's files, from the cache if complete; the marker is written last so partial downloads retry."""
         target = os.path.join(self.cache_dir, re.sub(r"[^A-Za-z0-9_.-]+", "-", name), version)
         done = os.path.join(target, ".complete")
         if os.path.isfile(done):
@@ -133,11 +113,7 @@ class Registry:
 
     @staticmethod
     def discover(base: str) -> dict:
-        """{bundle name: folder} for every bundle under a downloaded version, wherever the registry put it.
-
-        A version downloads as the notebook saved it (seen_repos/ and new_repos/), sometimes nested one level
-        under the artifact path, and a recalibrated tenant model may be a single bundle at the top. Rather than
-        assume, look for the meta.json files."""
+        """{bundle name: folder} for every meta.json under a downloaded version, at any depth."""
         found = {}
         for root, dirs, files in os.walk(base):
             if "meta.json" in files:
@@ -146,12 +122,7 @@ class Registry:
         return found
 
     def bundle_name(self, resolved: Resolved) -> str:
-        """Which bundle inside the folder to score with.
-
-        A tenant model was fitted on that repo, so its seen_repos bundle is the calibrated one; the global model
-        meets most repos for the first time, so its new_repos bundle, whose calibration was fitted on repos it had
-        not seen, is the honest one. RIFFLE_BUNDLE overrides, and a version holding one bundle is used as it is.
-        """
+        """seen_repos for a tenant model, new_repos for the global one; RIFFLE_BUNDLE overrides."""
         found = self.discover(resolved.path)
         if not found:
             raise ModelNotAvailable(f"{resolved.name} version {resolved.version} has no meta.json")

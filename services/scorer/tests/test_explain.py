@@ -1,5 +1,4 @@
-"""The top SHAP reasons of a ranked score (scorer/explain.py, ADR 0034): exact for the LightGBM member, written only
-after the score is stored and published, and never able to change or hold up a score."""
+"""SHAP reasons of a ranked score: written after the score is stored, never able to change or hold it up."""
 import copy
 import json
 import threading
@@ -123,7 +122,7 @@ def test_every_template_names_a_model_input():
     assert set(explain.TEMPLATES) <= set(OF.FEATURES)
 
 
-# ------------------------------------------------------------------ the full attribution (ADR 0035)
+# ---- the full attribution
 
 PARTS = ("rank", *explain.OUTCOMES)
 

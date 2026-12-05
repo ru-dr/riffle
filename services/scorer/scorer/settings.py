@@ -1,16 +1,6 @@
-"""The tenant's own ranking settings and its repositories turned off, read from Postgres and cached per tenant.
+"""The tenant's ranking settings and disabled repos, read from Postgres and cached per tenant.
 
-An admin edits them on the dashboard's Settings page (services/app, ADR 0036). They live in two places:
-  tenant_settings.config  an org_config document (contracts/org_config.schema.json) with the keys the scorer honours:
-                          ranking.mode, rank_bands.percentile.senior_recommended_top_fraction and
-                          review_first_top_fraction, rank_bands.min_scored_prs
-  repos.enabled           false: the repo's PRs are still scored, stored and shown, unranked with reason repo_disabled
-
-Settings only order and band the queue; they never change what the model sees (that is org_rules, ADR 0019).
-
-Fail open: no row, a document that breaks the schema or its code checks, or a failed read all give the defaults
-(org_config's defaults, with no repo turned off), so a PR is always scored. A failed read is not cached, so the next
-message tries again; an invalid document is cached like a valid one (it does not change until it is saved again).
+Fail open: a missing, invalid or unreadable document gives the defaults, so a PR is always scored.
 """
 from __future__ import annotations
 
@@ -27,7 +17,6 @@ from . import ranking
 
 log = logging.getLogger("scorer.settings")
 
-# One row whatever is stored: the settings document (or null) and the repos turned off.
 QUERY = """
 SELECT (SELECT s.config FROM tenant_settings s WHERE s.tenant_id = %s) AS config,
        ARRAY(SELECT r.full_name FROM repos r WHERE r.tenant_id = %s AND NOT r.enabled ORDER BY r.full_name)
@@ -71,7 +60,7 @@ def from_config(config, validator: jsonschema.protocols.Validator | None) -> Set
         review_top=float(pct.get("review_first_top_fraction", DEFAULTS.review_top)),
         min_scores=int(bands.get("min_scored_prs", DEFAULTS.min_scores)),
     )
-    # Checks the schema cannot express (org_config x-riffle-code-checks), and what this scorer builds.
+    # Checks the schema cannot express.
     if out.senior_top > out.review_top:
         raise ValueError("senior_recommended_top_fraction is above review_first_top_fraction")
     if bands.get("mode", "percentile") != "percentile":

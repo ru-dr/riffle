@@ -1,32 +1,7 @@
-"""Why a PR ranks where it does: the top SHAP reasons for one score (contracts/explanation.schema.json, ADR 0034).
+"""Why a PR ranks where it does: top SHAP reasons and the full attribution of one stored score.
 
-Off the scoring path. Scorer.handle calls `Explainer.run` only after the score is stored and published; anything that
-goes wrong here is logged and counted, and the score is unchanged. The work is time-boxed (EXPLAIN_TIMEOUT_SECONDS):
-past it the scorer moves on and the row, if it is still written, arrives late.
-
-What is explained: the LightGBM outcome member of the blend, with LightGBM's exact TreeSHAP (`pred_contrib=True`),
-averaged over the bundle's seeds, the method of pipelines/training/outcome/shap_report.py. It runs on exactly the
-encoded row the score used (point in time: the same build_features output, no second read). The XGBoost and
-logistic-regression members and the calibration are not included, so the reasons approximate the blend.
-
-Each class's raw score is additive in the features, so the contribution of feature f to the rank (merge_first,
-rank_score = p_clean + 0.6 x p_rework) is taken on the softmax margins against 'goes nowhere':
-    weight_f = (c_clean - c_nowhere) + 0.6 x (c_rework - c_nowhere)
-Positive raises the rank (more likely to land), negative lowers it.
-
-Besides the top reasons, the row carries the full attribution (ADR 0035): the rank and the three outcome probabilities
-taken apart, feature by feature, from a base value to the stored score. SHAP is additive in the softmax margins, not in
-the probabilities, so the margins are walked in a straight line from the base (LightGBM's expected margins, the bias
-column of pred_contrib) to this PR's margins, and each feature is credited with the probability change along its own
-part of the step (integrated gradients of the softmax, which add up to the whole change). Then:
-
-    base + features (the top 20, then "other N") = the LightGBM member's output
-    + blend (the XGBoost and logistic-regression members and the calibration, one honest remainder) = the stored score
-
-so the parts add up exactly to the rank the queue shows, and to each stored probability. The score is never touched:
-it is read from the stored record.
-
-The LLM is never called here; the optional summary is the explainer's (services/explainer).
+Off the scoring path: runs after the score is stored and published, time-boxed, and never changes the score.
+SHAP is taken on the LightGBM outcome member; the other members and calibration appear as one "blend" remainder.
 """
 from __future__ import annotations
 
@@ -55,11 +30,9 @@ PATH_STEPS = 64           # midpoint steps of the straight path from the base ma
 EXPLAINS, METHOD = "rank_score", "lgb_tree_shap"
 OUTCOMES = ("p_lands_clean", "p_lands_after_rework", "p_goes_nowhere")    # the outcome model's class order
 
-# Plain-language labels for the inputs a maintainer meets most. The value is shown after the label, formatted by
-# kind; an unknown value is shown as "unknown" (null is not 0). Anything else gets the generic line.
-#   kind: count | pct (a 0-1 share) | days | hours | lines | bool | num | text
+# Plain-language labels: (label, kind), kind in count | pct | days | hours | lines | bool | num | text.
 TEMPLATES: dict[str, tuple[str, str]] = {
-    # the author's history in this repo (outcome_features.py, ah_*)
+    # the author's history in this repo
     "ah_n": ("Earlier PRs by this author in this repo", "count"),
     "ah_merged": ("Earlier PRs by this author that were merged here", "count"),
     "ah_nowhere": ("Earlier PRs by this author that went nowhere here", "count"),
@@ -181,11 +154,7 @@ def contributions(variant, X) -> np.ndarray:
     return shap_with_bias(variant, X)[0]
 
 
-# ------------------------------------------------------------------ the full attribution (ADR 0035)
-
-# Feature groups for the dashboard's flow chart, after the feature families of the miner's ARCHITECTURE.md (section 5)
-# and outcome_features.py's engineered history. First match wins. Every model input has a group (tests/test_explain.py
-# checks); "other" is only for an input a later model adds before this table knows it.
+# Feature groups for the dashboard; first match wins.
 GROUPS = {
     "size": "Size and spread of the change",
     "tests": "Tests",
@@ -228,11 +197,9 @@ def _softmax(m: np.ndarray) -> np.ndarray:
 
 
 def probability_contributions(S: np.ndarray, bias: np.ndarray, steps: int = PATH_STEPS) -> np.ndarray:
-    """(k, 3): the change of each class probability credited to each feature, on the straight path of the margins from
-    `bias` to `bias + S.sum(0)`: the integral of the softmax's Jacobian times the feature's own margin step. The rows
-    add up to softmax(end) - softmax(bias); the small quadrature remainder is spread over the features in proportion
-    to their size, so the sum is exact. Each row sums to 0 over the classes: a feature moves probability between the
-    outcomes, it does not create any."""
+    """(k, 3): each feature's share of the probability change along the straight margin path (integrated gradients).
+
+    The quadrature remainder is spread over the features so rows add up exactly to softmax(end) - softmax(bias)."""
     D = S.sum(axis=0)
     J = np.zeros((3, 3))
     for t in (np.arange(steps) + 0.5) / steps:
@@ -280,9 +247,9 @@ def feature_part(feature: str, value, c: np.ndarray) -> dict:
 
 
 def attribution(variant, X, features: dict, record: dict, top_n: int = TOP_FEATURES) -> dict | None:
-    """The full attribution of one stored score (contracts/explanation.schema.json, attribution), or None when the
-    record has no rank or probabilities. Values are rounded to 6 places and the blend remainder is taken on the
-    rounded parts, so base + features + other + blend equals the stored rank and each stored probability exactly."""
+    """The full attribution of one stored score, or None without rank or probabilities.
+
+    The blend remainder uses rounded parts, so base + features + other + blend equals the stored values exactly."""
     final = np.array([np.nan if record.get(k) is None else record[k] for k in OUTCOMES], dtype=float)
     rank = record.get("rank_score")
     if rank is None or not np.all(np.isfinite(final)):
@@ -315,8 +282,7 @@ def attribution(variant, X, features: dict, record: dict, top_n: int = TOP_FEATU
         "other": other,
         "blend": blend,
         "groups": groups,
-        # Every input's part of the rank, compact (parallel arrays, largest |part| first), so the dashboard can draw
-        # all of them. Values are not repeated here: only the top features carry theirs (ADR 0024, ADR 0035).
+        # Every input's part of the rank as parallel arrays, largest first; values only on the top features.
         "all": {"feature": [names[i] for i in order], "group": [group_of(names[i]) for i in order],
                 "rank": [_r(w[i]) for i in order]},
         "n_features": len(names),
