@@ -110,10 +110,10 @@ other services on the host.
 ## Requirements
 
 **Cloud:** a Google Cloud project with billing, and an account that owns it. On your machine: `git`, `gcloud` with
-`gke-gcloud-auth-plugin`, `terraform` 1.9 or later, `kubectl`, `python3` and `openssl`. The GitHub CLI `gh` is
+`gke-gcloud-auth-plugin`, `terraform` 1.9 or later, `kubectl` and Go 1.22 or later (`./setup.sh` builds the setup
+wizard, `tools/setup`, on first run). The GitHub CLI `gh` is
 optional: with it the setup sets the repository variables and runs the image build for you; without it, it tells
-you what to click. [`gum`](https://github.com/charmbracelet/gum) is optional and makes the prompts nicer. Linux and
-macOS are supported.
+you what to click. Linux and macOS are supported.
 
 **Local:** Docker with Compose (or Podman with `podman compose`), Go 1.21 or later (it fetches the toolchain the
 code needs), Python 3.12 or [uv](https://docs.astral.sh/uv/) (which fetches it), Bun 1.3, `make` and `openssl`.
@@ -209,7 +209,7 @@ services/    the deployable services, one README each
 
 ## Documentation
 
-Each directory's README is the reference for what it holds; the documentation site lives in `site/`.
+Each directory's README is the reference for what it holds. The documentation site (quickstart, self-hosting, model, operations) is built from `site/` and published at https://riffle.vercel.app/docs.
 
 ## License
 
