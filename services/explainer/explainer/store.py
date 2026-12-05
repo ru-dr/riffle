@@ -1,5 +1,4 @@
-"""explanations and tenants in Postgres, as a riffle_app login: every transaction sets app.tenant_id first, so
-row-level security limits each read and write to the one installation (ADR 0025)."""
+"""explanations and tenants in Postgres; every transaction sets app.tenant_id first (row-level security)."""
 from __future__ import annotations
 
 import os
@@ -11,8 +10,7 @@ SELECT e.delivery_id, e.tenant_id, e.repo, e.pr_number, e.model_version, e.reaso
   FROM explanations e WHERE e.delivery_id = %s
 """
 OPTED_IN = "SELECT ai_review FROM tenants WHERE tenant_id = %s"
-# Only the llm_* columns. A first summary is written once: a second writer finds llm_summary set and changes
-# nothing. "Regenerate" (a person asked for a new one) replaces it.
+# Written once: a second writer finds llm_summary set and changes nothing; REPLACE is for "Regenerate".
 SAVE = """
 UPDATE explanations SET llm_summary = %s, llm_checklist = %s, llm_model = %s, llm_at = now()
  WHERE delivery_id = %s AND llm_summary IS NULL

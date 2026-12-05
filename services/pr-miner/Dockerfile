@@ -1,19 +1,12 @@
-# pr-miner: turns each PR event into a mined_dataset row with the repo miner's own code (ADR 0027). Build from the
-# repo root, because it needs the miner and the contracts:
-#
-#   docker build -f services/pr-miner/Dockerfile -t riffle-pr-miner .
-#
-# The miner is copied as source (pipelines/ingestion/repo_miner, without its tests, docs and clones), so the row is
-# made by exactly the code the training rows were made with.
+# Build from the repo root: docker build -f services/pr-miner/Dockerfile -t riffle-pr-miner .
+# The repo miner is copied as source so live rows are made by the same code as the training rows.
 FROM python:3.12-slim-bookworm
 
 # git: the miner reads the repo copy with it.
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# HOME and the working directory are /tmp: the root filesystem is read-only in the cluster and /tmp (an emptyDir)
-# is the one writable place, also for the repo copies (CACHE_DIR). git refuses repos owned by another uid unless
-# told; the cache is the service's own.
+# /tmp is the only writable place on a read-only root filesystem; the repo cache is the service's own, so safe.directory=*.
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HOME=/tmp \
     PYTHONPATH=/app:/app/repo_miner CONTRACTS_DIR=/app/contracts CACHE_DIR=/tmp/pr-miner \
     RIFFLE_NO_DOTENV=1 RIFFLE_NO_AUTO_UPDATE=1 RIFFLE_NO_DOCTOR=1 \

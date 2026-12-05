@@ -1,13 +1,6 @@
-"""One request from the dashboard's "Ask AI" button; at most one AI summary written to its explanations row
-(ADR 0034, made on demand by ADR 0038).
+"""One "Ask AI" request: at most one AI summary written to its explanations row.
 
-    LLM on (LLM_ENABLED and a provider)?  ->  installation opted in (tenants.ai_review)?
-        ->  reasons stored by the scorer?  ->  already summarised (and not regenerate)?  ->  under the hourly limit?
-        ->  PR title and diff from GitHub (optional)  ->  LLM  ->  numbers grounded  ->  llm_* columns
-
-Nothing calls the LLM unless a person asked for it on the PR page. Every "no" writes nothing and says why; the
-dashboard keeps the plain sentence built from the numbers, which is the whole product without the LLM. Nothing here
-can change a score; the scorer never waits for this service.
+Every refusal writes nothing and says why; nothing here can change a score.
 """
 from __future__ import annotations
 
@@ -22,7 +15,7 @@ log = logging.getLogger("explainer")
 
 
 class HourlyLimit:
-    """At most `per_hour` LLM calls per installation per hour in this process (org_config llm.max_calls_per_hour)."""
+    """At most `per_hour` LLM calls per installation per hour in this process."""
 
     def __init__(self, per_hour: int, clock=time.monotonic):
         self.per_hour, self.clock, self.calls, self.lock = per_hour, clock, defaultdict(deque), threading.Lock()
@@ -40,8 +33,7 @@ class HourlyLimit:
 
 
 class KeyedLocks:
-    """One lock per delivery_id, so two clicks on the same PR make one LLM call: the second waits for the first and
-    then finds its summary."""
+    """One lock per delivery_id, so two clicks on the same PR make one LLM call."""
 
     def __init__(self):
         self.mu, self.locks = threading.Lock(), {}

@@ -1,12 +1,4 @@
-"""The PR's title and a size-capped diff, read as the GitHub App with the installation's token.
-
-Only for installations that opted in to the AI summary. Before anything leaves for the LLM:
-  - files matching org_config's default llm.excluded_paths (secrets, keys, .env) are dropped whole;
-  - lines that look like secrets are redacted (fixed, not a setting: contracts/org_config.schema.json, llm);
-  - the diff is cut at MAX_DIFF_CHARS, whole hunks first, and says so.
-The App login is the pr-miner's (services/pr-miner/pr_miner/github_app.py): a JWT buys an installation token, kept
-until five minutes before it expires.
-"""
+"""The PR's title and a size-capped diff for the LLM, with secret files dropped and secret-like lines redacted."""
 from __future__ import annotations
 
 import fnmatch

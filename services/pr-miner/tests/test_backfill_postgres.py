@@ -1,9 +1,6 @@
-"""repo_backfills and the mined_prs upsert on a real Postgres with the real migrations, as a login with riffle_app and
-riffle_lifecycle (row-level security on). Skipped unless PR_MINER_TEST_DATABASE_URL points at an empty database as an
-admin:
+"""repo_backfills and the mined_prs upsert on a real Postgres under row-level security.
 
-    docker run -d --name pg -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres:17
-    PR_MINER_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:5432/postgres python -m pytest tests
+Skipped unless PR_MINER_TEST_DATABASE_URL points at an empty database as an admin.
 """
 import os
 

@@ -1,26 +1,4 @@
-"""
-tenant.py - a repo's own model, made from the global champion.
-
-A repo on a paid plan does not get a model of its own from nothing: most repos have a few thousand PRs, which is
-too few to fit 161 features on, and a model fitted on them alone would be worse than the global one it replaced.
-It gets the global `@champion` continued on its PRs: the same trees, with more rounds learned from this repo at a
-lower learning rate, and the calibration refitted on this repo's held-out rows. That is what makes a tenant model
-worth having - it knows this repo's habits - without throwing away what 23 repos taught the global model.
-
-What is carried over and what is refitted:
-
-| Piece                     | Tenant run                                                                  |
-| ------------------------- | --------------------------------------------------------------------------- |
-| features, category levels | the champion's, unchanged: continued training needs the same matrix          |
-| LightGBM, XGBoost         | continued for EXTRA_ROUNDS at LEARNING_RATE on this repo's PRs                |
-| logistic regression       | kept: its coefficients are a whole-corpus fit, which one repo cannot improve  |
-| calibration and blend     | refitted on this repo's held-out rows, which is where most of the gain is     |
-| reason model              | continued when the repo has enough goes-nowhere PRs, else kept; recalibrated  |
-| post-merge labels         | Platt refitted per label when the repo has enough positives, else the champion's |
-
-Each step falls back to the champion's own version when the repo is too small for it, so a tenant model is never
-worse-informed than the model it started from.
-"""
+"""A repo's own model: the global champion continued on the repo's PRs; each piece falls back to the champion's."""
 from __future__ import annotations
 
 import os
@@ -121,8 +99,7 @@ def refine(champion, X, y, d, tr, va, weight, repo, on_step=None) -> dict:
 
 
 def _dense_of(champion, seed):
-    """The logistic regression's matrix spec: from the bundle's meta when it carries one, else from the JSON file
-    saved beside the champion's coefficients, which is where the notebook puts it."""
+    """The logistic regression's matrix spec: from the bundle's meta, else from the JSON beside its coefficients."""
     import json
     import os.path
 

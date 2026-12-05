@@ -1,15 +1,7 @@
-"""The explainer process: POST /explain and health on 8080, metrics on 9090 (ADR 0034, made on demand by ADR 0038).
+"""The explainer process: POST /explain and health on 8080, metrics on 9090.
 
     python -m explainer               # run
     python -m explainer healthcheck   # exit 0 if /healthz answers
-
-The AI summary is on demand: the dashboard's "Ask AI" button calls POST /explain, and nothing else calls the LLM.
-Off unless LLM_ENABLED=true and the provider is configured (LLM_PROVIDER=anthropic, the default: ANTHROPIC_API_KEY;
-openai_compatible: LLM_BASE_URL); then each request is still refused unless the installation opted in
-(tenants.ai_review).
-
-The explainer-score-results subscription is still drained when SUBSCRIPTION_EXPLAINER_SCORE_RESULTS is set: every
-message is acknowledged unread, so the subscription keeps no backlog until it is removed (ADR 0038).
 """
 from __future__ import annotations
 
@@ -180,7 +172,7 @@ def build_worker(env=os.environ) -> worker.Worker:
 
 
 def drain(message):
-    """Acknowledge a ScoreResult unread: the summary is made on demand now (ADR 0038), not per score."""
+    """Acknowledge a ScoreResult unread: summaries are made on demand, not per score."""
     message.ack()
     MESSAGES.labels("ignored").inc()
 

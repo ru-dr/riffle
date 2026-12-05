@@ -1,5 +1,4 @@
-"""The hourly dispatcher (ADR 0045): it starts the heavy retrain-requests Job only when a request waits, never two at
-once, and fails loudly when the database or the Kubernetes API does."""
+"""The dispatcher starts the retrain Job only when a request waits, never two at once, and fails loudly on errors."""
 from __future__ import annotations
 
 import copy

@@ -1,22 +1,7 @@
-"""One PrEvent in, at most one PrFeatures out (ADR 0027).
+"""One PrEvent in, at most one PrFeatures out, mined with the batch miner's own code.
 
-    parse and check  ->  action mined?  ->  already published? publish the same message again
-                     ->  installation token, the PR  ->  clone/fetch, prepare the miner's setup
-                     ->  library.mine_open_pr (the batch miner's own mine_pr)  ->  check  ->  publish
-
-Results (the `result` label of riffle_pr_miner_messages_total):
-  published         a PrFeatures message went out
-  duplicate         the delivery was published before: the stored message is published again, not mined again
-  skipped_action    not opened / synchronize / reopened / ready_for_review
-  skipped_closed    the PR is no longer open
-  skipped_not_found the repo or PR is gone, or the App can no longer read it
-  no_diff           the PR changes no file the miner reads (mine_pr made no row)
-  invalid_output    the row breaks its contract (a bug: logged, not retried)
-  failed            mining failed on MAX_ATTEMPTS deliveries in a row; the PR stays unranked (fail open)
-  dropped           not JSON, or not a PrEvent
-Mining errors that may pass (GitHub or git unreachable, rate limits, a head not fetched yet) raise Retry until the
-MAX_ATTEMPTS-th delivery. A publish failure propagates: the message is not acknowledged and comes again.
-The LLM is never called and no diff leaves the installation: only the row (numbers and flags) is published.
+Transient errors retry up to MAX_ATTEMPTS deliveries, then the PR stays unranked (fail open). Only the row is
+published: no diff leaves the installation.
 """
 from __future__ import annotations
 
@@ -36,7 +21,7 @@ log = logging.getLogger("pr_miner")
 MAX_ATTEMPTS = 3
 MINED_ACTIONS = ("opened", "synchronize", "reopened", "ready_for_review")
 IDS = ("delivery_id", "tenant_id", "repo", "pr_number", "head_sha", "action")
-HISTORY_FILE = "history.partial.jsonl"     # earlier rows with sidecars, from the backfill (history.py), optional
+HISTORY_FILE = "history.partial.jsonl"     # optional, from the backfill
 HISTORY_CHECK_S = 600                      # how often the bucket is asked whether a repo's history is newer
 
 
@@ -104,7 +89,6 @@ class Miner:
         self.lib, self.settings_factory = library, settings_factory
         self.now, self.max_attempts, self.open_pr_limit = now, max_attempts, open_pr_limit
         self.setups: dict[tuple[str, str], object] = {}
-        # history.HistoryStore (the backfill's rows in the snapshots bucket); None: only a file already in the state dir
         self.history_store, self.history_check_s, self.clock = history_store, history_check_s, clock
         self._history_checked: dict[tuple[str, str], float] = {}
 
@@ -207,9 +191,7 @@ class Miner:
         }
 
     def refresh_history(self, tenant: str, repo: str, state: str) -> None:
-        """Download the repo's history from the bucket when the state dir lacks it or it is older than the object
-        (asked at most every history_check_s per repo). Fail open: on any error the file stays as it was (or absent,
-        and the repo-wide columns are null, as without a backfill); the error is logged."""
+        """Refresh the repo's history from the bucket, at most every history_check_s; fail open on errors."""
         if self.history_store is None:
             return
         key, now = (tenant, repo), self.clock()
@@ -226,8 +208,7 @@ class Miner:
                         extra={"tenant_id": tenant, "repo": repo, "error": str(e)[:300]})
 
     def history_rows(self, state: str, repo: str) -> list[dict] | None:
-        """Earlier rows with their sidecars, when the backfill's history (or a batch checkpoint) is in the state dir;
-        else None (the repo-wide columns are then null)."""
+        """Earlier rows with their sidecars from the state dir, or None (repo-wide columns are then null)."""
         path = os.path.join(state, HISTORY_FILE)
         if not os.path.isfile(path):
             return None

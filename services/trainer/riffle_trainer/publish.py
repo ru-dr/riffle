@@ -1,21 +1,4 @@
-"""
-publish.py - the run and the new version in MLflow.
-
-Each finished job is one MLflow run (what it read, what it fitted, how the held-out rows scored) and one new
-version of a registered model: `riffle-outcome-setup-g` for the global model, `riffle-outcome-<owner>-<repo>` for
-a repo's own. The name matches what the scorer asks the registry for, so a version registered here is a version
-the scorer can resolve.
-
-No alias is set. Whether a version is good enough to serve is the registry's call: the gates and the promotion
-rule decide what `@champion` points at. The trainer's job ends at "here is a version, with its numbers".
-
-Settings:
-  MLFLOW_TRACKING_URI     the registry
-  MLFLOW_EXPERIMENT       default riffle-outcome
-  RIFFLE_MODEL_TEMPLATE   per-repo model name; default riffle-outcome-{owner}-{repo}
-  RIFFLE_GLOBAL_MODEL     default riffle-outcome-setup-g
-  RIFFLE_WORK_DIR         where bundles are written before upload; default /var/lib/riffle/trainer
-"""
+"""Logs each job as an MLflow run and registers a new model version, with no alias: promotion decides what serves."""
 from __future__ import annotations
 
 import os

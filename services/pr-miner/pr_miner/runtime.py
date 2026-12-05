@@ -1,6 +1,4 @@
-"""What the pr-miner service and the history backfill share: JSON logs, the Pub/Sub publisher and the repo miner's
-library. Kept out of __main__ so `python -m pr_miner backfill` does not import __main__ a second time (its metrics
-would then be registered twice)."""
+"""Shared by the service and the backfill; kept out of __main__ so its metrics are not registered twice."""
 from __future__ import annotations
 
 import json
@@ -28,7 +26,7 @@ def setup_logging():
 
 
 class Publisher:
-    """Publishes PrFeatures to TOPIC_PR_FEATURES (riffle-platform-settings), ordered per PR."""
+    """Publishes PrFeatures to TOPIC_PR_FEATURES, ordered per PR."""
 
     def __init__(self, project: str, topic: str):
         from google.cloud import pubsub_v1
@@ -46,8 +44,7 @@ class Publisher:
 
 
 def load_library():
-    """The repo miner's library (pipelines/ingestion/repo_miner, on PYTHONPATH in the image). Its .env loading and
-    API cache are for operators' PCs, not a service."""
+    """The repo miner's library (on PYTHONPATH), with its operator-PC conveniences turned off."""
     os.environ.setdefault("RIFFLE_NO_DOTENV", "1")
     os.environ.setdefault("RIFFLE_NO_AUTO_UPDATE", "1")
     os.environ.setdefault("RIFFLE_NO_DOCTOR", "1")

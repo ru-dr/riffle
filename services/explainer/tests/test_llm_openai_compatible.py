@@ -1,5 +1,5 @@
 """The OpenAI-compatible provider against a fake chat completions server: fallbacks, <think> blocks, the numbers
-check and keyless gateways. Same prompt and same failure rules as the Claude path (ADR 0020)."""
+check and keyless gateways. Same prompt and same failure rules as the Claude path."""
 import json
 import logging
 import threading
@@ -139,12 +139,12 @@ def test_make_llm_picks_the_provider():
     assert make_llm({}, log) is None                                                    # anthropic without a key
     assert make_llm({"LLM_PROVIDER": "openai_compatible"}, log) is None                 # no base url
     assert make_llm({"LLM_PROVIDER": "nope", "ANTHROPIC_API_KEY": "k"}, log) is None
-    c = make_llm({"LLM_PROVIDER": "openai_compatible", "LLM_BASE_URL": "https://api.kilo.ai/api/gateway",
+    c = make_llm({"LLM_PROVIDER": "openai_compatible", "LLM_BASE_URL": "https://gateway.example.com/api",
                   "LLM_FALLBACK_MODELS": " b, ,c "}, log)
     assert isinstance(c, llm.OpenAICompatible) and c.api_key == ""
-    assert c.url == "https://api.kilo.ai/api/gateway/chat/completions"
+    assert c.url == "https://gateway.example.com/api/chat/completions"
     assert c.models == [llm.DEFAULT_OPENAI_COMPATIBLE_MODEL, "b", "c"]
-    gonka = make_llm({"LLM_PROVIDER": "openai_compatible", "LLM_BASE_URL": "https://proxy.gonkabroker.com/v1",
+    keyed = make_llm({"LLM_PROVIDER": "openai_compatible", "LLM_BASE_URL": "https://llm.example.com/v1",
                       "LLM_API_KEY": "gk", "LLM_MODEL": "deepseek-ai/DeepSeek-V4-Flash-0731",
                       "LLM_FALLBACK_MODELS": "zai-org/GLM-5.3-Flash,MiniMaxAI/MiniMax-M2.7"}, log)
-    assert gonka.api_key == "gk" and gonka.models[1:] == ["zai-org/GLM-5.3-Flash", "MiniMaxAI/MiniMax-M2.7"]
+    assert keyed.api_key == "gk" and keyed.models[1:] == ["zai-org/GLM-5.3-Flash", "MiniMaxAI/MiniMax-M2.7"]

@@ -1,13 +1,10 @@
-"""riffle trainer: trains setup G on the latest PRs and registers a version (ADR 0023)."""
+"""riffle trainer: trains the outcome model on the latest PRs and registers a version."""
 import os
 import sys
 
 __version__ = "1.0.0"
 
-# The trainer shares two things with what already exists: outcome_features.py (the feature code training and
-# serving must agree on) and riffle_scorer.bundle (the encoder, the calibration and the blend, so a saved bundle
-# is loaded back by the same code that serves it). The image copies both next to this package; a checkout has
-# them in pipelines/training/ and services/scorer/.
+# Training and serving must share outcome_features and riffle_scorer: found next to this package or in the checkout.
 _here = os.path.dirname(os.path.abspath(__file__))
 _repo = os.path.normpath(os.path.join(_here, "..", "..", ".."))
 for _name, _candidates in (("outcome_features", (os.path.dirname(_here),

@@ -1,27 +1,6 @@
-"""
-dispatch.py - starts the "Retrain now" Job only when a request waits (ADR 0045).
+"""Starts one Job from the suspended retrain CronJob when a retrain request waits and no such Job is active.
 
-    python -m riffle_trainer.dispatch            # the hourly CronJob retrain-dispatch
-
-The heavy CronJob retrain-requests (8 CPU, 32 GiB, Kueue queue training, Spot) is suspended for good and serves only
-as a template. Every hour this small pod checks, per active tenant (listed through the riffle_lifecycle role) and as
-that tenant under row-level security (app.tenant_id set), whether any retrain_requests row could be claimed: pending,
-or running for longer than the stale lease retrain.py uses (STALE_HOURS, a pod that was lost).
-
-- None: it logs that and exits 0, having started nothing.
-- Some: it creates one Job from the template, as `kubectl create job --from=cronjob/retrain-requests` would (the
-  jobTemplate's labels, annotations and spec, the annotation cronjob.kubernetes.io/instantiate=manual, an owner
-  reference to the CronJob, the name retrain-requests-<unix time>), so the Job still goes through Kueue. Unless a
-  Job of that CronJob is still active (waiting in Kueue or running): then it exits 0, because that Job claims
-  every request before it ends.
-
-Any error (the database, the Kubernetes API) is logged and the exit code is 1.
-
-The Kubernetes API is reached in the cluster with the pod's service-account token and CA, through the standard
-library only; the pod's Role allows get on cronjobs/retrain-requests and list and create on jobs, nothing else.
-
-Settings: RIFFLE_DB_DSN (as the trainer), RIFFLE_DISPATCH_NAMESPACE (default: the pod's namespace, else riffle-ml),
-RIFFLE_DISPATCH_CRONJOB (default retrain-requests).
+    python -m riffle_trainer.dispatch
 """
 from __future__ import annotations
 
@@ -88,7 +67,6 @@ def namespace(sa_dir: str = SA_DIR) -> str:
         return "riffle-ml"
 
 
-# ---------------------------------------------------------------- the database
 def tenants(db) -> list[str]:
     """The active tenants, through riffle_lifecycle (no tenant's data); the same list retrain.py reads."""
     got, _, _ = db._run("SELECT tenant_id FROM tenants WHERE status = 'active' ORDER BY tenant_id", [])
@@ -107,7 +85,6 @@ def waiting(db) -> dict[str, int]:
     return out
 
 
-# ---------------------------------------------------------------- the Kubernetes API
 def finished(job: dict) -> bool:
     return any(c.get("type") in FINISHED and c.get("status") == "True"
                for c in (job.get("status") or {}).get("conditions") or [])

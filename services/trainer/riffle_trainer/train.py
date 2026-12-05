@@ -1,17 +1,4 @@
-"""
-train.py - fitting a setup G bundle (ADR 0023).
-
-The training half of pipelines/training/outcome/pipeline.ipynb, lifted out as bundle.py lifted out the scoring
-half: the same settings, the same calibration, the same blend, the same rules for a label with too few positives.
-The arithmetic that both sides share (the encoder, the dense matrix for the logistic regression, vector scaling,
-the geometric blend, a member's raw scores) is imported from the scorer, so a change there cannot quietly leave
-training behind, and what this writes is loaded straight back by riffle_scorer.bundle.load.
-
-What a bundle holds, per seed: LightGBM, XGBoost and logistic regression on the three outcomes, each calibrated
-on validation rows and blended; a LightGBM over the five reasons a PR goes nowhere, shrunk towards the training
-base rate for a model that will meet new repos; and one model per post-merge label, which falls back to that
-label's base rate when too few positives were observed to fit anything honest.
-"""
+"""Fits an outcome-model bundle that riffle_scorer.bundle.load reads back (shared arithmetic is imported from it)."""
 from __future__ import annotations
 
 import json
@@ -44,7 +31,6 @@ REASON_SHRINK_NEW_REPOS = 0.5
 DAY = 86400
 
 
-# ---------------------------------------------------------------- targets the notebook builds in prepare()
 def targets(d: pd.DataFrame) -> pd.DataFrame:
     """The reason and post-merge columns to fit on. NaN means not observed and is never coerced to 0."""
     known = (d["y"] >= 0).to_numpy()
@@ -61,14 +47,13 @@ def targets(d: pd.DataFrame) -> pd.DataFrame:
         out[f"t_{task}"] = np.where(merged & ((o == 1) | (f == 1)), f == 1, np.nan)
     fr, fh = col("label_revert") == 1, col("label_hotfix") == 1
     seen = ((col("revert_window_closed") == 1) | fr) & ((col("hotfix_window_closed") == 1) | fh)
-    age_ok = (d["t_obs"] - d["t_close"]).to_numpy() >= 30 * DAY        # ADR 0021: revert or hotfix, 30 days on
+    age_ok = (d["t_obs"] - d["t_close"]).to_numpy() >= 30 * DAY        # bad = revert or hotfix, 30 days on
     out["t_bad"] = np.where(merged & age_ok & (seen | fr | fh), fr | fh, np.nan)
     lb, lbo = col("label_bad"), col("label_bad_observed")
     out["t_bad_miner"] = np.where(merged & (lbo == 1), lb == 1, np.nan)
     return out
 
 
-# ---------------------------------------------------------------- fitting the pieces
 def fit_vector(Z, y, w):
     """Vector scaling: one temperature and a bias per class, by maximum likelihood on validation rows."""
     K = Z.shape[1]
@@ -225,8 +210,7 @@ ECE_BINS = 15
 
 
 def fit_post_calibration(P: np.ndarray, y: np.ndarray, method: str) -> dict | None:
-    """The extra calibration of org_rules model.lifecycle.calibration (ADR 0037), one map per outcome fitted on
-    held-out probabilities; what riffle_scorer.bundle.apply_post reads back. None for method none."""
+    """Extra calibration, one map per outcome fitted on held-out probabilities; None for method none."""
     if method not in CALIBRATION_METHODS:
         raise ValueError(f"calibration method must be one of {CALIBRATION_METHODS}")
     if method == "none":
@@ -247,7 +231,7 @@ def fit_post_calibration(P: np.ndarray, y: np.ndarray, method: str) -> dict | No
 
 
 def calibration_error(P: np.ndarray, y: np.ndarray, bins: int = ECE_BINS) -> float:
-    """Classwise calibration error over equal-size groups, as the evaluation script and lifecycle.py measure it."""
+    """Classwise calibration error over equal-size groups."""
     out = []
     for k in range(P.shape[1]):
         yb, p = (y == k).astype(float), P[:, k]
@@ -269,12 +253,8 @@ def _scores(P: np.ndarray, y: np.ndarray) -> dict:
 
 
 def validation_scores(path: str, X: pd.DataFrame, y: np.ndarray, va: np.ndarray, calibration: str = "none") -> dict:
-    """Load what was just saved and score the validation rows with it: how good, and that the files round trip.
-
-    With an extra calibration (isotonic or platt), it is fitted on the validation rows and written into the saved
-    meta.json, so the bundle the registry gets carries it. The numbers reported are then two-fold cross-fitted
-    (each half calibrated by a map fitted on the other half), because a map scored on the rows it was fitted on
-    would flatter itself; the saved map is fitted on all of them."""
+    """Score the validation rows with the saved files (so they round trip); an extra calibration is saved into
+    meta.json and reported two-fold cross-fitted, so it is not scored on the rows it was fitted on."""
     from riffle_scorer import bundle as B
 
     b = B.load(path)

@@ -1,26 +1,4 @@
-"""
-db.py - the training rows, read from Postgres.
-
-A job asks for the latest N PRs. Those are the rows the model trains on, but they are not the only rows that have
-to be read: `ah_*`/`rh*` count the author's and the repo's earlier PRs, so a window of older rows is read with
-them as context. Context rows build history and are never trained on, which is what keeps "the latest 50,000 PRs"
-from meaning "every author looks new".
-
-Rows come back in batches through a server-side cursor, so a large window never loads in one go, and each
-statement is retried with a growing wait, because a trainer that gives up on one dropped connection wastes the
-twenty minutes of work behind it.
-
-A repo run reads as its tenant: each statement first sets `app.tenant_id` for its transaction, so row-level
-security (ADR 0029) shows the tenant's own rows next to the public corpus (tenant_id null). Without it a repo run
-would see the corpus only. When a PR is in both, the tenant's row wins, as in the scorer's history.
-
-Settings:
-  RIFFLE_DB_DSN         postgresql://user:password@host:5432/riffle   (required; PGPASSWORD etc. also work)
-  RIFFLE_DB_TABLE       table or view of mined PRs; default mined_prs
-  RIFFLE_DB_BATCH       rows per fetch; default 5000
-  RIFFLE_DB_RETRIES     attempts per statement; default 4
-  RIFFLE_HISTORY_DAYS   days of older PRs read as history context; default 365
-"""
+"""Training rows from Postgres: the latest N PRs plus older context rows that only build author/repo history."""
 from __future__ import annotations
 
 import logging
@@ -50,11 +28,7 @@ def table_name(raw: str) -> str:
 
 
 def restore_case(frame: pd.DataFrame) -> tuple[pd.DataFrame, list]:
-    """Put back the mixed-case column names a table created without quotes folded to lower case.
-
-    14 of the miner's columns are mixed case (LA, EXP, Entropy, NF ...). Postgres lower-cases an unquoted
-    identifier, so such a table answers with `la` where the model wants `LA`, and every one of those features
-    would silently read as blank. The mined_prs migration quotes them; this is what happens when a table did not."""
+    """Put back mixed-case column names (LA, EXP ...) that Postgres folded to lower case in an unquoted table."""
     want = {c.lower(): c for c in OF.FEATURES + ("repo", "pr_number", "created_at", "closed_at", "head_sha")
             if c != c.lower()}
     renamed = {c: want[c.lower()] for c in frame.columns if c.lower() in want and c not in want.values()}
@@ -92,7 +66,6 @@ class Database:
             raise RuntimeError("RIFFLE_DB_DSN is not set")
         return psycopg.connect(self.dsn, connect_timeout=10)
 
-    # ---------------------------------------------------------------- reading
     def _run(self, sql, params, on_batch=None, tenant_id=None):
         """One statement, retried with a growing wait; rows arrive in batches. With `tenant_id`, the transaction
         reads as that tenant under row-level security."""
@@ -125,9 +98,7 @@ class Database:
                 time.sleep(wait)
 
     def _write(self, sql, params, tenant_id=None) -> list[tuple]:
-        """One write statement in its own transaction, committed; the rows it returns (UPDATE ... RETURNING). With
-        `tenant_id`, as that tenant under row-level security. Not retried: a write that may have landed is not
-        sent twice (retrain_requests, ADR 0043)."""
+        """One committed write; returns its rows. Not retried: a write that may have landed is not sent twice."""
         with self.connect() as conn:
             if tenant_id is not None:
                 conn.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant_id),))
@@ -135,8 +106,7 @@ class Database:
             return list(cur.fetchall()) if cur.description else []
 
     def repo_model_allowed(self, tenant_id: str) -> bool:
-        """Whether the tenant's plan includes a repo's own model (plan_entitlements.repo_model: pro, not free).
-        The entitlements are defined once, in the view of migration 20261204000001; a tenant with no row is free."""
+        """Whether the tenant's plan includes a repo's own model; a tenant with no row is free."""
         frame, _, _ = self._run(
             "SELECT e.repo_model FROM plan_entitlements e WHERE e.plan = "
             "COALESCE((SELECT t.plan FROM tenants t WHERE t.tenant_id = %s), 'free')",

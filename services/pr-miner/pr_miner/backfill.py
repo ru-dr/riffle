@@ -1,19 +1,5 @@
-"""History backfill when a repo is enabled (ADR 0040): `python -m pr_miner backfill`, run by the repo-backfill CronJob.
-
-    for each active tenant:   queue its enabled repos that have no request yet (repos from before the migration)
-    until nothing is due:     claim one request  ->  rate limit low? defer it
-                              ->  clone, mine its recent closed PRs with the batch miner (mine_repo, window mode)
-                              ->  check each row against mined_dataset, upsert it into mined_prs (tenant RLS)
-                              ->  the rows WITH their sidecars (mine_repo's checkpoint) to the snapshots bucket as the
-                                  pr-miner's history.partial.jsonl (pr_miner/history.py, ADR 0044)
-                              ->  publish one PrEvent per open PR to pr-events, so the scorer ranks them again
-                              ->  done, or retried with backoff, then failed
-
-Requests come from a trigger on repos (infra/db/migrations/20261211000001_repo_backfills.sql): a repo inserted
-enabled or switched from off to on becomes `pending`. One repo is mined at a time (the CronJob forbids overlap).
-Fail open: a failed backfill leaves the repo as it was, and its open PRs are still rescored. The LLM, Semgrep, OSV
-and SZZ are off; nothing leaves the installation but the PrEvents, which carry ids only.
-"""
+"""History backfill for newly enabled repos (`python -m pr_miner backfill`): mine recent closed PRs into mined_prs,
+hand their history to the service and rescore the open PRs. Fail open: a failed backfill still rescores."""
 from __future__ import annotations
 
 import json
@@ -51,11 +37,8 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-# ---------------------------------------------------------------- Postgres
-
 class Store:
-    """repo_backfills and mined_prs. Each tenant's statements run with app.tenant_id set, so row-level security keeps
-    the job to that tenant's rows; listing the active tenants needs riffle_lifecycle (db-migrate grants.sql)."""
+    """repo_backfills and mined_prs; each tenant's statements run with app.tenant_id set (row-level security)."""
 
     def __init__(self, conninfo: str):
         import psycopg
@@ -162,11 +145,8 @@ def to_column(v, data_type: str):
     return str(v) if not isinstance(v, str) else v
 
 
-# ---------------------------------------------------------------- the installation token, kept fresh
-
 class LiveToken(str):
-    """The installation token as the miner's GitHubAPI uses it (f"Bearer {token}"): formatting it asks the App for
-    the current token, which is renewed five minutes before it expires, so a mine longer than an hour keeps going."""
+    """An installation token that formats as the current one, so a mine longer than the token's hour keeps going."""
 
     def __new__(cls, app, tenant_id: str):
         obj = super().__new__(cls, app.installation_token(tenant_id))
@@ -181,8 +161,7 @@ class LiveToken(str):
 
 
 class HeaderRefresher:
-    """Rewrites the clone's git extraheader with the current token every `every_s` while a mine runs (the miner's
-    own git fetches of PR heads read it)."""
+    """Rewrites the clone's git extraheader with the current token every `every_s` while a mine runs."""
 
     def __init__(self, app, tenant_id: str, path: str, every_s: float = 1200):
         self.app, self.tenant, self.path, self.every = app, tenant_id, path, every_s
@@ -205,8 +184,6 @@ class HeaderRefresher:
         self.stop.set()
         self.thread.join(timeout=5)
 
-
-# ---------------------------------------------------------------- the job
 
 class Backfill:
     """Everything external is injected, so tests run without GitHub, Pub/Sub, Postgres or the miner."""
@@ -291,10 +268,7 @@ class Backfill:
         today = self.now().date()
         st.window_from, st.window_to = (today - timedelta(days=self.days)).isoformat(), today.isoformat()
         st.max_prs = self.max_prs
-        # Keep PRs closed recently too. The miner's min_age_days (90) leaves out PRs whose labels are not mature,
-        # which with a 90-day window left nothing at all. Maturity is decided at training time from
-        # observed_through (pipelines/training/outcome_features.py `mature`), and the outcome labeller moves
-        # observed_through forward as outcomes settle, so a recent row serves as history now and as a label later.
+        # Keep recent PRs: maturity is decided at training time from observed_through, so they serve as history now.
         st.min_age_days = 0
         st.ci_cache_dir = state_dir
         return st
@@ -305,8 +279,7 @@ class Backfill:
         with self.ws.lock(req.tenant_id, req.full_name):
             path = self.ws.sync(req.tenant_id, req.full_name, str(token))
             state = self.ws.state_dir(req.tenant_id, req.full_name)
-            # out_path: mine_repo keeps its crash-safe checkpoint (<out>.partial.jsonl), whose lines are the rows
-            # before finish_row() strips their sidecars; the pr-miner's repo-wide columns need exactly those
+            # The checkpoint at <out>.partial.jsonl keeps the sidecars the service's repo-wide columns need.
             out = os.path.join(state, "backfill")
             with self.ws.authorized(path, str(token)), HeaderRefresher(self.app, req.tenant_id, path):
                 rows = self.mine_repo(path, owner, name, self.settings(token, state), out_path=out)
@@ -328,10 +301,7 @@ class Backfill:
         return n
 
     def hand_over_history(self, req: Request, ckpt: str, rows: list[dict]) -> None:
-        """Upload the valid rows, with their sidecars put back from the checkpoint, for the pr-miner; then drop the
-        checkpoint (the next backfill of the repo mines afresh, as a clean batch run removes its own). Fail open: the
-        rows are already in mined_prs, so an upload error is logged and the request still counts as done; the
-        pr-miner's repo-wide columns stay null (or as old as its last download)."""
+        """Upload the valid rows with their sidecars, then drop the checkpoint. Fail open: an upload error is logged."""
         ctx = {"tenant_id": req.tenant_id, "repo": req.full_name}
         try:
             if self.history_store is None:
@@ -357,8 +327,7 @@ class Backfill:
             return 0
 
     def rescore(self, req: Request) -> int:
-        """One PrEvent (synchronize, at the PR's current head) per open PR. The delivery id is fixed per request
-        and PR, so a retried job sends the same ids and the scorer's idempotency holds."""
+        """One PrEvent per open PR; delivery ids are fixed per request and PR, so a retry stays idempotent."""
         token = self.app.installation_token(req.tenant_id)
         prs = self.app.open_prs(token, req.full_name, self.open_pr_limit) or []
         epoch = int(req.requested_at.timestamp())

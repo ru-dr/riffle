@@ -1,5 +1,4 @@
-"""The backfill hands the repo's history (rows WITH sidecars) to the pr-miner through the bucket (pr_miner/history.py,
-ADR 0044): the real batch miner on a local 'GitHub', a fake GCS client, no network."""
+"""History handed from the backfill to the service through the bucket: real miner, fake GCS, no network."""
 import json
 import logging
 import os
@@ -17,7 +16,7 @@ from test_backfill import FakeApp as BackfillApp
 KEY = "pr-miner-history/48213/acme__payments/history.partial.jsonl"
 
 
-# ---------------------------------------------------------------- a fake google.cloud.storage.Client
+# A fake google.cloud.storage.Client.
 
 class FakeBlob:
     def __init__(self, bucket, key):
@@ -62,8 +61,6 @@ class FakeGCS:
         return self.buckets.setdefault(name, FakeBucket())
 
 
-# ---------------------------------------------------------------- helpers
-
 def _settings():
     import config
     st = config.Settings()
@@ -101,8 +98,6 @@ def _repo_wide():
     from features import merge_signals, repo_local
     return (*merge_signals.COLUMNS, *repo_local.COLUMNS)
 
-
-# ---------------------------------------------------------------- tests
 
 def test_the_names_are_the_miners():
     import mine_repo

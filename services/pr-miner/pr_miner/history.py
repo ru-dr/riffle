@@ -1,17 +1,6 @@
-"""The repo's earlier rows WITH their sidecars (history.partial.jsonl), handed from the backfill to the pr-miner (ADR 0044).
+"""A repo's earlier rows with their sidecars, uploaded by the backfill and downloaded by the service.
 
-    backfill (CronJob, tenant-workflow)                           pr-miner (Deployment)
-    mine_repo(out_path=...) -> <out>.partial.jsonl                 before mining a PR of the repo:
-      (the batch checkpoint: each row before its sidecars           object newer than the local file?
-       are stripped)                                                  -> download into the state dir
-    -> the finished rows + their sidecars from the checkpoint      -> library.mine_open_pr(history_rows=...)
-    -> upload  gs://<BUCKET_SNAPSHOTS>/pr-miner-history/<tenant>/<owner>__<name>/history.partial.jsonl
-
-The rows are the batch run's finished rows with the sidecars its own checkpoint kept for them, so the repo-wide
-columns of a live row are computed by the batch code from the same sidecars a training run uses (features.merge_signals,
-features.repo_local), point-in-time at the live PR's open. Nothing here re-implements the miner. One object per
-tenant and repo, overwritten by each backfill of the repo. Fail open: no bucket, no object or a GCS error leaves
-the columns null, as without history; the error is logged.
+Live rows then get repo-wide columns from the batch miner's own code. Fail open: no bucket or object leaves them null.
 """
 from __future__ import annotations
 
@@ -35,8 +24,7 @@ def object_key(tenant: str, repo: str) -> str:
 
 
 def sidecars_from_checkpoint(ckpt_path: str, repo: str) -> dict:
-    """{pr_number: {sidecar key: value}} of this repo's lines in a batch checkpoint (<out>.partial.jsonl), the last
-    line of a PR winning, as in mine_repo.load_checkpoint. A line that does not parse is skipped."""
+    """{pr_number: {sidecar key: value}} from a batch checkpoint; the last line of a PR wins."""
     out: dict = {}
     try:
         with open(ckpt_path, encoding="utf-8") as fh:
@@ -56,8 +44,7 @@ def sidecars_from_checkpoint(ckpt_path: str, repo: str) -> dict:
 
 
 def with_sidecars(rows: list[dict], sidecars: dict) -> list[dict]:
-    """The finished rows (repo-wide columns and flaky-CI corrections as the batch run left them) with their PR's
-    sidecars put back; rows with no sidecar are left out (they cannot be history)."""
+    """The finished rows with their sidecars put back; rows without one cannot be history and are left out."""
     return [{**r, **sidecars[r.get("pr_number")]} for r in rows if r.get("pr_number") in sidecars]
 
 
@@ -71,8 +58,7 @@ def write_rows(path: str, rows: list[dict]) -> None:
 
 
 class HistoryStore:
-    """The history files in the snapshots bucket. `client` is a google.cloud.storage.Client or a fake with the
-    same bucket(name).blob(key) / get_blob(key) surface; made on first use when not given."""
+    """The history files in the snapshots bucket; `client` is a storage.Client or a test fake."""
 
     def __init__(self, bucket: str, client=None):
         self.bucket_name, self._client = bucket, client
@@ -90,8 +76,7 @@ class HistoryStore:
         return key
 
     def download_if_newer(self, tenant: str, repo: str, dest: str) -> bool:
-        """Download the repo's history to `dest` when the local file is missing or older than the object. Returns
-        True when a new file was written. Raises on a GCS error (the caller fails open)."""
+        """Download to `dest` when missing or older than the object; True if written. Raises on GCS errors."""
         blob = self.client.bucket(self.bucket_name).get_blob(object_key(tenant, repo))
         if blob is None:
             return False
@@ -116,6 +101,6 @@ class HistoryStore:
 
 
 def from_env(env=os.environ) -> HistoryStore | None:
-    """BUCKET_SNAPSHOTS from riffle-platform-settings (Terraform); None without it (history is then not handed over)."""
+    """A store for BUCKET_SNAPSHOTS, or None when it is unset."""
     bucket = env.get("BUCKET_SNAPSHOTS", "").strip()
     return HistoryStore(bucket) if bucket else None

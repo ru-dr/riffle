@@ -1,8 +1,6 @@
-"""explanations and tenants.ai_review on a real Postgres with the real migrations, as a riffle_app login (row-level
-security on). Skipped unless EXPLAINER_TEST_DATABASE_URL points at an empty database as an admin:
+"""explanations and tenants.ai_review on a real Postgres under row-level security.
 
-    docker run -d --name pg -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres:17
-    EXPLAINER_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:5432/postgres python -m pytest tests
+Skipped unless EXPLAINER_TEST_DATABASE_URL points at an empty database as an admin.
 """
 import json
 import os
@@ -47,7 +45,7 @@ def test_the_opt_in_is_off_by_default(db):
 def test_a_summary_is_written_once_and_only_for_its_tenant(db):
     row = db.explanation("48213", "d-1")
     assert row["reasons"] == REASONS and row["llm_summary"] is None
-    assert row["attribution"] is None                                    # written before the attribution (ADR 0035)
+    assert row["attribution"] is None
     assert db.explanation("99", "d-1") is None
     assert db.save_summary("99", "d-1", "s", ["c"], "m") is None          # row-level security: not visible
     assert db.save_summary("99", "d-1", "s", ["c"], "m", overwrite=True) is None

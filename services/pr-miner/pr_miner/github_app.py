@@ -1,8 +1,4 @@
-"""Logging in as the GitHub App: a JWT signed with the App's private key buys an installation token per tenant.
-
-Installation tokens last one hour. One is kept per installation and replaced five minutes before it expires, so a
-long mine never runs on an expired token and each PR gets a token with time left (services/pr-miner/README.md).
-"""
+"""GitHub App login: an installation token per tenant, cached and refreshed five minutes before it expires."""
 from __future__ import annotations
 
 import json

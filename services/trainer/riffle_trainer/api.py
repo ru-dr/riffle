@@ -1,16 +1,4 @@
-"""
-api.py - the trainer's HTTP shell.
-
-    uvicorn riffle_trainer.api:app --host 0.0.0.0 --port 8081
-
-  POST /train       {"scope": "global"|"repo", "repo": "owner/name", "tenant_id": "48213", "rows": 50000, "seeds": 3} -> a job id
-  GET  /jobs        the recent runs
-  GET  /jobs/{id}   one run: its state, its steps, and what it registered
-  GET  /health      the database and the registry
-  GET  /metrics     Prometheus text
-
-Training takes minutes, so /train answers at once and the run goes on in the background; one runs at a time.
-"""
+"""The trainer's HTTP API: POST /train starts a background job (one at a time); GET /jobs, /health, /metrics."""
 from __future__ import annotations
 
 from fastapi import FastAPI
@@ -32,7 +20,7 @@ class TrainRequest(BaseModel):
     tenant_id: str | None = None        # required for scope "repo": the installation whose rows it trains on
     seeds: int = Field(default=3, ge=1, le=10)
     model: str | None = None            # override the registered model name
-    calibration: str = "none"           # extra calibration: none, isotonic or platt (ADR 0037)
+    calibration: str = "none"           # extra calibration: none, isotonic or platt
 
 
 @app.post("/train")

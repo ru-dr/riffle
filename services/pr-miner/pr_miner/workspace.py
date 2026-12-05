@@ -1,14 +1,6 @@
-"""The repo copies and the miner's saved setup, on local disk (CACHE_DIR).
+"""Repo clones, the miner's state and published markers under CACHE_DIR (repos/, state/, published/).
 
-    <CACHE_DIR>/repos/<tenant>/<owner>__<name>     full clone, default branch kept at origin's tip
-    <CACHE_DIR>/state/<tenant>/<owner>__<name>     the miner's state_dir: setup cache, CI history, maintainers.json,
-                                                   history.partial.jsonl (earlier rows with sidecars, downloaded
-                                                   from the backfill's object in the bucket, history.py)
-    <CACHE_DIR>/published/<delivery_id>.json       messages already published (idempotency)
-
-One lock per repo: one mine at a time per clone. The GitHub token reaches git only as an http.extraheader in the
-clone's own config for the duration of one fetch and mine, never in the remote URL.
-TODO: sync repos/ and state/ to the snapshots bucket so a new pod does not clone again (README).
+The token reaches git only as an http.extraheader for one fetch and mine, never in the remote URL.
 """
 from __future__ import annotations
 
@@ -112,7 +104,7 @@ class Workspace:
         git("reset", "--quiet", "--hard", head, cwd=path)
         return path
 
-    # ---- idempotency: what was published for a delivery ----
+    # Idempotency: what was published for a delivery.
     def _done_path(self, delivery_id: str) -> str:
         return os.path.join(self.root, "published", _safe(delivery_id) + ".json")
 

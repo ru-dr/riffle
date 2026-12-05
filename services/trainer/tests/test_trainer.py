@@ -106,7 +106,6 @@ def a_database(table, fail_times=0, **kw):
     return db
 
 
-# ---------------------------------------------------------------- the table name
 def test_a_table_name_is_an_identifier_not_a_value():
     assert table_name("mined_prs") == '"mined_prs"'
     assert table_name("riffle.mined_prs") == '"riffle"."mined_prs"'
@@ -115,7 +114,6 @@ def test_a_table_name_is_an_identifier_not_a_value():
         table_name("a.b.c")
 
 
-# ---------------------------------------------------------------- reading
 def test_a_table_without_quoted_names_has_its_columns_put_back():
     """Postgres folds LA to la; the features would read blank, so the trainer renames and says that it did."""
     table = mined(400).rename(columns=str.lower)
@@ -167,7 +165,6 @@ def test_an_empty_table_is_not_a_crash():
     assert got.train_prs == 0 and got.rows.empty
 
 
-# ---------------------------------------------------------------- the job
 class FakeRegistry(publish.Registry):
     """Records what would have been registered."""
 
@@ -188,8 +185,7 @@ def a_trainer(tmp_path, table=None, **kw):
 
 
 def test_the_trainer_refuses_a_global_model_unless_allowed(tmp_path, monkeypatch):
-    """The weekly CronJob trains the global model; the trainer trains repo models (its global versions could
-    never pass promote.py's gates)."""
+    """The trainer trains repo models unless global runs are allowed explicitly."""
     monkeypatch.delenv("RIFFLE_ALLOW_GLOBAL", raising=False)
     trainer = Trainer(database=a_database(mined(100)), registry=FakeRegistry(str(tmp_path / "work")))
     with pytest.raises(ValueError, match="weekly training CronJob"):
@@ -222,7 +218,7 @@ def test_a_job_for_a_repo_needs_the_repo(tmp_path):
 
 
 def test_a_job_for_a_repo_needs_its_tenant(tmp_path):
-    """Without app.tenant_id, row-level security shows only the public corpus (ADR 0029)."""
+    """Without app.tenant_id, row-level security shows only the public corpus."""
     with pytest.raises(ValueError, match="tenant_id"):
         a_trainer(tmp_path).submit("repo", 100, repo="o/a")
 
@@ -233,8 +229,7 @@ def test_a_global_job_takes_no_tenant(tmp_path):
 
 
 def test_a_free_tenant_gets_no_repo_model(tmp_path):
-    """Repo models are a pro entitlement (plan_entitlements, migration 20261204000001); the scorer would not use one
-    for a free tenant."""
+    """Repo models are a pro entitlement; the scorer would not use one for a free tenant."""
     trainer = a_trainer(tmp_path)
     with pytest.raises(ValueError, match="plan"):
         trainer.submit("repo", 100, repo="o/a", tenant_id="48213")
@@ -306,7 +301,6 @@ def test_the_history_rows_are_read_but_never_trained_on(tmp_path):
     assert "history only" in note
 
 
-# ---------------------------------------------------------------- naming and promotion
 def test_the_model_name_matches_what_the_scorer_asks_for():
     reg = publish.Registry(tracking_uri="stub://", client=object())
     assert reg.name_for("global", None, None) == "riffle-outcome-setup-g"
@@ -321,7 +315,6 @@ def test_a_repo_job_trains_one_bundle_and_a_global_job_two():
     assert BUNDLES["global"] == ("seen_repos", "new_repos")
 
 
-# ---------------------------------------------------------------- the tenant path
 class _Booster:
     """A continued booster: it only has to answer predict() for the calibration step."""
 

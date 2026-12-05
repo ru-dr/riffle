@@ -1,26 +1,6 @@
-"""
-retrain.py - retrains of repo models: today's automatic ones (ADR 0037) and "Retrain now" requests (ADR 0043).
+"""Retrains repo models: dashboard "Retrain now" requests first, then repos the daily health job marked due.
 
-    python -m riffle_trainer.retrain                              # list what would be trained
-    python -m riffle_trainer.retrain --apply                      # train it all (the daily CronJob)
-    python -m riffle_trainer.retrain --apply --requested-only     # only the dashboard's requests (started by dispatch.py)
-
-The daily health job (pipelines/training/outcome/health.py) decides, per tenant and repo, whether a repo's own model
-is due: on its schedule with enough new outcomes, or now because the repo drifted (org_rules model.lifecycle.retrain).
-It writes the reason into that day's model_health row. This job reads today's rows of every active tenant (listed
-through the riffle_lifecycle role; each tenant's rows with app.tenant_id set) and runs each due repo as an ordinary
-repo run, with the tenant's calibration method.
-
-Before those, it takes the requests an admin made on the dashboard (table retrain_requests, reason manual): tenants
-take turns, one request each per round, and each request is claimed (pending to running) before it is trained, so
-two runs never train the same request. A repo that is both requested and due today trains once. A request ends done
-(with the version registered), failed (the run failed) or refused (the trainer refused it: a plan without repo
-models, a bad setting). A request left running for STALE_HOURS (a pod that was lost) is claimed again.
-
-Each run registers a version without an alias; promote.py decides whether it serves. A run that fails is reported
-and the others go on; the exit code is 1 when any failed.
-
-Settings: those of the trainer (README), plus RIFFLE_RETRAIN_ROWS (the latest PRs a run trains on; default 20000).
+    python -m riffle_trainer.retrain [--apply] [--requested-only]
 """
 from __future__ import annotations
 
@@ -80,8 +60,7 @@ def requested(db, active: list[str] | None = None) -> list[dict]:
 
 
 def claim(db, tenant_id: str) -> dict | None:
-    """Move the tenant's oldest claimable request to running and return it; None when there is none. One statement,
-    with SKIP LOCKED, so two runs at once never take the same request."""
+    """Claim the tenant's oldest claimable request (SKIP LOCKED: two runs never take the same one); None if none."""
     rows = db._write(
         "UPDATE retrain_requests r SET status = 'running', started_at = now() "
         f"FROM (SELECT id FROM retrain_requests WHERE tenant_id = %s AND {CLAIMABLE} "
@@ -121,7 +100,7 @@ def run(trainer: Trainer, do_apply: bool, rows: int = ROWS, requested_only: bool
         due_now = [] if requested_only else [d for d in due(db, active) if (d["tenant_id"], d["repo"]) not in keys]
         return [{**d, "state": "would train"} for d in listed + due_now]
 
-    # The dashboard's requests: tenants take turns, one each per round.
+    # Tenants take turns, one request each per round.
     turn, methods = list(active), {}
     while turn:
         for tenant_id in list(turn):

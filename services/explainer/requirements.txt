@@ -1,9 +1,7 @@
-# The service.
 google-cloud-pubsub==2.44.0
 psycopg[binary]==3.3.9
 prometheus-client==0.26.0
-# Claude, through the official SDK (called only when LLM_ENABLED=true and the installation opted in).
 anthropic==2.17.0
-# Logging in as the GitHub App (an RS256 JWT), as the pr-miner does.
+# GitHub App login (RS256 JWT).
 pyjwt==2.15.1
 cryptography==51.0.0

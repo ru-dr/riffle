@@ -1,18 +1,4 @@
-"""
-jobs.py - a training run, start to finish, in the background.
-
-Training takes minutes, not milliseconds, so POST /train answers with a job id and the work goes on in a worker
-thread; GET /jobs/<id> is how a caller follows it. One job runs at a time per container: two runs would compete
-for the same cores and make both slower than running them in turn.
-
-A run: read the latest N PRs from Postgres (with the older ones their history is counted from), build the
-features with the code training and serving share, fit the bundle, save it, score the held-out rows with the
-saved files, log the run to MLflow and register a new version.
-
-The version is registered without an alias. Whether it is good enough to serve is the registry's decision
-(model_gates.py and the promotion rule), not the trainer's: a trainer that promoted its own work would have
-nothing to fail against.
-"""
+"""A training run in a background thread: read rows, build features, fit, validate, register (without an alias)."""
 from __future__ import annotations
 
 import logging
@@ -32,8 +18,7 @@ from .db import Database
 
 log = logging.getLogger("riffle.trainer.jobs")
 GLOBAL, REPO = "global", "repo"
-#: A global run fits both bundles from nothing; a repo run continues the champion into one bundle, which the
-#: scorer picks for a tenant model (riffle_scorer.registry.bundle_name).
+# A global run fits both bundles from nothing; a repo run continues the champion into one bundle.
 BUNDLES = {GLOBAL: ("seen_repos", "new_repos"), REPO: ("seen_repos",)}
 MIN_TRAIN_PRS = int(os.environ.get("RIFFLE_MIN_TRAIN_PRS", 2000))
 
@@ -49,7 +34,7 @@ class Job:
         self.id = uuid.uuid4().hex[:12]
         self.scope, self.rows, self.repo, self.seeds = scope, rows, repo, seeds
         self.tenant_id = tenant_id
-        self.calibration = calibration or "none"      # org_rules model.lifecycle.calibration.method (ADR 0037)
+        self.calibration = calibration or "none"
         self.model_name = model
         self.state, self.step = "queued", "waiting for the worker"
         self.started, self.finished = _now(), None
@@ -73,9 +58,7 @@ class Trainer:
                  allow_global: bool | None = None):
         self.db = database or Database()
         self.registry = registry or publish.Registry()
-        # The global model is trained by the weekly training CronJob (infra/k8s/platform/training), whose versions
-        # carry the bias gates promote.py waits for; a global run here could register but never serve. The trainer
-        # therefore trains repo models unless RIFFLE_ALLOW_GLOBAL=1 (a test or a one-off experiment).
+        # Global versions from here lack the bias gates promotion needs, so only repo models unless RIFFLE_ALLOW_GLOBAL.
         if allow_global is None:
             allow_global = os.environ.get("RIFFLE_ALLOW_GLOBAL", "") in ("1", "true", "yes")
         self.allow_global = allow_global
@@ -85,7 +68,6 @@ class Trainer:
         self._lock = threading.Lock()
         self._busy = threading.Lock()
 
-    # ---------------------------------------------------------------- queue
     def submit(self, scope, rows, repo=None, seeds=3, model=None, tenant_id=None, calibration="none",
                wait=False) -> Job:
         if calibration not in T.CALIBRATION_METHODS:
@@ -95,8 +77,7 @@ class Trainer:
         if scope == REPO and not repo:
             raise ValueError("a repo model needs repo")
         if scope == REPO and not tenant_id:
-            # Row-level security (ADR 0029): without the tenant, a repo run sees only the public corpus and trains
-            # on the wrong rows.
+            # Under row-level security a repo run without its tenant would see only the public corpus.
             raise ValueError("a repo model needs tenant_id")
         if scope == GLOBAL and not self.allow_global:
             raise ValueError("global models are trained by the weekly training CronJob, not the trainer "
@@ -121,8 +102,7 @@ class Trainer:
         return job
 
     def _repo_model_allowed(self, tenant_id) -> bool:
-        """Only pro tenants get repo models (plan_entitlements). If the plan cannot be read, the tenant is treated as
-        free: no model is trained, which costs nothing, as the scorer would not use it for a free tenant anyway."""
+        """Only pro tenants get repo models; an unreadable plan is treated as free."""
         try:
             return self.db.repo_model_allowed(tenant_id)
         except Exception:  # noqa: BLE001
@@ -138,7 +118,6 @@ class Trainer:
     def busy(self) -> bool:
         return self._busy.locked()
 
-    # ---------------------------------------------------------------- the run
     def _run(self, job: Job):
         with self._busy:                                   # one at a time: they would only slow each other down
             t0 = time.time()
@@ -175,7 +154,7 @@ class Trainer:
                            "repos": fetched.repos}
         if fetched.renamed:
             job.note(f"the table folded {len(fetched.renamed)} column names to lower case "
-                     f"({', '.join(fetched.renamed[:4])} ...); put back, but see infra/db/migrations/20261129000001_mined_prs.sql")
+                     f"({', '.join(fetched.renamed[:4])} ...); put back, but see the mined_prs migration")
         folder = os.path.join(self.registry.work_dir, job.id)
         if job.scope == REPO:
             return self._tenant(job, d, y, repo_of, trainable, rows.weight, folder, counts, fetched)
@@ -246,8 +225,7 @@ class Trainer:
 
     @staticmethod
     def _validation(d, trainable, bundle_name) -> np.ndarray:
-        """The held-out rows: 15% of PRs by a hash of the head commit, or 15% of whole repos for a model that
-        will meet repos it has not seen, which is how the notebook fits each bundle's calibration."""
+        """Held-out rows: 15% of PRs by head-commit hash, or 15% of whole repos for the new_repos bundle."""
         key = [s if isinstance(s, str) and s else f"{r}#{n}"
                for s, r, n in zip(d.get("head_sha", d["repo"]), d["repo"], d["pr_number"])]
         if bundle_name == "seen_repos":
@@ -257,7 +235,7 @@ class Trainer:
 
 
 def split_hash(s: str, salt: str) -> float:
-    """The notebook's split hash: stable across runs and machines, unlike hash()."""
+    """A split hash that is stable across runs and machines, unlike hash()."""
     import hashlib
 
     return int(hashlib.sha1(f"{salt}:{s}".encode()).hexdigest()[:12], 16) / 16 ** 12

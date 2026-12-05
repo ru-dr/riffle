@@ -1,4 +1,4 @@
-"""The Claude call: what it is given, what it may return, and every way it fails to a missing summary (ADR 0020)."""
+"""The Claude call: what it is given, what it may return, and every way it fails to a missing summary."""
 import anthropic
 
 from conftest import fake_client

@@ -1,6 +1,4 @@
-"""The trainer's part of the model lifecycle (ADR 0037): the extra calibration a tenant can ask for is fitted on the
-held-out rows, saved in the bundle and reported honestly (cross-fitted); the retrain job runs the repos the daily
-health job marked due today, with each tenant's calibration method."""
+"""Extra calibration (fitted, saved, reported cross-fitted) and the retrain job's choice of what to train."""
 from __future__ import annotations
 
 import json

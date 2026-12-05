@@ -1,4 +1,4 @@
-"""The history backfill (pr_miner/backfill.py) with fakes for Postgres, GitHub, Pub/Sub and the miner."""
+"""The history backfill with fakes for Postgres, GitHub, Pub/Sub and the miner."""
 import itertools
 from datetime import datetime, timezone
 

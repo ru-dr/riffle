@@ -1,5 +1,4 @@
-# Pinned with the training image, so a model trained here is a model the scorer can load: the library versions
-# that wrote a booster are the versions that read it back.
+# Pinned to the scorer's versions: the libraries that write a booster must be the ones that read it back.
 numpy==2.2.6
 pandas==2.3.3
 scipy==1.15.3

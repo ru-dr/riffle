@@ -1,5 +1,5 @@
 """One "Ask AI" request through the explainer with fakes: every gate that keeps the LLM off, the one path that writes,
-idempotency and regenerate (ADR 0038)."""
+idempotency and regenerate."""
 import copy
 import threading
 import time
@@ -123,7 +123,7 @@ def test_no_reasons_and_failed_calls_write_nothing(record):
 
 
 def test_a_number_not_in_the_input_is_not_stored(record):
-    """ADR 0020's numbers_grounded check, through the real Claude client with a fake API."""
+    """The numbers_grounded check, through the real Claude client with a fake API."""
     client, _ = fake_client(answer={"summary": "It lands 97% of the time.", "checklist": []})
     w, store, model = on(record, llm=llm.Claude(client=client))
     out = w.explain("48213", "d-1")

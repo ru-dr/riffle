@@ -1,13 +1,6 @@
-"""The optional AI summary: one LLM call that rephrases a score's reasons and the PR's facts (ADR 0034).
+"""The optional AI summary: one LLM call (Anthropic or any OpenAI-compatible API) that rephrases a score's reasons.
 
-Two providers (LLM_PROVIDER): `anthropic`, the default, calls Claude through the official SDK; `openai_compatible`
-calls any OpenAI-compatible chat completions API (the Gonka broker, OpenRouter, the Kilo gateway, a local server), meant for testing
-on free models. Both send the same prompt and apply the same checks.
-
-Rules from ADR 0020, fixed rather than settings:
-  - The model only rephrases the reasons and facts it is given; the prompt says so and gives nothing else.
-  - Every number in its text must appear in that input, or nothing is stored (the template reasons still show).
-  - A timeout, refusal, cut-off answer or API error means no summary, never a retry loop or a changed score.
+Every number in the answer must appear in the input, or nothing is stored; any error means no summary, never a retry.
 """
 from __future__ import annotations
 
@@ -23,7 +16,7 @@ from dataclasses import dataclass
 log = logging.getLogger("explainer.llm")
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
-DEFAULT_OPENAI_COMPATIBLE_MODEL = "zai-org/GLM-5.3-Flash"     # on the Gonka broker
+DEFAULT_OPENAI_COMPATIBLE_MODEL = "zai-org/GLM-5.3-Flash"
 MAX_RETRY_AFTER = 10.0     # a 429's Retry-After up to this many seconds is waited out before the next model
 MAX_SUMMARY_CHARS = 2000
 MAX_CHECKLIST = 6
@@ -102,8 +95,7 @@ def _value(v) -> str:
 
 
 def attribution_lines(a: dict | None) -> list[str]:
-    """The full attribution (ADR 0035) as plain lines, every number already formatted the way the answer may quote
-    it. The rank is shown out of 100 (rank 0.61 is 61 out of 100), so the answer has whole, readable numbers."""
+    """The full attribution as plain lines, numbers formatted as the answer may quote them (rank out of 100)."""
     if not isinstance(a, dict) or not all(k in a for k in ("base", "final", "features", "other", "blend", "groups")):
         return []
     base, final = a["base"], a["final"]
@@ -132,12 +124,12 @@ def _numbers(text: str) -> set[str]:
 
 
 def numbers_grounded(output: str, given: str) -> bool:
-    """ADR 0020: every number in the output appears in the input."""
+    """Every number in the output appears in the input."""
     return _numbers(output) <= _numbers(given)
 
 
 class Claude:
-    """Calls the Messages API with the official SDK. The key comes from ANTHROPIC_API_KEY (a Secret)."""
+    """Calls the Messages API with the official SDK; the key comes from ANTHROPIC_API_KEY."""
 
     def __init__(self, model: str = DEFAULT_MODEL, timeout: float = 30.0, client=None):
         self.model = model
@@ -182,7 +174,7 @@ class Claude:
             log.warning("LLM answer did not parse: no summary", extra=ctx)
             return None
         if not summary or not numbers_grounded(" ".join([summary, *checklist]), text):
-            log.warning("LLM text has a number not in its input (ADR 0020): not stored", extra=ctx)
+            log.warning("LLM text has a number not in its input: not stored", extra=ctx)
             return None
         return Summary(summary=summary, checklist=checklist, model=response.model or self.model)
 
@@ -222,12 +214,8 @@ class _NextModel(Exception):
 
 
 class OpenAICompatible:
-    """Calls an OpenAI-compatible chat completions API (POST {base_url}/chat/completions, not streamed), for testing
-    on free models. `models` is tried in order: a 429, 5xx, timeout, connection error or empty answer moves on to
-    the next; anything else (another 4xx, a cut-off answer, bad JSON, a number not in the input) means no summary.
-    A 429 whose Retry-After is short (MAX_RETRY_AFTER seconds or less) is waited out first, since a free tier's
-    per-minute limit usually covers every model of the account. An empty api_key sends no Authorization header
-    (keyless gateways)."""
+    """Calls an OpenAI-compatible chat completions API, trying `models` in order on 429, 5xx, timeouts or empty
+    answers; any other failure means no summary. An empty api_key sends no Authorization header."""
 
     def __init__(self, base_url: str, models: list[str], api_key: str = "", timeout: float = 30.0, opener=None,
                  sleep=time.sleep):
@@ -305,7 +293,7 @@ class OpenAICompatible:
                 log.warning("LLM answer did not parse: no summary", extra=ctx)
                 return None
             if not summary or not numbers_grounded(" ".join([summary, *checklist]), text):
-                log.warning("LLM text has a number not in its input (ADR 0020): not stored", extra=ctx)
+                log.warning("LLM text has a number not in its input: not stored", extra=ctx)
                 return None
             return Summary(summary=summary, checklist=checklist, model=used)
         log.warning("no LLM model answered: no summary", extra=ctx)
