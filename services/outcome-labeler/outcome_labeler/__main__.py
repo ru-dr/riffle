@@ -10,6 +10,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import errortracking
+
 RESERVED = set(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {"message", "asctime"}
 
 
@@ -122,6 +124,7 @@ class Handler:
 
 def run():
     setup_logging()
+    errortracking.init()
     log = logging.getLogger("outcome_labeler")
     env = os.environ
     from google.cloud import pubsub_v1

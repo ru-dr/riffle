@@ -10,3 +10,4 @@ psycopg[binary]==3.2.12
 fastapi==0.162.5
 uvicorn==0.54.0
 pydantic==2.14.3
+sentry-sdk==2.77.0   # optional error tracking, only imported when SENTRY_DSN is set

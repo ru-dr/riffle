@@ -60,3 +60,6 @@ The Postgres tests run only when `WRITER_TEST_DATABASE_URL` points at an empty d
 | `HEALTH_PORT` | `8080` | Health server port |
 | `METRICS_PORT` | `9090` | Prometheus metrics port |
 | `LOG_LEVEL` | `INFO` | Log level |
+| `SENTRY_DSN` | unset | Optional error tracking (Sentry or self-hosted GlitchTip); off unless set. Sends only the error and its stack: no request bodies, local variables, breadcrumbs or PR content |
+| `SENTRY_ENVIRONMENT` | unset | Environment reported with errors (the chart sets `staging` or `prod`) |
+| `RIFFLE_RELEASE` | unset (`IMAGE_TAG` if set) | Release reported with errors; the chart sets it to the image tag |

@@ -3,3 +3,4 @@ google-cloud-pubsub==2.44.0
 psycopg[binary]==3.3.9
 prometheus-client==0.26.0
 jsonschema==4.23.0
+sentry-sdk==2.77.0   # optional error tracking, only imported when SENTRY_DSN is set

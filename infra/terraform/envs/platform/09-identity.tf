@@ -16,7 +16,7 @@ module "identity" {
       namespace   = "riffle-serving"
       description = "Webhook front door: verifies, dedupes, publishes"
       publishes   = ["pr-events", "installation-events", "outcome-events"]
-      secrets     = ["github-webhook-secret", "redis-auth"]
+      secrets     = ["github-webhook-secret", "redis-auth", "sentry-dsn"] # sentry-dsn: riffle-sentry for riffle-serving
     }
     scorer = {
       namespace   = "riffle-serving"
@@ -52,7 +52,7 @@ module "identity" {
       subscribes  = ["pr-miner-pr-events"]
       publishes   = ["pr-features"]
       buckets     = { snapshots = "roles/storage.objectUser" } # repo copies and the history store
-      secrets     = ["github-app-private-key"]                 # reads the PR as the GitHub App
+      secrets     = ["github-app-private-key", "sentry-dsn"]   # reads the PR as the GitHub App; sentry-dsn for riffle-workers
       tenant_kek  = true
     }
     outcome-labeler = {
@@ -109,6 +109,7 @@ module "identity" {
       }
       tenant_kek = true # decrypts tenants' score log and snapshots
       database   = true
+      secrets    = ["sentry-dsn"] # optional error tracking, riffle-sentry for riffle-ml
     }
     mlflow = {
       namespace   = "riffle-ml"

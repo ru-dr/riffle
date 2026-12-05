@@ -51,3 +51,10 @@ cloudSql:
   proxyImage: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.1
 
 otlpEndpoint: http://alloy.observability.svc:4317
+
+# Optional error tracking (Sentry SDK; Sentry or self-hosted GlitchTip). The DSN comes from this Secret, which only
+# exists once riffle-<env>-sentry-dsn has a value and platform/secrets/sentry-secrets.yaml is enabled; while it is
+# absent SENTRY_DSN is unset and nothing is sent.
+errorTracking:
+  enabled: true
+  secret: riffle-sentry

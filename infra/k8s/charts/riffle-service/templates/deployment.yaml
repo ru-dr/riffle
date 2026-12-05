@@ -98,6 +98,19 @@ spec:
               value: {{ include "riffle.name" . }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ .Values.otlpEndpoint }}
+            - name: RIFFLE_RELEASE        # the image tag; error tracking reports it as the release
+              value: {{ .Values.image.tag | quote }}
+            {{- if .Values.errorTracking.enabled }}
+            # Optional error tracking (infra/README.md, "Error tracking"): off unless the secret exists.
+            - name: SENTRY_ENVIRONMENT
+              value: __ENVIRONMENT__
+            - name: SENTRY_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.errorTracking.secret }}
+                  key: SENTRY_DSN
+                  optional: true
+            {{- end }}
             {{- if .Values.cloudSql.enabled }}
             - name: DB_HOST
               value: 127.0.0.1

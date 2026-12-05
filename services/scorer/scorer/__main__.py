@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
+from . import errortracking
 from . import explain, history, models, plans, scoring, settings, store
 
 MESSAGES = Counter("riffle_scorer_messages_total", "PrFeatures messages handled", ["tenant", "result"])
@@ -134,6 +135,7 @@ def make_callback(scorer: scoring.Scorer, fair: FairShare):
 
 def run():
     setup_logging()
+    errortracking.init()
     log = logging.getLogger("scorer")
     env = os.environ
     workers = int(env.get("WORKERS", "16"))

@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from prometheus_client import Counter, Histogram, start_http_server
 
+from . import errortracking
 from . import history, mining
 from .github_app import GitHubApp
 from .runtime import JsonFormatter, Publisher, load_library, setup_logging  # noqa: F401  (re-exported)
@@ -110,6 +111,7 @@ def make_callback(miner: mining.Miner, fair: FairShare):
 
 def run():
     setup_logging()
+    errortracking.init()
     log = logging.getLogger("pr_miner")
     env = os.environ
     workers = int(env.get("WORKERS", "2"))

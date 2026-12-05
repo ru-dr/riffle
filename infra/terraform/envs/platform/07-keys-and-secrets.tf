@@ -61,6 +61,10 @@ module "secrets" {
       purpose = "LLM API key for the optional explainer (Anthropic or OpenAI-compatible); any value if unused"
       set_by  = "hand"
     }
+    "sentry-dsn" = {
+      purpose = "Optional error tracking DSN (Sentry or self-hosted GlitchTip); leave without a version to keep it off"
+      set_by  = "hand"
+    }
     }, var.iap_enabled ? {
     "iap-oauth-client-secret" = {
       purpose = "Secret of the hand-made OAuth client IAP uses for the admin tools"

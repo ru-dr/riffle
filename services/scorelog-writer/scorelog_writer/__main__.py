@@ -12,6 +12,7 @@ from pathlib import Path
 
 from prometheus_client import start_http_server
 
+from . import errortracking
 from . import keys as keys_mod
 from .writer import Writer
 
@@ -80,6 +81,7 @@ def serve_health(port: int, ready: threading.Event, stopping: threading.Event):
 
 def run():
     setup_logging()
+    errortracking.init()
     log = logging.getLogger("scorelog_writer")
     env = os.environ
     from google.cloud import pubsub_v1, storage

@@ -203,6 +203,24 @@ the HTTPS listener only.
 
 Grafana is always served under `/grafana`, so its port-forward URL is `http://localhost:3000/grafana/`.
 
+## Error tracking (optional, off by default)
+
+Every service can report crashes and unhandled errors to Sentry or a self-hosted GlitchTip/Sentry, per release. It is
+off unless `SENTRY_DSN` is set, so nothing leaves the installation by default. When on, an event carries the error,
+its stack (code locations only), the environment and the release (the image tag, `RIFFLE_RELEASE`); request bodies,
+headers, local variables, breadcrumbs, user data and traces are never sent, so no PR content leaves.
+
+To turn it on:
+
+1. Add a version to the Secret Manager secret `riffle-<env>-sentry-dsn` (Terraform creates it empty) holding the DSN.
+2. Uncomment `sentry-secrets.yaml` in `k8s/platform/secrets/kustomization.yaml`. It copies the DSN into a Secret
+   `riffle-sentry` in `riffle-serving`, `riffle-workers` and `riffle-ml`; the `riffle-service` chart reads it as
+   `SENTRY_DSN` (`optional: true`, so pods start without it) and sets `SENTRY_ENVIRONMENT` to the environment.
+3. Restart the deployments so they pick up the variable.
+
+To turn it off, comment the file out again (or delete the secret version) and restart. The Python services import
+`sentry_sdk` only when the DSN is set; intake uses `sentry-go`. The Next.js app (`services/app`) has no error tracking.
+
 ## Operations
 
 - Grafana: `kubectl -n observability port-forward svc/grafana 3000:80`, then `http://localhost:3000/grafana/`, user `admin`, password in

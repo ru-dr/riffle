@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from prometheus_client import Counter, Histogram, start_http_server
 
-from . import github, llm, store, worker
+from . import errortracking, github, llm, store, worker
 
 MESSAGES = Counter("riffle_explainer_messages_total", "ScoreResult messages acknowledged unread", ["result"])
 REQUESTS = Counter("riffle_explainer_requests_total", "POST /explain requests", ["result"])
@@ -181,6 +181,7 @@ def run():
     h = logging.StreamHandler(sys.stdout)
     h.setFormatter(JsonFormatter())
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), handlers=[h], force=True)
+    errortracking.init()
     log = logging.getLogger("explainer")
     env = os.environ
     ready, stopping = threading.Event(), threading.Event()

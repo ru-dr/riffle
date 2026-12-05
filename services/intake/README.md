@@ -55,3 +55,6 @@ Uses in-memory Redis (miniredis) and Pub/Sub (pstest); messages are checked agai
 | `DEDUPE_PENDING_TTL` | `5m` | How long an in-flight claim blocks a redelivery |
 | `DEDUPE_DONE_TTL` | `72h` | How long a published delivery is remembered |
 | `PUBSUB_EMULATOR_HOST` | unset | Use the Pub/Sub emulator instead of GCP |
+| `SENTRY_DSN` | unset | Optional error tracking (Sentry or self-hosted GlitchTip); off unless set. Sends only the error and its stack: no request bodies, local variables, breadcrumbs or PR content |
+| `SENTRY_ENVIRONMENT` | unset | Environment reported with errors (the chart sets `staging` or `prod`) |
+| `RIFFLE_RELEASE` | unset (`IMAGE_TAG` if set) | Release reported with errors; the chart sets it to the image tag |

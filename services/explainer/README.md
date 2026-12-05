@@ -55,6 +55,9 @@ Postgres tests against the migrations.
 | `HEALTH_PORT` | `8080` | `POST /explain` and the probes |
 | `METRICS_PORT` | `9090` | Prometheus metrics |
 | `LOG_LEVEL` | `INFO` | JSON logs on stdout |
+| `SENTRY_DSN` | unset | Optional error tracking (Sentry or self-hosted GlitchTip); off unless set. Sends only the error and its stack: no request bodies, local variables, breadcrumbs or PR content |
+| `SENTRY_ENVIRONMENT` | unset | Environment reported with errors (the chart sets `staging` or `prod`) |
+| `RIFFLE_RELEASE` | unset (`IMAGE_TAG` if set) | Release reported with errors; the chart sets it to the image tag |
 
 In the cluster the provider's key lives in Secret Manager as `riffle-<env>-llm-api-key`; that one secret is mapped to
 both `ANTHROPIC_API_KEY` and `LLM_API_KEY`.

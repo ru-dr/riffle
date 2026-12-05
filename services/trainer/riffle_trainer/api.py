@@ -5,8 +5,10 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
+from . import errortracking
 from .jobs import GLOBAL, REPO, Trainer
 
+errortracking.init()
 app = FastAPI(title="riffle trainer", version="1")
 trainer = Trainer()
 METRICS = {"submitted": 0, "done": 0, "failed": 0}

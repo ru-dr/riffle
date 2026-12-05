@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from prometheus_client import Counter, Histogram, start_http_server
 
-from . import checks
+from . import checks, errortracking
 from .github import GitHubApp, urllib_transport
 
 MESSAGES = Counter("riffle_app_github_messages_total", "ScoreResult messages handled", ["tenant", "result"])
@@ -92,6 +92,7 @@ def github_from_env(env=os.environ) -> GitHubApp:
 
 def run():
     setup_logging()
+    errortracking.init()
     log = logging.getLogger("app_github")
     env = os.environ
     workers = int(env.get("WORKERS", "4"))

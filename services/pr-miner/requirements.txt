@@ -8,3 +8,4 @@ pyjwt==2.15.1
 cryptography==51.0.0
 # The repo miner's complexity columns.
 lizard==1.26.1
+sentry-sdk==2.77.0   # optional error tracking, only imported when SENTRY_DSN is set

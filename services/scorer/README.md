@@ -72,6 +72,9 @@ Set `RIFFLE_MODEL_DIR` to a trained model folder to also score the fixture with 
 | `HEALTH_PORT` | `8080` | Health server port |
 | `METRICS_PORT` | `9090` | Prometheus metrics port |
 | `LOG_LEVEL` | `INFO` | Log level |
+| `SENTRY_DSN` | unset | Optional error tracking (Sentry or self-hosted GlitchTip); off unless set. Sends only the error and its stack: no request bodies, local variables, breadcrumbs or PR content |
+| `SENTRY_ENVIRONMENT` | unset | Environment reported with errors (the chart sets `staging` or `prod`) |
+| `RIFFLE_RELEASE` | unset (`IMAGE_TAG` if set) | Release reported with errors; the chart sets it to the image tag |
 
 `riffle_scorer/registry.py` (the trainer's library) reads its own settings: `MLFLOW_TRACKING_URI`,
 `RIFFLE_MODEL_TEMPLATE` (`riffle-outcome-{owner}-{repo}`), `RIFFLE_GLOBAL_MODEL` (`riffle-outcome-setup-g`),

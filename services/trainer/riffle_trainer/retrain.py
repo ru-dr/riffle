@@ -11,6 +11,7 @@ import sys
 
 import lifecycle as L
 
+from . import errortracking
 from .claims import CLAIMABLE, STALE_HOURS  # noqa: F401  STALE_HOURS: a request running this long is claimed again
 from .jobs import REPO, Trainer
 
@@ -133,6 +134,7 @@ def main(argv=None):
     ap.add_argument("--requested-only", action="store_true",
                     help="only the dashboard's Retrain now requests, not today's automatic retrains")
     args = ap.parse_args(argv)
+    errortracking.init()
     done = run(Trainer(), args.apply, requested_only=args.requested_only)
     for d in done:
         print(json.dumps(d, default=str))

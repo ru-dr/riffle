@@ -55,3 +55,6 @@ admin) to also run the backfill's Postgres tests against the migrations.
 | `BACKFILL_MAX_PRS` | `500` | At most this many PRs per repo |
 | `BACKFILL_RATE_RESERVE` | `1500` | GitHub core requests kept for the live service |
 | `BACKFILL_BUDGET_SECONDS` | `10800` | The backfill stops claiming requests after this |
+| `SENTRY_DSN` | unset | Optional error tracking (Sentry or self-hosted GlitchTip); off unless set. Sends only the error and its stack: no request bodies, local variables, breadcrumbs or PR content |
+| `SENTRY_ENVIRONMENT` | unset | Environment reported with errors (the chart sets `staging` or `prod`) |
+| `RIFFLE_RELEASE` | unset (`IMAGE_TAG` if set) | Release reported with errors; the chart sets it to the image tag |

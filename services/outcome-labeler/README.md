@@ -58,3 +58,6 @@ LABELER_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:5432/postgres pytho
 | `MINER_DIR` | auto-detected | Directory holding the repo miner's modules |
 | `RIFFLE_NO_API_CACHE` | `1` | Disables the miner's on-disk GitHub cache |
 | `TMPDIR` | `/tmp` | Scratch directory for the miner |
+| `SENTRY_DSN` | unset | Optional error tracking (Sentry or self-hosted GlitchTip); off unless set. Sends only the error and its stack: no request bodies, local variables, breadcrumbs or PR content |
+| `SENTRY_ENVIRONMENT` | unset | Environment reported with errors (the chart sets `staging` or `prod`) |
+| `RIFFLE_RELEASE` | unset (`IMAGE_TAG` if set) | Release reported with errors; the chart sets it to the image tag |

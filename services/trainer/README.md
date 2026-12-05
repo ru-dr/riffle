@@ -55,3 +55,6 @@ cd services/trainer && python -m pytest tests -q
 | `RIFFLE_DISPATCH_NAMESPACE` | the pod's namespace, else `riffle-ml` | Namespace of the retrain CronJob (`dispatch`) |
 | `RIFFLE_DISPATCH_CRONJOB` | `retrain-requests` | Suspended CronJob used as the Job template (`dispatch`) |
 | `KUBERNETES_SERVICE_HOST`, `KUBERNETES_SERVICE_PORT` | set by Kubernetes | API server address (`dispatch`) |
+| `SENTRY_DSN` | unset | Optional error tracking (Sentry or self-hosted GlitchTip); off unless set. Sends only the error and its stack: no request bodies, local variables, breadcrumbs or PR content |
+| `SENTRY_ENVIRONMENT` | unset | Environment reported with errors (the chart sets `staging` or `prod`) |
+| `RIFFLE_RELEASE` | unset (`IMAGE_TAG` if set) | Release reported with errors; the chart sets it to the image tag |

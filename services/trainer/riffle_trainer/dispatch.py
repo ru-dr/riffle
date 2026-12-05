@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.request
 
+from . import errortracking
 from .claims import CLAIMABLE, STALE_HOURS
 
 log = logging.getLogger("riffle.trainer.dispatch")
@@ -135,6 +136,7 @@ def dispatch(db, kube, ns: str, template: str = TEMPLATE, now=time.time) -> dict
 
 def main(argv=None, db=None, kube=None, ns=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    errortracking.init()
     try:
         if db is None:
             from .db import Database

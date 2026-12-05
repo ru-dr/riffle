@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/pubsub/v2"
+	"github.com/getsentry/sentry-go"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/redis/go-redis/v9"
@@ -34,9 +35,20 @@ func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "intake")
 	// Route go-redis's plain-text logs through the JSON logger.
 	redis.SetLogger(redisLog{log.With("component", "redis")})
-	if err := run(log); err != nil {
+	tracking, err := initErrorTracking()
+	if err != nil {
+		log.Warn("error tracking not started", "error", err)
+	}
+	if err := run(log, tracking); err != nil {
 		log.Error("intake stopped", "error", err)
+		if tracking {
+			sentry.CaptureException(err)
+			sentry.Flush(2 * time.Second)
+		}
 		os.Exit(1)
+	}
+	if tracking {
+		sentry.Flush(2 * time.Second)
 	}
 }
 
@@ -113,7 +125,7 @@ func redisOptions(c config) (*redis.Options, error) {
 	return o, nil
 }
 
-func run(log *slog.Logger) error {
+func run(log *slog.Logger, tracking bool) error {
 	cfg, err := load()
 	if err != nil {
 		return err
@@ -146,7 +158,7 @@ func run(log *slog.Logger) error {
 	srv := server.New(server.Config{Secret: []byte(cfg.secret), Dedupe: store, Publisher: publisher,
 		Logger: log, Deadline: cfg.deadline, Registry: registry})
 
-	public := &http.Server{Addr: cfg.addr, Handler: srv.Handler(),
+	public := &http.Server{Addr: cfg.addr, Handler: withErrorTracking(tracking, srv.Handler()),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
 	metrics := &http.Server{Addr: cfg.metricsAddr, Handler: server.Metrics(registry), ReadHeaderTimeout: 5 * time.Second}
 
