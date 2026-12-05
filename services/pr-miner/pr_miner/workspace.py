@@ -2,7 +2,8 @@
 
     <CACHE_DIR>/repos/<tenant>/<owner>__<name>     full clone, default branch kept at origin's tip
     <CACHE_DIR>/state/<tenant>/<owner>__<name>     the miner's state_dir: setup cache, CI history, maintainers.json,
-                                                   history.partial.jsonl (earlier rows with sidecars, if provided)
+                                                   history.partial.jsonl (earlier rows with sidecars, downloaded
+                                                   from the backfill's object in the bucket, history.py)
     <CACHE_DIR>/published/<delivery_id>.json       messages already published (idempotency)
 
 One lock per repo: one mine at a time per clone. The GitHub token reaches git only as an http.extraheader in the

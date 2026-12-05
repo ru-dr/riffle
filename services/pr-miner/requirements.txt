@@ -2,6 +2,8 @@
 google-cloud-pubsub==2.44.0
 prometheus-client==0.26.0
 jsonschema==4.23.0
+# The backfill hands the repo's history (rows with sidecars) to the service through the snapshots bucket (pr_miner/history.py).
+google-cloud-storage==3.17.3
 # The history backfill (pr_miner/backfill.py) writes mined_prs and reads repo_backfills.
 psycopg[binary]==3.3.9
 # Logging in as the GitHub App (an RS256 JWT).

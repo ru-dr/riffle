@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from prometheus_client import Counter, Histogram, start_http_server
 
-from . import mining
+from . import history, mining
 from .github_app import GitHubApp
 from .workspace import Workspace
 
@@ -180,7 +180,8 @@ def run():
         workspace=Workspace(env.get("CACHE_DIR", "/tmp/pr-miner")),
         publisher=Publisher(project, env["TOPIC_PR_FEATURES"]),
         contracts=mining.Contracts(), library=library, settings_factory=settings,
-        open_pr_limit=int(env.get("OPEN_PR_LIMIT", "200")))
+        open_pr_limit=int(env.get("OPEN_PR_LIMIT", "200")),
+        history_store=history.from_env(env))
 
     from google.cloud import pubsub_v1
     from google.cloud.pubsub_v1.subscriber.scheduler import ThreadScheduler

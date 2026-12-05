@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -35,7 +36,8 @@ log = logging.getLogger("pr_miner")
 MAX_ATTEMPTS = 3
 MINED_ACTIONS = ("opened", "synchronize", "reopened", "ready_for_review")
 IDS = ("delivery_id", "tenant_id", "repo", "pr_number", "head_sha", "action")
-HISTORY_FILE = "history.partial.jsonl"     # earlier rows with sidecars (a batch checkpoint), optional
+HISTORY_FILE = "history.partial.jsonl"     # earlier rows with sidecars, from the backfill (history.py), optional
+HISTORY_CHECK_S = 600                      # how often the bucket is asked whether a repo's history is newer
 
 
 class Retry(Exception):
@@ -96,11 +98,15 @@ class Miner:
     """Holds the per-repo setups in memory; everything else is injected so tests run without GitHub or Pub/Sub."""
 
     def __init__(self, app, workspace, publisher, contracts: Contracts, library, settings_factory,
-                 now=utcnow, max_attempts: int = MAX_ATTEMPTS, open_pr_limit: int = 200):
+                 now=utcnow, max_attempts: int = MAX_ATTEMPTS, open_pr_limit: int = 200,
+                 history_store=None, history_check_s: float = HISTORY_CHECK_S, clock=time.monotonic):
         self.app, self.ws, self.publisher, self.contracts = app, workspace, publisher, contracts
         self.lib, self.settings_factory = library, settings_factory
         self.now, self.max_attempts, self.open_pr_limit = now, max_attempts, open_pr_limit
         self.setups: dict[tuple[str, str], object] = {}
+        # history.HistoryStore (the backfill's rows in the snapshots bucket); None: only a file already in the state dir
+        self.history_store, self.history_check_s, self.clock = history_store, history_check_s, clock
+        self._history_checked: dict[tuple[str, str], float] = {}
 
     def handle(self, data: bytes, delivery_attempt: int | None = None) -> str:
         try:
@@ -184,6 +190,7 @@ class Miner:
             path = self.ws.sync(tenant, repo, token)
             with self.ws.authorized(path, token):
                 state = self.ws.state_dir(tenant, repo)
+                self.refresh_history(tenant, repo, state)
                 setup = self.lib.prepare_repo(path, owner, name, self.settings_factory(), state_dir=state,
                                               token=token, previous=self.setups.get((tenant, repo)))
                 self.setups[(tenant, repo)] = setup
@@ -199,9 +206,28 @@ class Miner:
             "mined_at": self.now(), "disabled_sources": list(self.lib.DISABLED_SOURCES), "row": row,
         }
 
+    def refresh_history(self, tenant: str, repo: str, state: str) -> None:
+        """Download the repo's history from the bucket when the state dir lacks it or it is older than the object
+        (asked at most every history_check_s per repo). Fail open: on any error the file stays as it was (or absent,
+        and the repo-wide columns are null, as without a backfill); the error is logged."""
+        if self.history_store is None:
+            return
+        key, now = (tenant, repo), self.clock()
+        last = self._history_checked.get(key)
+        if last is not None and now - last < self.history_check_s:
+            return
+        self._history_checked[key] = now
+        try:
+            if self.history_store.download_if_newer(tenant, repo, os.path.join(state, HISTORY_FILE)):
+                log.info("history downloaded", extra={"tenant_id": tenant, "repo": repo})
+        except Exception as e:  # noqa: BLE001  fail open
+            self._history_checked.pop(key, None)        # ask again on the next PR
+            log.warning("history download failed: repo-wide columns use what is in the state dir (null if nothing)",
+                        extra={"tenant_id": tenant, "repo": repo, "error": str(e)[:300]})
+
     def history_rows(self, state: str, repo: str) -> list[dict] | None:
-        """Earlier rows with their sidecars, when a batch checkpoint was put in the state dir; else None (the
-        repo-wide columns are then null)."""
+        """Earlier rows with their sidecars, when the backfill's history (or a batch checkpoint) is in the state dir;
+        else None (the repo-wide columns are then null)."""
         path = os.path.join(state, HISTORY_FILE)
         if not os.path.isfile(path):
             return None

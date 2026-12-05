@@ -75,7 +75,7 @@ spec:
               image: pr-miner # set to the Artifact Registry image in kustomization.yaml
               args: [backfill]
               envFrom:
-                - configMapRef: { name: riffle-platform-settings } # PUBSUB_PROJECT_ID, TOPIC_PR_EVENTS
+                - configMapRef: { name: riffle-platform-settings } # PUBSUB_PROJECT_ID, TOPIC_PR_EVENTS, BUCKET_SNAPSHOTS (the pr-miner's history, ADR 0044)
                 - secretRef: { name: tenant-workflow-secrets }     # GITHUB_APP_PRIVATE_KEY
               env:
                 - name: RIFFLE_DB_DSN

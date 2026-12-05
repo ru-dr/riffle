@@ -40,7 +40,9 @@ spec:
           # The staging GitHub App's numeric App ID. Not a secret.
           GITHUB_APP_ID: '6017381'
           # Repo copies and the miner's saved setup live under /tmp (an emptyDir): a new pod clones
-          # again. Syncing them to the snapshots bucket is a TODO (services/pr-miner/README.md).
+          # again. Syncing them to the snapshots bucket is a TODO (services/pr-miner/README.md). Only
+          # each repo's history (repo-wide columns) is read from that bucket, BUCKET_SNAPSHOTS from
+          # riffle-platform-settings (ADR 0044).
           CACHE_DIR: /tmp/pr-miner
           WORKERS: '2'
           TENANT_MAX_IN_FLIGHT: '1'

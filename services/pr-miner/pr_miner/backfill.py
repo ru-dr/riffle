@@ -4,6 +4,8 @@
     until nothing is due:     claim one request  ->  rate limit low? defer it
                               ->  clone, mine its recent closed PRs with the batch miner (mine_repo, window mode)
                               ->  check each row against mined_dataset, upsert it into mined_prs (tenant RLS)
+                              ->  the rows WITH their sidecars (mine_repo's checkpoint) to the snapshots bucket as the
+                                  pr-miner's history.partial.jsonl (pr_miner/history.py, ADR 0044)
                               ->  publish one PrEvent per open PR to pr-events, so the scorer ranks them again
                               ->  done, or retried with backoff, then failed
 
@@ -23,6 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from .github_app import GitHubError
+from .history import FILE as HISTORY_FILE, sidecars_from_checkpoint, with_sidecars, write_rows
 from .mining import json_safe
 from .workspace import _HEADER_KEY, auth_header, git
 
@@ -210,11 +213,12 @@ class Backfill:
 
     def __init__(self, store, app, workspace, publisher, contracts, mine_repo, settings_factory,
                  days: int = 90, max_prs: int = 500, rate_reserve: int = 1500, open_pr_limit: int = 500,
-                 budget_s: float = 3 * 3600, now=utcnow, clock=time.monotonic):
+                 budget_s: float = 3 * 3600, now=utcnow, clock=time.monotonic, history_store=None):
         self.store, self.app, self.ws, self.publisher, self.contracts = store, app, workspace, publisher, contracts
         self.mine_repo, self.settings_factory = mine_repo, settings_factory
         self.days, self.max_prs, self.rate_reserve, self.open_pr_limit = days, max_prs, rate_reserve, open_pr_limit
         self.budget_s, self.now, self.clock = budget_s, now, clock
+        self.history_store = history_store          # None: the history is not handed to the pr-miner
 
     def run(self) -> dict:
         start, counts = self.clock(), {"done": 0, "retry": 0, "failed": 0, "deferred": 0, "queued": 0}
@@ -296,8 +300,11 @@ class Backfill:
         with self.ws.lock(req.tenant_id, req.full_name):
             path = self.ws.sync(req.tenant_id, req.full_name, str(token))
             state = self.ws.state_dir(req.tenant_id, req.full_name)
+            # out_path: mine_repo keeps its crash-safe checkpoint (<out>.partial.jsonl), whose lines are the rows
+            # before finish_row() strips their sidecars; the pr-miner's repo-wide columns need exactly those
+            out = os.path.join(state, "backfill")
             with self.ws.authorized(path, str(token)), HeaderRefresher(self.app, req.tenant_id, path):
-                rows = self.mine_repo(path, owner, name, self.settings(token, state))
+                rows = self.mine_repo(path, owner, name, self.settings(token, state), out_path=out)
         good, bad = [], 0
         for r in rows or []:
             r = json_safe(r)
@@ -312,7 +319,30 @@ class Backfill:
         n = self.store.upsert(req.tenant_id, good)
         log.info("rows written", extra={"tenant_id": req.tenant_id, "repo": req.full_name, "mined": len(rows or []),
                                          "written": n, "invalid": bad})
+        self.hand_over_history(req, out + ".partial.jsonl", good)
         return n
+
+    def hand_over_history(self, req: Request, ckpt: str, rows: list[dict]) -> None:
+        """Upload the valid rows, with their sidecars put back from the checkpoint, for the pr-miner; then drop the
+        checkpoint (the next backfill of the repo mines afresh, as a clean batch run removes its own). Fail open: the
+        rows are already in mined_prs, so an upload error is logged and the request still counts as done; the
+        pr-miner's repo-wide columns stay null (or as old as its last download)."""
+        ctx = {"tenant_id": req.tenant_id, "repo": req.full_name}
+        try:
+            if self.history_store is None:
+                return
+            rows = with_sidecars(rows, sidecars_from_checkpoint(ckpt, req.full_name))
+            path = os.path.join(os.path.dirname(ckpt), HISTORY_FILE)
+            write_rows(path, rows)
+            key = self.history_store.upload(req.tenant_id, req.full_name, path)
+            log.info("history handed to the pr-miner", extra={**ctx, "rows": len(rows), "object": key})
+        except Exception:  # noqa: BLE001
+            log.error("history upload failed: live rows keep null repo-wide columns", exc_info=True, extra=ctx)
+        finally:
+            try:
+                os.remove(ckpt)
+            except OSError:
+                pass
 
     def rescore_quietly(self, req: Request, ctx: dict) -> int:
         try:
@@ -351,7 +381,7 @@ class Backfill:
 
 def run() -> int:
     """The CronJob's entry point: one pass over what is due, then exit."""
-    from . import mining
+    from . import history, mining
     from .__main__ import Publisher, load_library, setup_logging
     from .github_app import GitHubApp
     from .workspace import Workspace
@@ -370,6 +400,7 @@ def run() -> int:
         contracts=mining.Contracts(), mine_repo=mine_repo.mine_repo, settings_factory=settings,
         days=int(env.get("BACKFILL_DAYS", "90")), max_prs=int(env.get("BACKFILL_MAX_PRS", "500")),
         rate_reserve=int(env.get("BACKFILL_RATE_RESERVE", "1500")),
-        budget_s=float(env.get("BACKFILL_BUDGET_SECONDS", str(3 * 3600))))
+        budget_s=float(env.get("BACKFILL_BUDGET_SECONDS", str(3 * 3600))),
+        history_store=history.from_env(env))
     job.run()        # a failed request is recorded in repo_backfills; the Job itself succeeded
     return 0

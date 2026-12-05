@@ -60,18 +60,22 @@ on (ADR 0010); for a later push it is the PR at that push.
 | `concurrent_open_prs_same_files`, `..._same_hunks` | The repo's open PRs, read per event; null when there are more than `OPEN_PR_LIMIT` |
 | `author_prs_merged_repo` | The merged PRs found in the clone's history |
 | `author_confirmed_maintainer` | `state/<tenant>/<owner>__<name>/maintainers.json` (`maintainers.Evidence.save`, written next to a batch run's snapshot captures) |
-| The repo-wide columns (`repo_outside_merge_rate`, `similar_pr_count`, `release_cycle_position`, ...) | `state/<tenant>/<owner>__<name>/history.partial.jsonl`: earlier rows **with their sidecars**, as the install backfill's checkpoint (`<out>.partial.jsonl`) keeps them |
+| The repo-wide columns (`repo_outside_merge_rate`, `similar_pr_count`, `release_cycle_position`, ...) | `state/<tenant>/<owner>__<name>/history.partial.jsonl`: the repo's earlier rows **with their sidecars**, written by the history backfill to `gs://$BUCKET_SNAPSHOTS/pr-miner-history/<tenant>/<owner>__<name>/history.partial.jsonl` and downloaded before a PR is mined (ADR 0044) |
 | CI-history columns | The Actions workflow-runs list, read with the installation token and cached per repo |
 | Declared labels, account age | The PR's timeline and the author's account, read with the installation token |
 
-Until the install backfill puts those two files in the state directory, the maintainer and repo-wide
-columns are null for live rows, while training rows had them. The model accepts nulls, but this is a
-gap between training and serving to close with the backfill (ADR 0027 Open).
+**The repo-wide columns' history** (`pr_miner/history.py`, ADR 0044): before mining a PR the service
+asks the bucket, at most every 10 minutes per repo, whether the repo's history object is newer than
+the file in the state directory, and downloads it if so. History counts only for PRs closed (or
+merged and matured) before the live PR opened, by the batch code itself. Fail open: no bucket, no
+object (a repo not backfilled yet) or a download error leaves the columns null, as before, with a
+`history download failed` warning in the log. `maintainers.json` is still not written, so
+`author_confirmed_maintainer` stays null for live rows.
 
 ## Settings
 
 From `riffle-platform-settings` (Terraform): `PUBSUB_PROJECT_ID`, `SUBSCRIPTION_PR_MINER_PR_EVENTS`,
-`TOPIC_PR_FEATURES`. From the Secret `pr-miner-secrets`: `GITHUB_APP_PRIVATE_KEY`. In the Application
+`TOPIC_PR_FEATURES`, `BUCKET_SNAPSHOTS` (the repo histories; without it they are not downloaded). From the Secret `pr-miner-secrets`: `GITHUB_APP_PRIVATE_KEY`. In the Application
 (`infra/k8s/apps/staging/24-pr-miner.yaml`):
 
 | Variable | Default | |
@@ -93,9 +97,13 @@ run, never in a remote URL or a log.
   `emptyDir`): a new pod clones each repo again, and a big repo's first PR waits for the clone and
   the history index (minutes). Syncing `repos/` and `state/` to the bucket (the account may write
   it), or a persistent volume, is the next step; ADR 0027 leaves where copies live open.
-- **The history backfill does not fill the state directory.** It runs in its own Job with its own
-  clone (below), so `maintainers.json` and `history.partial.jsonl` are still not written for this
-  Deployment, and the repo-wide columns of a live row stay null (ADR 0027 Open).
+- **The history the backfill hands over goes stale.** It is the repo's closed PRs as of its last
+  backfill (ADR 0044); PRs closed since are missing, so the repo-wide counts shrink over time until
+  the repo is backfilled again. Refreshing it (a periodic backfill, or appending rows as PRs close)
+  is open, and so are encrypting the object with the tenant's data key and deleting a tenant's
+  `pr-miner-history/<tenant>/` prefix on uninstall.
+- **`maintainers.json` is not written for this Deployment**, so `author_confirmed_maintainer` is
+  null for live rows (ADR 0027 Open).
 - **Disk.** The `/tmp` `emptyDir` has no size limit: the shared chart (`infra/k8s/charts/riffle-service`, `templates/deployment.yaml`) mounts it as `emptyDir: {}` with no option for `sizeLimit`. A limit (about 5Gi for staging) needs a new chart value, for example `tmpSizeLimit`, used by every service; until then very large repos need a node with room, or a volume.
 - The published-message store under `published/` is not pruned; a pod restart clears it.
 
@@ -114,7 +122,9 @@ For each request, tenants taking turns:
    off. The installation token is renewed during the run.
 3. Each row is checked against `mined_dataset` (a broken row is logged and skipped) and upserted
    into the tenant's `mined_prs` rows; an existing row is replaced only by one observed as late or
-   later.
+   later. The valid rows, with the sidecars the miner's checkpoint kept for them, are uploaded to
+   `gs://$BUCKET_SNAPSHOTS/pr-miner-history/<tenant>/<owner>__<name>/history.partial.jsonl` for the
+   live service (ADR 0044); an upload error is logged and the request still finishes.
 4. One `PrEvent` (`synchronize`, the current head) per open PR goes to `pr-events`, with
    `delivery_id` `rescan-<tenant>-<repo_id>-<requested epoch>:<pr>`, so the scorer ranks them again.
    This happens even when mining failed (fail open).
@@ -125,6 +135,7 @@ For each request, tenants taking turns:
 | --- | --- | --- |
 | `RIFFLE_DB_DSN` | required | Postgres, as a login with `riffle_app` and `riffle_lifecycle` |
 | `TOPIC_PR_EVENTS` | `pr-events` | where the rescan events go |
+| `BUCKET_SNAPSHOTS` | none (from `riffle-platform-settings`) | where the history for the live service goes; unset, it is not uploaded |
 | `BACKFILL_DAYS` | `90` | how far back closed PRs are mined |
 | `BACKFILL_MAX_PRS` | `500` | at most this many PRs per repo |
 | `BACKFILL_RATE_RESERVE` | `1500` | core requests kept for the live services |
@@ -138,7 +149,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest tests -q
 ```
 
-No network: a bare git repo stands in for GitHub, fakes for the App and Pub/Sub, and the real miner
+No network: a bare git repo stands in for GitHub, fakes for the App, Pub/Sub and Cloud Storage, and the real miner
 library mines the PR. Set `PR_MINER_TEST_DATABASE_URL` (an empty Postgres, as an admin) to also run the
 backfill's table, trigger and upsert tests on the real migrations. CI job `pr-miner`, with Postgres.
 

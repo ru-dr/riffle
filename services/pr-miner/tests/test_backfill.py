@@ -133,8 +133,8 @@ def req(name="acme/payments", attempts=0):
 def job(tmp_path, store, app=None, mine=None, publisher=None, **kw):
     seen = {}
 
-    def mine_repo(path, owner, name, st):
-        seen["st"], seen["repo"] = st, (owner, name)
+    def mine_repo(path, owner, name, st, out_path=None):
+        seen["st"], seen["repo"], seen["out_path"] = st, (owner, name), out_path
         if isinstance(mine, Exception):
             raise mine
         return mine if mine is not None else [{"repo": "acme/payments", "pr_number": 1, "observed_through": None},
