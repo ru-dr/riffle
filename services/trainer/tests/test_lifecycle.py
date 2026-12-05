@@ -77,10 +77,13 @@ def test_a_job_refuses_an_unknown_calibration(tmp_path):
 
 
 class FakeDb:
-    """Answers retrain.due's statements: the tenants, today's model_health rows, the tenant's settings."""
+    """Answers retrain's statements: the tenants, today's model_health rows, the tenant's settings, and the
+    retrain_requests rows (claimed and finished as the SQL would, per tenant)."""
 
-    def __init__(self, health, settings):
+    def __init__(self, health, settings, requests=None):
         self.health, self.settings, self.seen = health, settings, []
+        # {tenant: [{"id", "repo", "by", "status", ...}]}
+        self.requests = {t: [dict(r) for r in rs] for t, rs in (requests or {}).items()}
 
     def _run(self, sql, params, on_batch=None, tenant_id=None):
         self.seen.append((sql.split()[1], tenant_id))
@@ -89,8 +92,28 @@ class FakeDb:
         if "FROM model_health" in sql:
             rows = self.health[tenant_id]
             return pd.DataFrame(rows, columns=["repo", "retrain_reason"]), 1, []
+        if "FROM retrain_requests" in sql:
+            rows = [(r["id"], r["repo"], r["by"]) for r in self.requests.get(tenant_id, []) if r["status"] == "pending"]
+            return pd.DataFrame(rows, columns=["id", "repo", "requested_by"]), 1, []
         rules = self.settings.get(tenant_id)
         return pd.DataFrame({"rules": [rules]} if rules is not None else {"rules": []}), 1, []
+
+    def _write(self, sql, params, tenant_id=None):
+        assert tenant_id is not None and "retrain_requests" in sql        # every write as the tenant
+        self.seen.append(("write", tenant_id))
+        mine = self.requests.get(tenant_id, [])
+        if "SET status = 'running'" in sql:
+            for r in mine:
+                if r["status"] == "pending":
+                    r["status"] = "running"
+                    return [(r["id"], r["repo"], r["by"])]
+            return []
+        status, version, error, req_id, tenant = params
+        assert tenant == tenant_id
+        for r in mine:
+            if r["id"] == req_id and r["status"] == "running":
+                r.update(status=status, version=version, error=error)
+        return []
 
 
 class FakeTrainer:
@@ -123,3 +146,58 @@ def test_without_apply_it_only_lists():
     assert retrain.run(t, do_apply=False) == [{"tenant_id": "7", "repo": "acme/pay", "reason": "schedule",
                                                "calibration": "none", "state": "would train"}]
     assert t.calls == []
+
+
+def test_requests_are_trained_first_with_reason_manual_tenants_take_turns_and_each_ends():
+    db = FakeDb({"7": [("acme/pay", "schedule"), ("acme/web", "drift")], "9": [("free/x", "schedule")]},
+                {"7": {"model": {"lifecycle": {"calibration": {"method": "isotonic"}}}}},
+                requests={"7": [{"id": 1, "repo": "acme/pay", "by": "octo", "status": "pending"},
+                                {"id": 2, "repo": "acme/api", "by": "octo", "status": "pending"},
+                                {"id": 5, "repo": "acme/old", "by": "octo", "status": "done"}],
+                          "9": [{"id": 3, "repo": "free/x", "by": "cat", "status": "pending"}]})
+    t = FakeTrainer(db, fail={"acme/api"})
+    done = retrain.run(t, do_apply=True, rows=500)
+    # Round 1: 7's oldest, then 9's; round 2: 7's next. Then today's due repos not already trained.
+    assert [c[1] for c in t.calls] == ["acme/pay", "free/x", "acme/api", "acme/web"]
+    assert t.calls[0] == ("repo", "acme/pay", "7", "isotonic", True)
+    assert [(d["repo"], d["reason"], d["state"]) for d in done] == [
+        ("acme/pay", "manual", "done"), ("free/x", "manual", "refused"), ("acme/api", "manual", "failed"),
+        ("acme/web", "drift", "done")]
+    got = {r["id"]: (r["status"], r.get("version"), r.get("error")) for rs in db.requests.values() for r in rs}
+    assert got[1] == ("done", "4", None)
+    assert got[2] == ("failed", None, "boom")
+    assert got[3][0] == "refused" and "repo models" in got[3][2]
+    assert got[5][0] == "done"                                          # an old request is left alone
+    assert all(tenant is not None for kind, tenant in db.seen if kind != "tenant_id")
+
+
+def test_requested_only_trains_the_requests_and_nothing_due():
+    db = FakeDb({"7": [("acme/web", "drift")]}, {},
+                requests={"7": [{"id": 1, "repo": "acme/pay", "by": "octo", "status": "pending"}]})
+    t = FakeTrainer(db)
+    done = retrain.run(t, do_apply=True, rows=500, requested_only=True)
+    assert [c[1] for c in t.calls] == ["acme/pay"] and done[0]["request"] == 1
+    assert db.requests["7"][0]["status"] == "done"
+    assert retrain.run(FakeTrainer(db), do_apply=True, requested_only=True) == []   # nothing left: ends at once
+
+
+def test_a_crash_inside_a_run_still_ends_the_request():
+    db = FakeDb({"7": []}, {}, requests={"7": [{"id": 1, "repo": "acme/pay", "by": "octo", "status": "pending"}]})
+
+    class Exploding(FakeTrainer):
+        def submit(self, *a, **k):
+            raise RuntimeError("registry down")
+
+    done = retrain.run(Exploding(db), do_apply=True, requested_only=True)
+    assert done[0]["state"] == "failed" and db.requests["7"][0]["status"] == "failed"
+    assert "registry down" in db.requests["7"][0]["error"]
+
+
+def test_listing_shows_requests_once_and_claims_nothing():
+    db = FakeDb({"7": [("acme/pay", "schedule"), ("acme/web", "drift")]}, {},
+                requests={"7": [{"id": 1, "repo": "acme/pay", "by": "octo", "status": "pending"}]})
+    t = FakeTrainer(db)
+    got = retrain.run(t, do_apply=False)
+    assert [(d["repo"], d["reason"]) for d in got] == [("acme/pay", "manual"), ("acme/web", "drift")]
+    assert db.requests["7"][0]["status"] == "pending" and t.calls == []
+    assert [d["repo"] for d in retrain.run(t, do_apply=False, requested_only=True)] == ["acme/pay"]

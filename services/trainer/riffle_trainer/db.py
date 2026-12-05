@@ -124,6 +124,16 @@ class Database:
                 log.warning("database read failed (attempt %s/%s): %s", attempt, self.retries, err)
                 time.sleep(wait)
 
+    def _write(self, sql, params, tenant_id=None) -> list[tuple]:
+        """One write statement in its own transaction, committed; the rows it returns (UPDATE ... RETURNING). With
+        `tenant_id`, as that tenant under row-level security. Not retried: a write that may have landed is not
+        sent twice (retrain_requests, ADR 0043)."""
+        with self.connect() as conn:
+            if tenant_id is not None:
+                conn.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant_id),))
+            cur = conn.execute(sql, params)
+            return list(cur.fetchall()) if cur.description else []
+
     def repo_model_allowed(self, tenant_id: str) -> bool:
         """Whether the tenant's plan includes a repo's own model (plan_entitlements.repo_model: pro, not free).
         The entitlements are defined once, in the view of migration 20261204000001; a tenant with no row is free."""

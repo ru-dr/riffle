@@ -135,7 +135,10 @@ more than the tenant's `auto_rollback` rule allows (ADR 0037).
 `model_health`, and the live numbers on the serving MLflow version for `promote-models`.
 `retrain-models` (`platform/training/retrain-models.yaml`, daily 07:00 UTC, `trainer` account,
 Kueue queue `training`, Spot) retrains the repo models it marked due; a day with nothing due ends
-in seconds. Both run, on the images tagged in `platform/training/kustomization.yaml`. The queue
+in seconds. Both run, on the images tagged in `platform/training/kustomization.yaml`. `retrain-requests`
+(`platform/training/retrain-requests.yaml`, every 15 minutes, same account, queue and image) trains the
+"Retrain now" requests admins make on the dashboard (`retrain_requests`, ADR 0043) and nothing else; it is
+suspended until the trainer tag there is an image with `--requested-only`. The queue
 covers `ephemeral-storage` as well as CPU and memory: Autopilot adds that request to every
 container, and Kueue admits nothing that asks for a resource its queue does not cover.
 

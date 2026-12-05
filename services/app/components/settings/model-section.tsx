@@ -12,6 +12,7 @@ import {
   MODEL_DEFAULTS,
   nextRetrain,
   parseModelForm,
+  retrainCell,
   SCHEDULES,
   STATUS_TEXT,
   type CalibrationMethod,
@@ -19,11 +20,19 @@ import {
   type ModelErrors,
   type ModelSettings,
   type RepoModelStatus,
+  type RetrainInfo,
   type Schedule,
 } from "@/lib/model-settings";
 import type { GlobalModelStatus } from "@/lib/model-status";
+import type { RetrainState } from "@/app/i/[installation]/settings/retrain-action";
 import { TAG } from "@/components/ui";
+import { useState, useTransition } from "react";
 import { Dot, NumberBox, RadioCard, Row, Section, Switch } from "./settings-form";
+
+/** "Retrain now" (ADR 0043): the latest requests, and the Server Action bound to the installation. */
+export interface RetrainControls extends RetrainInfo {
+  action: (repo: string) => Promise<RetrainState>;
+}
 
 /** The section's values as typed (numbers as strings), like the rest of the form. */
 export interface ModelValues {
@@ -124,6 +133,8 @@ export function ModelStatus({
   saved,
   repoModels,
   today,
+  retrain = null,
+  canRetrain = false,
 }: {
   global: GlobalModelStatus;
   repos: RepoModelStatus[];
@@ -131,7 +142,12 @@ export function ModelStatus({
   saved: ModelSettings;
   repoModels: boolean;
   today: string;
+  /** null: the requests could not be read, so there is no button. */
+  retrain?: RetrainControls | null;
+  /** The signed-in user administers the account (the same check as saving). */
+  canRetrain?: boolean;
 }) {
+  const columns = retrain ? 8 : 7;
   const counted = (Object.keys(global.statuses) as HealthStatus[]).filter((k) => global.statuses[k] > 0);
   return (
     <Section
@@ -166,7 +182,7 @@ export function ModelStatus({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="tabular w-full min-w-[46rem] text-left text-[12.5px]">
+        <table className={`tabular w-full text-left text-[12.5px] ${retrain ? "min-w-[54rem]" : "min-w-[46rem]"}`}>
           <thead className="text-[11.5px] text-grey">
             <tr className="border-b">
               <th scope="col" className="px-4 py-2 font-medium sm:pl-5">Repo</th>
@@ -175,13 +191,18 @@ export function ModelStatus({
               <th scope="col" className="px-2 py-2 text-right font-medium" title="Skill on scored PRs whose outcome is known, against the version's validation skill">Live / validation skill</th>
               <th scope="col" className="px-2 py-2 text-right font-medium" title="Live calibration error, 15 equal-size groups">Calibration error</th>
               <th scope="col" className="px-2 py-2 font-medium">Drift</th>
-              <th scope="col" className="px-4 py-2 font-medium sm:pr-5">Next retrain</th>
+              <th scope="col" className={`py-2 font-medium ${retrain ? "px-2" : "px-4 sm:pr-5"}`}>Next retrain</th>
+              {retrain && (
+                <th scope="col" className="px-4 py-2 font-medium sm:pr-5" title="Train this repo's own model now; promotion still decides whether the new version serves">
+                  Retrain now
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y">
             {repos.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-3 text-grey sm:px-5">
+                <td colSpan={columns} className="px-4 py-3 text-grey sm:px-5">
                   No repo has been scored yet.
                 </td>
               </tr>
@@ -233,7 +254,12 @@ export function ModelStatus({
                       <span className="text-grey">not checked yet</span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-nickel sm:pr-5">{nextRetrain(saved.lifecycle, r, repoModels, today)}</td>
+                  <td className={`py-2 text-nickel ${retrain ? "px-2" : "px-4 sm:pr-5"}`}>{nextRetrain(saved.lifecycle, r, repoModels, today)}</td>
+                  {retrain && (
+                    <td className="px-4 py-2 sm:pr-5">
+                      <RetrainButton repo={r.repo} controls={retrain} admin={canRetrain} repoModels={repoModels} />
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -409,6 +435,58 @@ function ThresholdField({ value, onChange, error }: { value: string; onChange: (
         style={{ "--p": `${((clamped - 0.05) / (max - 0.05)) * 100}%` } as React.CSSProperties}
       />
       <NumberBox id={F.driftThreshold} value={value} onChange={onChange} min={B.min} max={B.max} step={0.05} unit="PSI" error={error} decimal />
+    </div>
+  );
+}
+
+const RETRAIN_TONE = {
+  progress: "bg-accent/15 text-accent",
+  done: "bg-grey/15 text-nickel",
+  alert: "bg-alert/15 text-alert",
+  quiet: "",
+} as const;
+
+/**
+ * One repo's "Retrain now": the newest request's state as a tag, and a button that calls the retrainNow
+ * Server Action (it checks the session, the admin and the plan again). type="button": it sits inside the
+ * settings form and must never submit it.
+ */
+function RetrainButton({ repo, controls, admin, repoModels }: { repo: string; controls: RetrainControls; admin: boolean; repoModels: boolean }) {
+  const [pending, start] = useTransition();
+  const [answer, setAnswer] = useState<RetrainState | null>(null);
+  const cell = retrainCell(controls.latest[repo], controls, { admin, repoModels });
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {cell.text && (
+          <span className={`${TAG} ${RETRAIN_TONE[cell.tone]}`} title={cell.detail}>
+            {cell.text}
+          </span>
+        )}
+        <button
+          type="button"
+          disabled={!cell.can || pending}
+          aria-busy={pending}
+          title={cell.why ?? "Train this repo's own model now. Promotion decides the next morning whether it serves."}
+          onClick={() =>
+            start(async () => {
+              try {
+                setAnswer(await controls.action(repo));
+              } catch {
+                setAnswer({ ok: false, message: "Riffle could not take the request right now; try again in a minute." });
+              }
+            })
+          }
+          className="whitespace-nowrap rounded-md border px-2 py-0.5 text-[12px] text-nickel hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {pending ? "Requesting…" : "Retrain"}
+        </button>
+      </div>
+      {answer && (
+        <span role="status" aria-live="polite" className={`max-w-56 text-[11.5px] leading-4 ${answer.ok ? "text-grey" : "text-alert"}`}>
+          {answer.message}
+        </span>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 // security limits it to the one installation; the WHERE tenant_id = $1 below is for the index
 // (score_results_latest_per_pr is on tenant_id, repo, pr_number, scored_at DESC), not for safety.
 import { withTenant, type Connector } from "./db";
+import type { RepoBackfill } from "./backfill";
 import type { Score } from "./ranking";
 
 const SCORE_COLUMNS = `delivery_id, repo, pr_number, head_sha, trigger, p_lands_clean, p_lands_after_rework,
@@ -192,6 +193,48 @@ export function repoSummaries(tenantId: string, connector?: Connector): Promise<
       last_scored: r.last_scored ? new Date(r.last_scored) : null,
     })),
   );
+}
+
+/**
+ * Each repository's history backfill (repo_backfills, ADR 0040), by repository name. A repository with no
+ * row is missing from the map: nothing was requested for it. The Repositories page calls this apart from
+ * repoSummaries and shows the list without it when it fails (fail open).
+ */
+export function repoBackfills(tenantId: string, connector?: Connector): Promise<Map<string, RepoBackfill>> {
+  return withTenant(
+    tenantId,
+    (q) =>
+      q<RepoBackfill>(
+        `SELECT r.full_name, b.status, b.requested_at, b.not_before, b.started_at, b.finished_at, b.attempts,
+                b.rows_written, b.rescored, b.error
+           FROM repo_backfills b
+           JOIN repos r ON r.tenant_id = b.tenant_id AND r.repo_id = b.repo_id
+          WHERE b.tenant_id = $1
+          LIMIT 1000`,
+        [tenantId],
+      ),
+    { readOnly: true, connector },
+  ).then((rows) => {
+    const date = (v: Date | string | null) => (v === null || v === undefined ? null : new Date(v));
+    const count = (v: number | string | null) => (v === null || v === undefined ? null : Number(v));
+    return new Map(
+      rows.map((b) => [
+        b.full_name,
+        {
+          full_name: b.full_name,
+          status: b.status,
+          requested_at: new Date(b.requested_at),
+          not_before: new Date(b.not_before),
+          started_at: date(b.started_at),
+          finished_at: date(b.finished_at),
+          attempts: Number(b.attempts),
+          rows_written: count(b.rows_written),
+          rescored: count(b.rescored),
+          error: b.error,
+        },
+      ]),
+    );
+  });
 }
 
 /**

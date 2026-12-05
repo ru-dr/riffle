@@ -249,6 +249,8 @@ export function sameModelSettings(a: ModelSettings, b: ModelSettings): boolean {
 export type HealthStatus = "ok" | "warn" | "drift" | "insufficient_data";
 
 /** One repository's latest model_health row, and what serves it (the newest score_results.model_version). */
+export type RetrainReason = "schedule" | "drift" | "manual";
+
 export interface RepoModelStatus {
   repo: string;
   /** The newest score's model_version, `<model>/<version>/<bundle>`; null: never scored. */
@@ -268,8 +270,11 @@ export interface RepoModelStatus {
     n_outcomes: number;
     prediction_psi: number | null;
   } | null;
-  /** The last day the health check marked this repository's own model due for a retrain, and why. */
-  last_retrain: { day: string; reason: "schedule" | "drift" } | null;
+  /**
+   * The last day this repository's own model was sent to be retrained, and why: the health check marked it
+   * due (schedule, drift), or an admin's "Retrain now" request finished (manual, ADR 0043).
+   */
+  last_retrain: { day: string; reason: RetrainReason } | null;
 }
 
 /** When the next automatic retrain can happen, in words. Free plans and switched-off retrains have none. */
@@ -306,3 +311,84 @@ export const STATUS_TEXT: Record<HealthStatus, string> = {
   drift: "drift",
   insufficient_data: "not enough data",
 };
+
+// ---- "Retrain now" (ADR 0043): the requests' shapes and what the Model section shows for them. The
+// database side is lib/retrain.ts.
+
+/** Requests per installation in 24 hours. */
+export const RETRAIN_DAILY_LIMIT = 5;
+
+export type RetrainStatus = "pending" | "running" | "done" | "failed" | "refused";
+
+export interface RetrainRequest {
+  repo: string;
+  status: RetrainStatus;
+  requested_by: string;
+  requested_at: string;
+  handled_at: string | null;
+  /** The MLflow version a done run registered; null: none. */
+  registered_version: string | null;
+  error: string | null;
+}
+
+export interface RetrainInfo {
+  /** The newest request of each repo that has one. */
+  latest: Record<string, RetrainRequest>;
+  /** Requests made in the last 24 hours, against limit. */
+  last_day: number;
+  limit: number;
+}
+
+export interface RetrainCell {
+  /** What the cell says about the newest request; null: nothing to say. */
+  text: string | null;
+  tone: "progress" | "done" | "alert" | "quiet";
+  /** The longer story for a title attribute. */
+  detail?: string;
+  /** Whether the button can be pressed, and if not, why (its title). */
+  can: boolean;
+  why?: string;
+}
+
+/** The "Retrain now" cell of one repo: the newest request's state and whether the button works. */
+export function retrainCell(
+  req: RetrainRequest | undefined,
+  info: Pick<RetrainInfo, "last_day" | "limit">,
+  opts: { admin: boolean; repoModels: boolean },
+): RetrainCell {
+  const short = (e: string | null) => (e ? e.split("\n")[0].slice(0, 140) : null);
+  let state: Omit<RetrainCell, "can" | "why"> = { text: null, tone: "quiet" };
+  if (req)
+    switch (req.status) {
+      case "pending":
+        state = { text: "requested", tone: "progress", detail: `Asked by ${req.requested_by}; starts within about 15 minutes.` };
+        break;
+      case "running":
+        state = { text: "training", tone: "progress", detail: `Asked by ${req.requested_by}.` };
+        break;
+      case "done":
+        state = {
+          text: req.registered_version ? `trained v${req.registered_version}` : "trained",
+          tone: "done",
+          detail: "A new version was registered; promotion decides the next morning whether it serves.",
+        };
+        break;
+      case "failed":
+        state = { text: "failed", tone: "alert", detail: short(req.error) ?? "No error was recorded." };
+        break;
+      case "refused":
+        state = { text: "refused", tone: "alert", detail: short(req.error) ?? "The trainer refused it." };
+        break;
+    }
+  const open = req?.status === "pending" || req?.status === "running";
+  const why = !opts.repoModels
+    ? "Repo models come with the Pro plan."
+    : !opts.admin
+      ? "Only an admin of the account can retrain a model."
+      : open
+        ? "A retrain of this repo is already waiting or running."
+        : info.last_day >= info.limit
+          ? `${info.limit} retrains were requested in the last 24 hours; try again later.`
+          : undefined;
+  return { ...state, can: why === undefined, why };
+}

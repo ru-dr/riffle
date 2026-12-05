@@ -15,6 +15,8 @@ import { readSettingsPage, writeSettings } from "../lib/settings";
 import { toOrgConfig, type SettingsInput } from "../lib/settings-model";
 import { MODEL_DEFAULTS } from "../lib/model-settings";
 import { readModelPage } from "../lib/model-status";
+import { repoBackfills } from "../lib/queries";
+import { readRetrainRequests, requestRetrain, RETRAIN_DAILY_LIMIT } from "../lib/retrain";
 
 const URL_ = process.env.APP_TEST_DATABASE_URL;
 const MIGRATIONS = join(import.meta.dir, "..", "..", "..", "infra", "db", "migrations");
@@ -279,5 +281,122 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect(web.health?.validation_skill).toBe(0.1);
     expect(web.last_retrain?.reason).toBe("schedule");
     expect(page.global).toMatchObject({ version: "7", statuses: { ok: 0, warn: 0, drift: 0, insufficient_data: 1 } });
+  });
+
+  // ---- history backfill progress (repo_backfills, migration 20261211000001, ADR 0040)
+
+  test("backfills: the repos trigger's rows, own tenant only, counts kept as null until written", async () => {
+    const mine = await repoBackfills("48213", db);
+    expect([...mine.keys()]).toEqual(["acme-corp/web"]); // inserted enabled by the install: pending
+    expect(mine.get("acme-corp/web")).toMatchObject({ status: "pending", attempts: 0, rows_written: null, rescored: null, error: null });
+    await admin.query(
+      `UPDATE repo_backfills SET status = 'done', finished_at = now(), rows_written = 0, rescored = 3 WHERE tenant_id = '48213'`,
+    );
+    const done = (await repoBackfills("48213", db)).get("acme-corp/web")!;
+    expect(done.status).toBe("done");
+    expect(done.rows_written).toBe(0); // measured, none: 0, not null
+    expect(done.rescored).toBe(3);
+    expect(done.finished_at).toBeInstanceOf(Date);
+    expect([...(await repoBackfills("99", db)).keys()]).toEqual(["other/web"]);
+    expect((await repoBackfills("123456", db)).size).toBe(0);
+  });
+
+  // ---- "Retrain now" (retrain_requests, migration 20261212000001, ADR 0043)
+
+  test("retrain requests: one open per repo, a daily limit, known repos only, own tenant only", async () => {
+    expect(await requestRetrain("48213", "acme-corp/web", "octocat", db)).toBe("requested");
+    expect(await requestRetrain("48213", "acme-corp/web", "octocat", db)).toBe("already_open");
+    expect(await requestRetrain("48213", "acme-corp/nope", "octocat", db)).toBe("unknown_repo");
+    expect(await requestRetrain("48213", "other/web", "octocat", db)).toBe("unknown_repo"); // another tenant's repo
+    expect(await requestRetrain("123456", "x/y", "octocat", db)).toBe("not_registered");
+    // The partial unique index holds even when the dashboard's checks are bypassed.
+    await expect(
+      withTenant("48213", (q) => q("INSERT INTO retrain_requests (tenant_id, repo, requested_by) VALUES ('48213', 'acme-corp/web', 'x')"), {
+        connector: db,
+      }),
+    ).rejects.toThrow(/duplicate key/);
+    // Another tenant cannot ask in this tenant's name.
+    await expect(
+      withTenant("99", (q) => q("INSERT INTO retrain_requests (tenant_id, repo, requested_by) VALUES ('48213', 'acme-corp/api', 'mallory')"), {
+        connector: db,
+      }),
+    ).rejects.toThrow(/row-level security/);
+    // The dashboard's login may not move a request along: that is the retrain job's role.
+    await expect(withTenant("48213", (q) => q("UPDATE retrain_requests SET status = 'done', handled_at = now()"), { connector: db })).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(withTenant("48213", (q) => q("DELETE FROM retrain_requests"), { connector: db })).rejects.toThrow(/permission denied/);
+
+    let info = await readRetrainRequests("48213", db);
+    expect(info.latest["acme-corp/web"]).toMatchObject({ status: "pending", requested_by: "octocat", handled_at: null });
+    expect(info.last_day).toBe(1);
+    expect((await readRetrainRequests("99", db)).latest).toEqual({});
+
+    // Finished requests (written as the admin here) count against the day's limit.
+    await admin.query(
+      `INSERT INTO retrain_requests (tenant_id, repo, requested_by, status, handled_at)
+       SELECT '48213', 'acme-corp/web', 'octocat', 'done', now() FROM generate_series(1, $1)`,
+      [RETRAIN_DAILY_LIMIT - 1],
+    );
+    await admin.query("INSERT INTO repos (tenant_id, repo_id, full_name) VALUES ('48213', 482131, 'acme-corp/api')");
+    expect(await requestRetrain("48213", "acme-corp/api", "octocat", db)).toBe("daily_limit");
+    await admin.query("UPDATE retrain_requests SET requested_at = now() - interval '25 hours' WHERE status = 'done'");
+    expect(await requestRetrain("48213", "acme-corp/api", "octocat", db)).toBe("requested");
+    info = await readRetrainRequests("48213", db);
+    expect(info.last_day).toBe(2);
+  });
+
+  test("retrain requests: the trainer's role claims and finishes them as the tenant (retrain.py's SQL)", async () => {
+    await admin.query("DROP ROLE IF EXISTS trainer_test");
+    await admin.query("CREATE ROLE trainer_test LOGIN PASSWORD 'pw' IN ROLE riffle_app, riffle_retrain_worker");
+    const u = new URL(URL_ as string);
+    u.username = "trainer_test";
+    u.password = "pw";
+    const trainer = new Pool({ connectionString: u.toString(), max: 1 });
+    try {
+      const asTenant = async (tenant: string, sql: string, values: unknown[]) => {
+        const c = await trainer.connect();
+        try {
+          await c.query("BEGIN");
+          await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenant]);
+          const r = await c.query(sql, values);
+          await c.query("COMMIT");
+          return r.rows;
+        } catch (e) {
+          await c.query("ROLLBACK");
+          throw e;
+        } finally {
+          c.release();
+        }
+      };
+      // services/trainer/riffle_trainer/retrain.py claim(), with psycopg's %s as $n
+      const claim = `UPDATE retrain_requests r SET status = 'running', started_at = now()
+        FROM (SELECT id FROM retrain_requests WHERE tenant_id = $1
+                AND (status = 'pending' OR (status = 'running' AND started_at < now() - make_interval(hours => $2)))
+              ORDER BY requested_at, id LIMIT 1 FOR UPDATE SKIP LOCKED) c
+        WHERE r.id = c.id RETURNING r.id, r.repo, r.requested_by`;
+      const first = await asTenant("48213", claim, ["48213", 5]);
+      expect(first.map((r) => r.repo)).toEqual(["acme-corp/web"]);
+      const second = await asTenant("48213", claim, ["48213", 5]);
+      expect(second.map((r) => r.repo)).toEqual(["acme-corp/api"]);
+      expect(await asTenant("48213", claim, ["48213", 5])).toEqual([]);
+      expect(await asTenant("99", claim, ["48213", 5])).toEqual([]); // another tenant's view: nothing
+      await asTenant(
+        "48213",
+        `UPDATE retrain_requests SET status = $1, handled_at = now(), registered_version = $2, error = $3
+          WHERE id = $4 AND tenant_id = $5 AND status = 'running'`,
+        ["done", "8", null, first[0].id, "48213"],
+      );
+      const info = await readRetrainRequests("48213", db);
+      expect(info.latest["acme-corp/web"]).toMatchObject({ status: "done", registered_version: "8" });
+      expect(info.latest["acme-corp/api"].status).toBe("running");
+      // A request still open counts as open: no second one for the same repo.
+      expect(await requestRetrain("48213", "acme-corp/api", "octocat", db)).toBe("already_open");
+      // done: a new request may be made
+      expect(await requestRetrain("48213", "acme-corp/web", "octocat", db)).toBe("requested");
+    } finally {
+      await trainer.end();
+      await admin.query("DROP OWNED BY trainer_test; DROP ROLE IF EXISTS trainer_test");
+    }
   });
 });

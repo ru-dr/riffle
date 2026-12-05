@@ -8,9 +8,11 @@ import { ago, Notice } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
 import { config } from "@/lib/github";
 import { PLAN_LABEL, tenantPlan, type Plan } from "@/lib/queries";
-import { readModelPage, type ModelPage } from "@/lib/model-status";
+import { readModelPage, withManualRetrains, type ModelPage } from "@/lib/model-status";
+import { readRetrainRequests, type RetrainInfo } from "@/lib/retrain";
 import { canAdminister, readSettingsPage, type AdminCheck, type SettingsPage as Data } from "@/lib/settings";
 import { saveSettings } from "./actions";
+import { retrainNow } from "./retrain-action";
 
 export const metadata = { title: "Settings" };
 
@@ -22,8 +24,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
   let plan: Plan;
   let check: AdminCheck;
   let model: ModelPage | null;
+  let retrain: RetrainInfo | null;
   try {
-    [data, plan, check, model] = await Promise.all([
+    [data, plan, check, model, retrain] = await Promise.all([
       readSettingsPage(id),
       tenantPlan(id),
       canAdminister(c, session, installation),
@@ -31,6 +34,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
       // neither shown nor posted, so the stored ones stay as they are (ADR 0039).
       readModelPage(id).catch((e) => {
         console.error(JSON.stringify({ level: "error", msg: "model status read failed", tenant_id: id, error: String(e) }));
+        return null;
+      }),
+      // "Retrain now" requests (ADR 0043), on their own too: without them the Model section shows no button.
+      readRetrainRequests(id).catch((e) => {
+        console.error(JSON.stringify({ level: "error", msg: "retrain requests read failed", tenant_id: id, error: String(e) }));
         return null;
       }),
     ]);
@@ -84,7 +92,16 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
         savedLabel={savedLabel}
         readOnlyNote={readOnlyNote}
         githubUrl={githubSettings}
-        model={model ? { ...model, today: new Date().toISOString().slice(0, 10) } : null}
+        model={
+          model
+            ? {
+                ...model,
+                repos: withManualRetrains(model.repos, retrain),
+                today: new Date().toISOString().slice(0, 10),
+                retrain: retrain ? { ...retrain, action: retrainNow.bind(null, id) } : null,
+              }
+            : null
+        }
       />
     </div>
   );

@@ -7,6 +7,7 @@
 import { withTenant, type Connector } from "./db";
 import { GLOBAL_MODEL, parseModelVersion } from "./explain";
 import { fromStored, type HealthStatus, type ModelSettings, type RepoModelStatus } from "./model-settings";
+import type { RetrainInfo } from "./model-settings";
 
 export interface GlobalModelStatus {
   name: string;
@@ -135,6 +136,21 @@ export function globalStatus(repos: RepoModelStatus[]): GlobalModelStatus {
     .map((r) => r.serving_since!)
     .sort()[0];
   return { name: GLOBAL_MODEL, version: newest, serving_since: since ?? null, statuses, checked };
+}
+
+/**
+ * Lay finished "Retrain now" requests (ADR 0043) over the health check's last retrain: a request that ran
+ * (done or failed: a run was started) on a later day than the last automatic one becomes the repo's last
+ * retrain, reason manual. A refused request trained nothing and changes nothing.
+ */
+export function withManualRetrains(repos: RepoModelStatus[], info: RetrainInfo | null): RepoModelStatus[] {
+  if (!info) return repos;
+  return repos.map((r) => {
+    const req = info.latest[r.repo];
+    if (!req || !req.handled_at || (req.status !== "done" && req.status !== "failed")) return r;
+    const day = req.handled_at.slice(0, 10);
+    return !r.last_retrain || day > r.last_retrain.day ? { ...r, last_retrain: { day, reason: "manual" } } : r;
+  });
 }
 
 /** Everything the Model section shows, in one read-only transaction. */

@@ -1,11 +1,33 @@
 // The installation's repositories and how much Riffle has scored in each. Which repositories the App
 // sees is chosen on GitHub, so this page links there; whether each is ranked is set in Settings.
 import Link from "next/link";
-import { Card, Empty, Notice, When } from "@/components/ui";
+import { Card, Empty, Notice, TAG, When } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
+import { backfillLabel, type BackfillTone, type RepoBackfill } from "@/lib/backfill";
 import { parseModelVersion } from "@/lib/explain";
 import { config } from "@/lib/github";
-import { repoSummaries, type RepoSummary } from "@/lib/queries";
+import { repoBackfills, repoSummaries, type RepoSummary } from "@/lib/queries";
+
+const BACKFILL_TONE: Record<BackfillTone, string> = {
+  progress: "bg-accent/15 text-accent",
+  done: "bg-grey/15 text-nickel",
+  alert: "bg-alert/15 text-alert",
+};
+
+/** A repository's history backfill (ADR 0040) as a tag and when; nothing when none was requested. */
+function Backfill({ b, now }: { b: RepoBackfill | undefined; now: Date }) {
+  if (!b) return null;
+  const l = backfillLabel(b, now);
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-grey">
+      <span className={`${TAG} ${BACKFILL_TONE[l.tone]}`} title={l.detail}>
+        {l.text}
+      </span>
+      <When at={l.at} now={now} />
+      {l.tone === "alert" && <span className="min-w-0 truncate">{l.detail}</span>}
+    </p>
+  );
+}
 
 export const metadata = { title: "Repositories" };
 
@@ -13,8 +35,16 @@ export default async function ReposPage({ params }: { params: Promise<{ installa
   const { installation: id } = await params;
   const { installation } = await requireInstallation(id);
   let repos: RepoSummary[];
+  let backfills: Map<string, RepoBackfill>;
   try {
-    repos = await repoSummaries(id);
+    [repos, backfills] = await Promise.all([
+      repoSummaries(id),
+      // The history backfill (ADR 0040) fails on its own: without it the list shows as before.
+      repoBackfills(id).catch((e) => {
+        console.error(JSON.stringify({ level: "error", msg: "backfills read failed", tenant_id: id, error: String(e) }));
+        return new Map<string, RepoBackfill>();
+      }),
+    ]);
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "repos read failed", tenant_id: id, error: String(e) }));
     return (
@@ -77,6 +107,7 @@ export default async function ReposPage({ params }: { params: Promise<{ installa
                         "Nothing scored yet: PRs are scored when opened or pushed to"
                       )}
                     </p>
+                    <Backfill b={backfills.get(r.full_name)} now={now} />
                   </div>
                   <a href={`${github}/${r.full_name}/pulls`} className="text-[13px] text-accent hover:underline">
                     Pull requests on GitHub

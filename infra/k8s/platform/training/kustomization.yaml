@@ -5,6 +5,7 @@ resources:
   - promote.yaml       # daily promotion and clean-up of registered models (ADR 0030)
   - model-health.yaml  # daily drift, live calibration and skill per tenant and repo (ADR 0037)
   - retrain-models.yaml # daily automatic retrains of the repo models model-health marked due (ADR 0037)
+  - retrain-requests.yaml # "Retrain now" requests from the dashboard, every 15 minutes (ADR 0043)
 images:
   # The training image (infra/docker/outcome-training), pushed by CI. Tags are immutable in
   # Artifact Registry: CI sets newTag to the image it built. sha-366f6d9b5d5f is the newest build on

@@ -13,6 +13,7 @@ import type { GlobalModelStatus } from "@/lib/model-status";
 import {
   ModelSettingsSections,
   ModelStatus,
+  type RetrainControls,
   parseModelValues,
   sameModelValues,
   toModelValues,
@@ -49,6 +50,8 @@ export interface ModelInfo {
   repos: RepoModelStatus[];
   /** Today as YYYY-MM-DD (UTC), from the server. */
   today: string;
+  /** "Retrain now" (ADR 0043): the latest requests and the action; null when they could not be read (no button). */
+  retrain: RetrainControls | null;
 }
 
 interface Props {
@@ -368,7 +371,15 @@ export function SettingsForm(p: Props) {
             <div className="min-w-0 space-y-10 2xl:col-span-2">
               {p.model && v.model && savedModel ? (
                 <>
-                  <ModelStatus global={p.model.global} repos={p.model.repos} saved={savedModel} repoModels={p.plan.repoModels} today={p.model.today} />
+                  <ModelStatus
+                    global={p.model.global}
+                    repos={p.model.repos}
+                    saved={savedModel}
+                    repoModels={p.plan.repoModels}
+                    today={p.model.today}
+                    retrain={p.model.retrain}
+                    canRetrain={p.canEdit}
+                  />
                   <ModelSettingsSections v={v.model} set={setModel} errors={errors} repoModels={p.plan.repoModels} />
                 </>
               ) : (

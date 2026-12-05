@@ -106,6 +106,7 @@ names back when it meets such a table and says so in the job log, but the quotes
 ```bash
 python -m riffle_trainer.retrain            # what is due today
 python -m riffle_trainer.retrain --apply    # train it (the daily retrain-models CronJob)
+python -m riffle_trainer.retrain --apply --requested-only   # only "Retrain now" requests (retrain-requests, every 15 minutes)
 ```
 
 The daily health job (`pipelines/training/outcome/health.py`) marks a repo due in that day's `model_health` row: on
@@ -113,6 +114,15 @@ its tenant's `model.lifecycle.retrain.schedule` with at least `min_new_outcomes`
 repo drifted. This job lists the active tenants (the `riffle_lifecycle` role), reads each tenant's due repos as that
 tenant, and runs each as an ordinary repo run, in turn, with the tenant's `calibration.method`. It exits 1 when a
 run failed. Every version is registered without an alias; `promote.py` decides.
+
+"Retrain now" (ADR 0043): an admin of a Pro installation can ask for one repo's model to be retrained from the
+dashboard's Model section, which inserts a `pending` row in `retrain_requests`. The job takes those first, before
+the due repos: tenants take turns, one request each per round; a request is claimed (`running`) in one statement
+with `SKIP LOCKED`, trained with reason `manual`, and ends `done` (with `registered_version`), `failed` or
+`refused` (the trainer refused it, e.g. a plan without repo models). A repo both requested and due trains once. A
+request still `running` after 5 hours lost its pod and is claimed again. With `--requested-only` (CronJob
+`retrain-requests`) nothing due is trained. Moving a request along needs the role `riffle_retrain_worker`
+(granted to the trainer login in `db-migrate/grants.sql`); the dashboard's login can only insert and read.
 
 ## Settings
 
