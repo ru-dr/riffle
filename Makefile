@@ -56,6 +56,10 @@ services/app/node_modules/.bun-ok: services/app/bun.lock services/app/package.js
 	cd services/app && bun install --frozen-lockfile
 	@touch $@
 
+site/node_modules/.bun-ok: site/bun.lock site/package.json
+	cd site && bun install --frozen-lockfile
+	@touch $@
+
 .PHONY: help bootstrap
 help: ## This list
 	@grep -hE '^[a-z][a-zA-Z_-]*:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -181,6 +185,10 @@ test-app: services/app/node_modules/.bun-ok ## CI job app: bun test (its build i
 .PHONY: build
 build: services/app/node_modules/.bun-ok ## The app's Next.js build and worker bundle (CI job app)
 	cd services/app && bun run build
+
+.PHONY: build-site
+build-site: site/node_modules/.bun-ok ## The docs and marketing site (CI job build): docs compile, typecheck, build, OG images
+	cd site && bun run build
 
 # ---- lint (only what CI already checks) --------------------------------------------------------------------------
 LINTS := lint-contracts lint-go lint-terraform lint-branch

@@ -71,7 +71,8 @@ jobs:
           match app '^(services/app/|contracts/score_result\.schema\.json|contracts/installation_event\.schema\.json|infra/db/migrations/)'
           cat "$GITHUB_OUTPUT"
 
-  # Required check: runs on every PR. Cheap repo-wide checks; the per-area jobs below do the real testing.
+  # Required check: runs on every PR. Cheap repo-wide checks and the site build; the per-area jobs below do the
+  # real testing.
   build:
     name: build
     runs-on: ubuntu-latest
@@ -89,6 +90,28 @@ jobs:
         run: |
           pip install pyyaml
           python -c "import yaml,sys;[yaml.safe_load(open(f)) for f in sys.argv[1:]]" .github/workflows/*.yml
+
+      # The docs and marketing site (site/), which Vercel deploys from main.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: site/package.json
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('site/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      # Fails if bun.lock and package.json disagree, which is the point of committing the lockfile.
+      - name: Site dependencies
+        working-directory: site
+        run: bun install --frozen-lockfile
+
+      # next build runs TypeScript, so this is the typecheck and the build in one step. It also renders the
+      # OG images and compiles the docs (scripts/build-docs.mjs), which fails if a docs source file is missing.
+      - name: Site build
+        working-directory: site
+        run: bun run build
 
   # Schemas, their flat form, and the repo miner's tables matching their contracts, on core dependencies only.
   contracts:
