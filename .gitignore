@@ -36,6 +36,7 @@ mlruns/
 *.tfstate
 *.tfstate.*
 tfplan
+!tools/setup/internal/tfplan/
 *.tfplan
 backend.hcl
 
