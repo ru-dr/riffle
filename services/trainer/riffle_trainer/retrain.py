@@ -3,7 +3,7 @@ retrain.py - retrains of repo models: today's automatic ones (ADR 0037) and "Ret
 
     python -m riffle_trainer.retrain                              # list what would be trained
     python -m riffle_trainer.retrain --apply                      # train it all (the daily CronJob)
-    python -m riffle_trainer.retrain --apply --requested-only     # only the dashboard's requests (every 15 minutes)
+    python -m riffle_trainer.retrain --apply --requested-only     # only the dashboard's requests (started by dispatch.py)
 
 The daily health job (pipelines/training/outcome/health.py) decides, per tenant and repo, whether a repo's own model
 is due: on its schedule with enough new outcomes, or now because the repo drifted (org_rules model.lifecycle.retrain).
@@ -31,13 +31,10 @@ import sys
 
 import lifecycle as L
 
+from .claims import CLAIMABLE, STALE_HOURS  # noqa: F401  STALE_HOURS: a request running this long is claimed again
 from .jobs import REPO, Trainer
 
 ROWS = int(os.environ.get("RIFFLE_RETRAIN_ROWS", "20000"))
-# Longer than the CronJobs' activeDeadlineSeconds (4 h): a request still running after this lost its pod.
-STALE_HOURS = 5
-
-CLAIMABLE = ("(status = 'pending' OR (status = 'running' AND started_at < now() - make_interval(hours => %s)))")
 
 
 def tenants(db) -> list[str]:

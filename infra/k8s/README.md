@@ -140,9 +140,15 @@ more than the tenant's `auto_rollback` rule allows (ADR 0037).
 `retrain-models` (`platform/training/retrain-models.yaml`, daily 07:00 UTC, `trainer` account,
 Kueue queue `training`, Spot) retrains the repo models it marked due; a day with nothing due ends
 in seconds. Both run, on the images tagged in `platform/training/kustomization.yaml`. `retrain-requests`
-(`platform/training/retrain-requests.yaml`, every 15 minutes, same account, queue and image) trains the
-"Retrain now" requests admins make on the dashboard (`retrain_requests`, ADR 0043) and nothing else; it is
-suspended until the trainer tag there is an image with `--requested-only`. The queue
+(`platform/training/retrain-requests.yaml`, same account, queue and image) trains the "Retrain now"
+requests admins make on the dashboard (`retrain_requests`, ADR 0043) and nothing else. It is suspended
+for good and is only a template (ADR 0045): `retrain-dispatch` (`platform/training/retrain-dispatch.yaml`,
+hourly, 50m CPU and 192 MiB on Spot, no Kueue, `trainer` account) checks whether a request waits and only
+then creates one Job from it, as `kubectl create job --from=cronjob/retrain-requests` does, unless one
+is still active; that Job keeps the queue label and goes through Kueue. Its Role allows only get on
+`cronjobs/retrain-requests` and list and create on Jobs in `riffle-ml`, bound to the `trainer` account;
+the dispatcher is the only `trainer` pod that mounts an API token. `retrain-dispatch` is suspended until
+the trainer tag is an image with `riffle_trainer.dispatch`. The queue
 covers `ephemeral-storage` as well as CPU and memory: Autopilot adds that request to every
 container, and Kueue admits nothing that asks for a resource its queue does not cover.
 

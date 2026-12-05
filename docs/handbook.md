@@ -145,7 +145,7 @@ and a retention rule (ADR 0024, Open).
 
 The outcome model is setup G (ADR 0023), trained by
 [`pipelines/training/outcome/`](../pipelines/training/outcome) and registered in MLflow
-(`http://mlflow.riffle-ml.svc:5000`). Four scheduled jobs in
+(`http://mlflow.riffle-ml.svc:5000`). The scheduled jobs in
 [`infra/k8s/platform/training/`](../infra/k8s/platform/training) keep it current (ADRs 0030, 0037):
 
 | UTC | CronJob | Code | What it does |
@@ -154,6 +154,7 @@ The outcome model is setup G (ADR 0023), trained by
 | daily 05:00 | `model-health` | `pipelines/training/outcome/health.py` | Per tenant and repo: drift (PSI), live skill and calibration on known outcomes into `model_health`; live numbers on the serving MLflow version; marks repos due for retraining |
 | daily 06:00 | `promote-models` | `pipelines/training/outcome/promote.py` | The only writer of `@champion` and `@previous`. A new version serves only if not worse than the one it replaces; rolls a champion back when its live skill drops past the tenant's `auto_rollback` rule; prunes old versions |
 | daily 07:00 | `retrain-models` | `services/trainer/riffle_trainer/retrain.py` | Retrains the repo models `model-health` marked due, one at a time, through the Kueue queue `training` on Spot |
+| hourly | `retrain-dispatch` (**suspended** until the trainer tag has it) | `services/trainer/riffle_trainer/dispatch.py` | A small pod (50m CPU, no Kueue) that checks for "Retrain now" requests (`retrain_requests`, ADR 0043). None: it exits. Some: it creates one Job from `retrain-requests` (suspended for good, only a template; `retrain.py --apply --requested-only` through the Kueue queue `training` on Spot) unless one is still active (ADR 0045) |
 | Sun 05:00 | `mlflow-gc` | `infra/k8s/platform/mlflow/gc.yaml` | Purges MLflow runs deleted more than 30 days ago |
 
 Per-tenant settings live in `tenant_settings.rules` (`org_rules` `model.lifecycle`) and

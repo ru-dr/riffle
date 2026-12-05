@@ -361,7 +361,7 @@ export function retrainCell(
   if (req)
     switch (req.status) {
       case "pending":
-        state = { text: "requested", tone: "progress", detail: `Asked by ${req.requested_by}; starts within about 15 minutes.` };
+        state = { text: "requested", tone: "progress", detail: `Asked by ${req.requested_by}; starts within the hour.` };
         break;
       case "running":
         state = { text: "training", tone: "progress", detail: `Asked by ${req.requested_by}.` };

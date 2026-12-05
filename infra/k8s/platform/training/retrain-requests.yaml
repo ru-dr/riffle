@@ -1,10 +1,14 @@
 # "Retrain now" requests from the dashboard (ADR 0043): python -m riffle_trainer.retrain --apply --requested-only.
-# Every 15 minutes it claims the pending retrain_requests rows (tenants take turns) and trains each repo as an
-# ordinary repo run with the tenant's calibration method, reason manual; nothing the health check marked due is
-# trained here (retrain-models does that daily, and also takes any request still pending at 07:00). A version is
-# registered without an alias; promote-models decides whether it serves, the next morning. With nothing pending
-# the pod ends in seconds. Same image, account, Kueue queue and resources as retrain-models; concurrencyPolicy
-# Forbid, so a long run delays the next check instead of running beside it. Run it now:
+# A TEMPLATE ONLY (ADR 0045): this CronJob stays suspended for good and never runs on its schedule. The hourly
+# CronJob retrain-dispatch (retrain-dispatch.yaml), a small pod, creates a Job from the jobTemplate below only when
+# a retrain_requests row waits and no Job of this CronJob is active, as
+# `kubectl create job --from=cronjob/retrain-requests` would; that Job keeps the Kueue queue label, so it is
+# admitted through the training queue on Spot as before.
+# The Job claims the pending retrain_requests rows (tenants take turns) and trains each repo as an ordinary repo
+# run with the tenant's calibration method, reason manual; nothing the health check marked due is trained here
+# (retrain-models does that daily, and also takes any request still pending at 07:00). A version is registered
+# without an alias; promote-models decides whether it serves, the next morning. Same image, account, Kueue queue
+# and resources as retrain-models. Run it now by hand:
 #   kubectl -n riffle-ml create job --from=cronjob/retrain-requests retrain-requests-now
 apiVersion: batch/v1
 kind: CronJob
@@ -15,10 +19,10 @@ metadata:
     app.kubernetes.io/name: trainer
     app.kubernetes.io/part-of: riffle
 spec:
-  schedule: "*/15 * * * *" # a request waits at most 15 minutes, plus admission
+  schedule: "*/15 * * * *" # never used: suspended for good; retrain-dispatch starts its Jobs (ADR 0045)
   timeZone: Etc/UTC
-  # Suspended until the outcome-trainer tag below (kustomization.yaml) is an image with --requested-only
-  # (this PR or later); the current tag would exit with a usage error every 15 minutes.
+  # Suspended for good: the template retrain-dispatch creates Jobs from. Unsuspending it would schedule an
+  # 8 CPU / 32 GiB pod every 15 minutes even with nothing pending, which ADR 0045 rules out.
   suspend: true
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1

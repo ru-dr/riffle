@@ -59,6 +59,9 @@ spec:
             app.kubernetes.io/part-of: riffle
         spec:
           serviceAccountName: trainer # Google account riffle-staging-trainer
+          # No Kubernetes API token: Workload Identity does not need one, and the trainer account may create Jobs
+          # (the Role in retrain-dispatch.yaml, ADR 0045), which only the dispatcher's pod should use.
+          automountServiceAccountToken: false
           priorityClassName: riffle-batch
           restartPolicy: Never
           terminationGracePeriodSeconds: 25 # Autopilot's limit for Spot pods

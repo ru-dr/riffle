@@ -1,7 +1,8 @@
 // "Retrain now" on the Model section (ADR 0043): an admin of a Pro installation asks for one repo's own model
 // to be retrained, outside the health check's schedule. The request is a row in retrain_requests (migration
-// 20261212000001); the retrain-requests CronJob (python -m riffle_trainer.retrain --apply --requested-only,
-// every 15 minutes) claims it, trains the repo with reason manual and registers a version without an alias.
+// 20261212000001); a retrain-requests Job (python -m riffle_trainer.retrain --apply --requested-only), which the
+// hourly retrain-dispatch starts when a request waits (ADR 0045), claims it, trains the repo with reason manual
+// and registers a version without an alias.
 // promote-models still decides whether that version serves: a request never forces @champion.
 //
 // Limits, so a button cannot fill the training queue: one open (pending or running) request per repo, also a
@@ -96,7 +97,7 @@ export function requestRetrain(tenantId: string, repo: string, login: string, co
 }
 
 export const OUTCOME_TEXT: Record<RequestOutcome, string> = {
-  requested: "Retrain requested. It starts within about 15 minutes; promotion decides the next morning whether the new version serves.",
+  requested: "Retrain requested. It starts within the hour; promotion decides the next morning whether the new version serves.",
   already_open: "A retrain of this repo is already waiting or running.",
   daily_limit: `This installation has made ${RETRAIN_DAILY_LIMIT} retrain requests in the last 24 hours. Try again later.`,
   unknown_repo: "Riffle does not know this repo.",

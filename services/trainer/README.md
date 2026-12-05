@@ -106,7 +106,8 @@ names back when it meets such a table and says so in the job log, but the quotes
 ```bash
 python -m riffle_trainer.retrain            # what is due today
 python -m riffle_trainer.retrain --apply    # train it (the daily retrain-models CronJob)
-python -m riffle_trainer.retrain --apply --requested-only   # only "Retrain now" requests (retrain-requests, every 15 minutes)
+python -m riffle_trainer.retrain --apply --requested-only   # only "Retrain now" requests (a retrain-requests Job)
+python -m riffle_trainer.dispatch           # starts a retrain-requests Job only when a request waits (hourly, ADR 0045)
 ```
 
 The daily health job (`pipelines/training/outcome/health.py`) marks a repo due in that day's `model_health` row: on
@@ -123,6 +124,18 @@ with `SKIP LOCKED`, trained with reason `manual`, and ends `done` (with `registe
 request still `running` after 5 hours lost its pod and is claimed again. With `--requested-only` (CronJob
 `retrain-requests`) nothing due is trained. Moving a request along needs the role `riffle_retrain_worker`
 (granted to the trainer login in `db-migrate/grants.sql`); the dashboard's login can only insert and read.
+
+The dispatcher (ADR 0045, `riffle_trainer/dispatch.py`, CronJob `retrain-dispatch`, hourly) keeps an idle hour
+cheap. The `retrain-requests` CronJob (8 CPU, 32 GiB, Kueue queue `training`, Spot) is suspended for good and is
+only a template. Every hour a small pod (50m CPU, 192 MiB, no Kueue) lists the active tenants and, as each tenant,
+counts the `retrain_requests` rows that could be claimed (pending, or running past the 5-hour lease in `claims.py`).
+None: it exits 0 and starts nothing. Some: it creates one Job from the template, as
+`kubectl create job --from=cronjob/retrain-requests` would (the template's labels, annotations and spec, an owner
+reference to the CronJob, the name `retrain-requests-<unix time>`), unless a Job of that CronJob is still active
+(waiting in Kueue or running); then it exits 0, because that Job claims every request before it ends. It talks to
+the Kubernetes API with the pod's service-account token through the standard library only; a database or API
+error exits 1. Its settings: `RIFFLE_DB_DSN`, `RIFFLE_DISPATCH_NAMESPACE` (default: the pod's namespace) and
+`RIFFLE_DISPATCH_CRONJOB` (default `retrain-requests`).
 
 ## Settings
 

@@ -106,7 +106,7 @@ Server Action `retrainNow` (`app/i/[installation]/settings/retrain-action.ts`), 
 installation, the admin check above and the plan (`plan_entitlements.repo_model`, Pro), then inserts a
 `pending` row in `retrain_requests` (`lib/retrain.ts`). Limits: one open (`pending` or `running`) request
 per repository (also a unique index), at most 5 per installation in 24 hours, and only repositories Riffle
-knows. The `retrain-requests` CronJob takes it within about 15 minutes and trains the repository's own model
+knows. A `retrain-requests` Job (started by the hourly `retrain-dispatch`, ADR 0045) takes it within the hour and trains the repository's own model
 with reason `manual`; the row ends `done` (with the version registered), `failed` or `refused`, and the button
 shows that state. A new version is registered without an alias: `promote-models` still decides the next
 morning whether it serves. The dashboard can only insert and read requests; moving them along needs the
