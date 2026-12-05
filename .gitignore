@@ -36,3 +36,10 @@ mlruns/
 tfplan
 *.tfplan
 backend.hcl
+
+# Site (site/): local-only files, and the docs content compiled by site/scripts/build-docs.mjs on every dev/build.
+site/assets/source/
+site/docs/
+site/assets/fonts/
+site/public/viewport.html
+site/components/docs/content.generated.ts
