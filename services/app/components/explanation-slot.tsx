@@ -49,7 +49,7 @@ export async function ExplanationSlot({
 
       <div className="px-4 py-4">
         <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-[12px] font-medium uppercase tracking-wider text-grey">What moved the score</h3>
+          <h3 className="text-[12px] font-medium uppercase tracking-wider text-grey">What moved the rank</h3>
           {a && (
             <p className="tabular text-[12px] text-grey">
               typical PR <span className="text-nickel">{a.base.rank.toFixed(2)}</span> → this PR{" "}

@@ -61,7 +61,7 @@ tenant's.
 ## Retrain now
 
 An administrator of a pro installation can ask for one repository's own
-model to be trained now, from the "Retrain now" column of Settings, Model.
+model to be trained now, from the "Retrain now" button on the Repositories page.
 The request is a row in `retrain_requests`: one open request per repository,
 and at most five per installation in 24 hours. The hourly dispatcher starts a
 retrain Job from a suspended CronJob template when a request waits, so a

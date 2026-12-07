@@ -118,7 +118,7 @@ export function ScoreChip({
   if (score === null) return <span className="text-grey">–</span>;
   const big = size === "lg";
   return (
-    <span className="pop inline-flex" tabIndex={0} aria-label={`Rank score ${score.toFixed(2)}`}>
+    <span className="pop inline-flex" tabIndex={0} aria-label={`Rank ${score.toFixed(2)}`}>
       <span
         className={`tabular inline-flex items-center rounded-md font-semibold ${big ? "brand-ring px-2.5 py-1 text-xl" : "border bg-surface px-1.5 py-0.5 text-[13px]"}`}
       >

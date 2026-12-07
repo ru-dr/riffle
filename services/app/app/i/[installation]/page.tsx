@@ -9,7 +9,7 @@ import { config, installUrl } from "@/lib/github";
 import { stage } from "@/lib/onboarding";
 import { prMeta, type CiRollup, type PrMeta } from "@/lib/pulls";
 import { openQueue, overview, PLAN_LABEL, QUEUE_DAYS, rankedRepos, type Overview } from "@/lib/queries";
-import { BAND_LABEL, buildQueue, MODE_LABEL, pct, type Queue, type RankBand, type Score } from "@/lib/ranking";
+import { BAND_LABEL, buildQueue, MODE_LABEL, type Queue, type RankBand, type Score } from "@/lib/ranking";
 
 export async function generateMetadata() {
   return { title: "Queue" };
@@ -72,24 +72,15 @@ export default async function QueuePage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight">Review queue</h1>
-          <p className="mt-1 text-sm text-nickel">
-            Open pull requests on <span className="font-medium text-ink">{installation.account_login}</span>, most likely
-            to land first.
-          </p>
-        </div>
-        <a
-          href={settings}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-surface px-3 py-1.5 text-[13px] font-medium text-ink hover:border-nickel"
-        >
-          Manage repositories <span aria-hidden>↗</span>
-        </a>
+      <div className="min-w-0">
+        <h1 className="text-2xl font-semibold tracking-tight">Review queue</h1>
+        <p className="mt-1 text-sm text-nickel">
+          Open pull requests on <span className="font-medium text-ink">{installation.account_login}</span>, in rank order.
+        </p>
       </div>
 
       {s === "ready" && (
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-stroke md:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-stroke md:grid-cols-3">
           <Stat label="Open pull requests" value={total} />
           <Stat label="Ranked" value={total - queue.unranked.length} hint={queue.unranked.length ? `${queue.unranked.length} shown unranked` : "All ranked"} />
           <Stat
@@ -97,7 +88,6 @@ export default async function QueuePage({
             value={ranked < info.repos ? `${ranked} / ${info.repos}` : info.repos}
             hint={ranked < info.repos ? `${PLAN_LABEL[info.plan.plan]} plan limit` : `${PLAN_LABEL[info.plan.plan]} plan`}
           />
-          <Stat label="Senior review" value={counts.senior_recommended ?? 0} hint="Top 5% of a repository's PRs" accent />
         </dl>
       )}
 
@@ -121,7 +111,7 @@ export default async function QueuePage({
       )}
       {s === "suspended" && (
         <Notice title="The App is suspended on this account">
-          <p>New pull requests are not scored while it is suspended. Earlier scores are shown below.</p>
+          <p>New pull requests are not ranked while it is suspended. Earlier rankings are shown below.</p>
           <ButtonLink href={settings}>Open the installation on GitHub</ButtonLink>
         </Notice>
       )}
@@ -223,7 +213,7 @@ export default async function QueuePage({
       {s === "ready" && total === 0 && (
         <div className="rounded-lg border border-dashed bg-surface px-6 py-12 text-center">
           <p className="text-[15px] font-semibold">No open pull requests</p>
-          <p className="mt-1 text-sm text-grey">Nothing scored in the last {QUEUE_DAYS} days is still open. New PRs appear here as they are opened or pushed.</p>
+          <p className="mt-1 text-sm text-grey">Nothing ranked in the last {QUEUE_DAYS} days is still open. New PRs appear here as they are opened or pushed.</p>
         </div>
       )}
       {total > 0 && shown === 0 && (
@@ -240,11 +230,11 @@ export default async function QueuePage({
 
 const BAND_DOT: Record<RankBand, string> = { senior_recommended: "bg-alert", review_first: "bg-warn", standard: "bg-grey" };
 
-function Stat({ label, value, hint, accent }: { label: string; value: React.ReactNode; hint?: string; accent?: boolean }) {
+function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
     <div className="bg-surface px-4 py-3">
       <dt className="eyebrow text-grey">{label}</dt>
-      <dd className={`tabular mt-1 text-xl font-semibold ${accent ? "brand-text" : "text-ink"}`}>{value}</dd>
+      <dd className="tabular mt-1 text-xl font-semibold text-ink">{value}</dd>
       {hint && <dd className="mt-0.5 truncate text-[12px] text-grey">{hint}</dd>}
     </div>
   );
@@ -281,7 +271,7 @@ function OutcomeKey() {
 /** The queue's columns: a card below xl, a grid row from xl, with size and CI columns from 3xl. */
 const COLS =
   "xl:grid xl:items-center xl:gap-x-4 xl:grid-cols-[1.5rem_minmax(0,1fr)_8.75rem_9rem_4.25rem_4.75rem] " +
-  "3xl:gap-x-5 3xl:grid-cols-[1.75rem_minmax(0,1fr)_7rem_6.5rem_9rem_minmax(12rem,16rem)_4.5rem_5.5rem]";
+  "3xl:gap-x-5 3xl:grid-cols-[1.75rem_minmax(0,1fr)_7rem_6.5rem_9rem_8rem_4.5rem_5.5rem]";
 
 function ColumnHeads() {
   return (
@@ -293,7 +283,7 @@ function ColumnHeads() {
       <span>Band</span>
       <span>Outcome</span>
       <span className="text-right">Rank</span>
-      <span className="text-right">Scored</span>
+      <span className="text-right">Ranked</span>
     </div>
   );
 }
@@ -365,9 +355,8 @@ function PrRow({ id, s, meta, position }: { id: string; s: Score; meta?: PrMeta;
             <span className="relative z-10">
               <Band band={s.rank_band} />
             </span>
-            <div className="relative z-10 xl:flex xl:flex-col xl:gap-1.5">
+            <div className="relative z-10 xl:flex">
               <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-16 sm:w-24 xl:w-full" />
-              <OutcomeNumbers s={s} />
             </div>
             <span className="relative z-10 xl:text-right">
               <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} mode={s.rank_mode} />
@@ -378,29 +367,11 @@ function PrRow({ id, s, meta, position }: { id: string; s: Score; meta?: PrMeta;
             <Unranked reason={s.unranked_reason} />
           </span>
         )}
-        <span className="hidden whitespace-nowrap text-[12px] text-grey sm:inline sm:w-20 sm:text-right xl:w-auto" title="Scored">
+        <span className="hidden whitespace-nowrap text-[12px] text-grey sm:inline sm:w-20 sm:text-right xl:w-auto" title="Ranked">
           <When at={s.scored_at} now={now} />
         </span>
       </div>
     </li>
-  );
-}
-
-/** The three probabilities under the bar, from 3xl where the column has room for them. */
-function OutcomeNumbers({ s }: { s: Score }) {
-  if (s.p_lands_clean === null || s.p_lands_after_rework === null || s.p_goes_nowhere === null) return null;
-  const n = (dot: string, label: string, p: number) => (
-    <span className="flex items-center gap-1" title={label}>
-      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />
-      {pct(p)}
-    </span>
-  );
-  return (
-    <span className="tabular hidden justify-between gap-2 text-[11.5px] text-nickel 3xl:flex" aria-hidden>
-      {n("bg-clean", "Lands clean", s.p_lands_clean)}
-      {n("bg-rework", "Lands after rework", s.p_lands_after_rework)}
-      {n("bg-nowhere", "Goes nowhere", s.p_goes_nowhere)}
-    </span>
   );
 }
 

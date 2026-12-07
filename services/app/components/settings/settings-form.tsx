@@ -3,12 +3,10 @@
 // Controls are controlled only for the live preview, the unsaved-changes bar and "Restore defaults".
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { SaveState } from "@/app/i/[installation]/settings/actions";
-import { MODEL_DEFAULTS, type ModelErrors, type ModelSettings, type RepoModelStatus } from "@/lib/model-settings";
-import type { GlobalModelStatus } from "@/lib/model-status";
+import Link from "next/link";
+import { MODEL_DEFAULTS, type ModelErrors, type ModelSettings } from "@/lib/model-settings";
 import {
   ModelSettingsSections,
-  ModelStatus,
-  type RetrainControls,
   parseModelValues,
   sameModelValues,
   toModelValues,
@@ -38,15 +36,9 @@ export interface PlanInfo {
   repoModels: boolean;
 }
 
-/** The Model section's data (lib/model-status.ts); null when it could not be read, and then it is not shown. */
+/** The saved model settings (lib/model-status.ts); null when they could not be read, and then they are not shown. */
 export interface ModelInfo {
   settings: ModelSettings;
-  global: GlobalModelStatus;
-  repos: RepoModelStatus[];
-  /** Today as YYYY-MM-DD (UTC), from the server. */
-  today: string;
-  /** "Retrain now": the latest requests and the action; null when they could not be read (no button). */
-  retrain: RetrainControls | null;
 }
 
 interface Props {
@@ -62,8 +54,8 @@ interface Props {
   savedLabel: string;
   /** Shown above the sections when the user cannot save, rendered on the server. */
   readOnlyNote?: React.ReactNode;
-  /** The installation's settings page on GitHub (repository access, uninstalling). */
-  githubUrl: string;
+  /** The Repositories page: GitHub access, model health and "Retrain now" live there. */
+  reposUrl: string;
   model: ModelInfo | null;
 }
 
@@ -136,15 +128,12 @@ const SECTIONS = [
   { id: "bands", title: "Bands" },
   { id: "repositories", title: "Repositories" },
   { id: "ai-review", title: "AI review" },
-  { id: "model", title: "Model" },
-  { id: "retraining", title: "Retraining" },
-  { id: "promotion", title: "Promotion" },
-  { id: "drift", title: "Drift" },
+  { id: "model", title: "Model lifecycle" },
 ] as const;
-/** Without the Model data only its notice is shown. */
-const SECTIONS_WITHOUT_MODEL = SECTIONS.filter((s) => !["retraining", "promotion", "drift"].includes(s.id));
 const IDS = SECTIONS.map((s) => s.id);
-const IDS_WITHOUT_MODEL = SECTIONS_WITHOUT_MODEL.map((s) => s.id);
+/** Anchors inside the collapsed model lifecycle disclosure; following one opens it. */
+const MODEL_ANCHORS = ["#model", "#retraining", "#promotion", "#drift"];
+const RANKING_FIELDS = new Set(["mode", "senior_top", "review_top", "min_scored", "repos"]);
 
 export function SettingsForm(p: Props) {
   const initialOn = useMemo(() => new Set(p.repos.filter((r) => r.enabled).map((r) => r.repo_id)), [p.repos]);
@@ -156,9 +145,8 @@ export function SettingsForm(p: Props) {
   const [toast, setToast] = useState<SaveState | null>(null);
   const [savedLabel, setSavedLabel] = useState(p.savedLabel);
   const [savedMode, setSavedMode] = useState(p.savedMode);
-  const [savedModel, setSavedModel] = useState<ModelSettings | null>(p.model?.settings ?? null);
   const lastAt = useRef(0);
-  const sections = p.model ? SECTIONS : SECTIONS_WITHOUT_MODEL;
+  const modelRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     if (!state.at || state.at === lastAt.current) return;
@@ -168,10 +156,6 @@ export function SettingsForm(p: Props) {
       setBaseline(v);
       setSavedLabel("Saved just now");
       setSavedMode(v.mode);
-      if (v.model && savedModel) {
-        const m = parseModelValues(v.model, p.plan.repoModels);
-        if (m.ok) setSavedModel({ lifecycle: m.value.lifecycle ?? savedModel.lifecycle, drift: m.value.drift ?? savedModel.drift });
-      }
     }
     // Only a new answer from the server moves the baseline; v is read as it was when it came.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -218,7 +202,23 @@ export function SettingsForm(p: Props) {
     settings !== null && sameSettings(settings, DEFAULTS) && (!v.model || sameModelValues(v.model, toModelValues(MODEL_DEFAULTS)));
   const setModel = <K extends keyof ModelValues>(k: K, val: ModelValues[K]) =>
     setV((x) => (x.model ? { ...x, model: { ...x.model, [k]: val } } : x));
-  const active = useScrollSpy(p.model ? IDS : IDS_WITHOUT_MODEL);
+  const active = useScrollSpy(IDS);
+  const modelError = Object.keys(errors).some((k) => !RANKING_FIELDS.has(k));
+
+  // Keep the disclosure open while it holds an error, and when a link points into it.
+  useEffect(() => {
+    if (modelError && modelRef.current) modelRef.current.open = true;
+  }, [modelError]);
+  useEffect(() => {
+    const openFromHash = () => {
+      if (!MODEL_ANCHORS.includes(window.location.hash) || !modelRef.current) return;
+      modelRef.current.open = true;
+      document.querySelector(window.location.hash)?.scrollIntoView();
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, []);
 
   const rankedCount = rankedByPlan(p.repos, v.on, p.plan.maxRepos).size;
   const onCount = p.repos.filter((r) => v.on.has(r.repo_id)).length;
@@ -249,10 +249,11 @@ export function SettingsForm(p: Props) {
       <div className="grid items-start gap-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-12">
         <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto lg:sticky lg:top-8 lg:mx-0 lg:overflow-visible">
           <ul className="flex gap-1 px-1 lg:flex-col lg:px-0">
-            {sections.map((s) => (
+            {SECTIONS.map((s) => (
               <li key={s.id}>
                 <a
                   href={`#${s.id}`}
+                  onClick={s.id === "model" ? () => modelRef.current && (modelRef.current.open = true) : undefined}
                   aria-current={active === s.id ? "location" : undefined}
                   className={`block whitespace-nowrap rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${active === s.id ? "bg-wash font-medium text-ink" : "text-grey hover:bg-wash hover:text-ink"}`}
                 >
@@ -352,7 +353,7 @@ export function SettingsForm(p: Props) {
 
             {/* Repositories */}
             <div className="min-w-0 2xl:col-start-2 2xl:row-span-3 2xl:row-start-1">
-              <ReposSection repos={p.repos} on={v.on} setOn={(on) => set("on", on)} plan={p.plan} error={errors.repos} githubUrl={p.githubUrl} />
+              <ReposSection repos={p.repos} on={v.on} setOn={(on) => set("on", on)} plan={p.plan} error={errors.repos} reposUrl={p.reposUrl} />
             </div>
 
             {/* AI review */}
@@ -362,29 +363,30 @@ export function SettingsForm(p: Props) {
               </Row>
             </Section>
 
-            {/* Model: status read-only, then the lifecycle and drift settings. */}
-            <div className="min-w-0 space-y-10 2xl:col-span-2">
-              {p.model && v.model && savedModel ? (
-                <>
-                  <ModelStatus
-                    global={p.model.global}
-                    repos={p.model.repos}
-                    saved={savedModel}
-                    repoModels={p.plan.repoModels}
-                    today={p.model.today}
-                    retrain={p.model.retrain}
-                    canRetrain={p.canEdit}
-                  />
+            {/* Model lifecycle: expert thresholds, collapsed. Its fields post even while closed. */}
+            <details ref={modelRef} id="model" className="group min-w-0 scroll-mt-8 2xl:col-span-2">
+              <summary className="flex cursor-pointer select-none items-center gap-2 rounded-md text-[15px] font-semibold focus-visible:outline-2 focus-visible:outline-accent">
+                <Chevron />
+                Advanced: model lifecycle
+                {modelError && <span className="text-[12.5px] font-normal text-alert">has errors</span>}
+              </summary>
+              <p className="mt-1 text-[12.5px] text-grey">
+                Retraining, promotion, rollback and drift. Each repo&apos;s model and its health are on the{" "}
+                <Link href={p.reposUrl} className="text-accent hover:underline">
+                  Repositories page
+                </Link>
+                .
+              </p>
+              <div className="mt-6 space-y-10">
+                {p.model && v.model ? (
                   <ModelSettingsSections v={v.model} set={setModel} errors={errors} repoModels={p.plan.repoModels} />
-                </>
-              ) : (
-                <Section id="model" title="Model">
-                  <p className="px-4 py-3.5 text-[12.5px] text-grey sm:px-5">
-                    The model status could not be loaded, so its settings are hidden and kept as they are. Try again in a minute.
+                ) : (
+                  <p className="text-[12.5px] text-grey">
+                    The model settings could not be loaded, so they are hidden and kept as they are. Try again in a minute.
                   </p>
-                </Section>
-              )}
-            </div>
+                )}
+              </div>
+            </details>
           </fieldset>
 
           {p.canEdit && (
@@ -763,14 +765,14 @@ function ReposSection({
   setOn,
   plan,
   error,
-  githubUrl,
+  reposUrl,
 }: {
   repos: PreviewRepo[];
   on: Set<number>;
   setOn: (on: Set<number>) => void;
   plan: PlanInfo;
   error?: string;
-  githubUrl: string;
+  reposUrl: string;
 }) {
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
@@ -792,9 +794,9 @@ function ReposSection({
       title="Repositories"
       description="A repo turned off is still listed in the queue, without a rank or band."
       aside={
-        <a href={githubUrl} className="shrink-0 text-[12.5px] font-medium text-grey hover:text-ink hover:underline">
-          Manage access on GitHub
-        </a>
+        <Link href={reposUrl} className="shrink-0 text-[12.5px] font-medium text-grey hover:text-ink hover:underline">
+          Repositories page
+        </Link>
       }
     >
       {repos.length === 0 ? (

@@ -1,34 +1,19 @@
 "use client";
-// The Settings page's Model section: read-only status per repository, and the lifecycle (Pro) and drift settings.
+// The Settings page's model lifecycle (Pro) and drift settings. Per-repo model status is on the Repositories page.
 import {
   CALIBRATION_METHODS,
   F,
-  fmt,
   MODEL_BOUNDS,
   MODEL_DEFAULTS,
-  nextRetrain,
   parseModelForm,
-  retrainCell,
   SCHEDULES,
-  STATUS_TEXT,
   type CalibrationMethod,
-  type HealthStatus,
   type ModelErrors,
   type ModelSettings,
-  type RepoModelStatus,
-  type RetrainInfo,
   type Schedule,
 } from "@/lib/model-settings";
-import type { GlobalModelStatus } from "@/lib/model-status";
-import type { RetrainState } from "@/app/i/[installation]/settings/retrain-action";
 import { TAG } from "@/components/ui";
-import { useState, useTransition } from "react";
-import { Dot, NumberBox, RadioCard, Row, Section, Switch } from "./settings-form";
-
-/** "Retrain now": the latest requests, and the Server Action bound to the installation. */
-export interface RetrainControls extends RetrainInfo {
-  action: (repo: string) => Promise<RetrainState>;
-}
+import { NumberBox, RadioCard, Row, Section, Switch } from "./settings-form";
 
 /** The section's values as typed (numbers as strings), like the rest of the form. */
 export interface ModelValues {
@@ -105,166 +90,6 @@ const CALIBRATION_TEXT: Record<CalibrationMethod, { title: string; line: string 
   isotonic: { title: "Isotonic", line: "A fitted step map per outcome; needs many outcomes." },
   platt: { title: "Platt", line: "A fitted curve per outcome; steadier on small repos." },
 };
-
-/** Status tags, tinted like the bands (components/ui.tsx TAG). */
-const STATUS_TAG: Record<HealthStatus, string> = {
-  ok: "bg-accent/15 text-accent",
-  warn: "bg-warn/15 text-warn",
-  drift: "bg-alert/15 text-alert",
-  insufficient_data: "bg-wash font-normal text-grey",
-};
-
-function StatusTag({ status, n, title }: { status: HealthStatus; n?: number; title?: string }) {
-  return (
-    <span className={`${TAG} ${STATUS_TAG[status]}`} title={title}>
-      {n !== undefined && <span className="mr-1">{n}</span>}
-      {STATUS_TEXT[status]}
-    </span>
-  );
-}
-
-export function ModelStatus({
-  global,
-  repos,
-  saved,
-  repoModels,
-  today,
-  retrain = null,
-  canRetrain = false,
-}: {
-  global: GlobalModelStatus;
-  repos: RepoModelStatus[];
-  /** The saved settings: the next retrain follows what is in force, not what is being typed. */
-  saved: ModelSettings;
-  repoModels: boolean;
-  today: string;
-  /** null: the requests could not be read, so there is no button. */
-  retrain?: RetrainControls | null;
-  /** The signed-in user administers the account (the same check as saving). */
-  canRetrain?: boolean;
-}) {
-  const columns = retrain ? 8 : 7;
-  const counted = (Object.keys(global.statuses) as HealthStatus[]).filter((k) => global.statuses[k] > 0);
-  return (
-    <Section
-      id="model"
-      title="Model"
-      description="Which model ranks each repo and how it is doing. Measured daily from outcomes Riffle has seen."
-      aside={!repoModels ? <ProTag /> : undefined}
-    >
-      <div className="px-4 py-3.5 sm:px-5">
-        <p className="text-[13.5px] font-medium">Global model</p>
-        <p className="tabular mt-1 flex flex-wrap items-center gap-x-1 text-[12.5px] leading-5 text-nickel">
-          <span className="font-mono text-[12px] text-ink">{global.name}</span>
-          <Dot />
-          {global.version ? <>version {global.version} @champion</> : <span className="text-grey">not serving any of your repos yet</span>}
-          {global.serving_since && (
-            <>
-              <Dot />
-              serving since {global.serving_since.slice(0, 10)}
-            </>
-          )}
-        </p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-1 text-[12.5px] leading-5 text-nickel">
-          <span className="text-grey">Health on your repos:</span>
-          {counted.length === 0 ? (
-            <span className="text-grey">not checked yet</span>
-          ) : (
-            counted.map((k) => <StatusTag key={k} status={k} n={global.statuses[k]} />)
-          )}
-          {global.checked && <span className="text-grey">(checked {global.checked})</span>}
-        </p>
-        <p className="mt-1 text-[12.5px] text-grey">Retrained weekly by Riffle; the global model is shared.</p>
-      </div>
-
-      <div className="overflow-x-auto">
-        <table className={`tabular w-full text-left text-[12.5px] ${retrain ? "min-w-[54rem]" : "min-w-[46rem]"}`}>
-          <thead className="text-[11.5px] text-grey">
-            <tr className="border-b">
-              <th scope="col" className="px-4 py-2 font-medium sm:pl-5">Repo</th>
-              <th scope="col" className="px-2 py-2 font-medium">Model</th>
-              <th scope="col" className="px-2 py-2 font-medium" title="The last day the health check sent this repo's own model to be retrained">Last retrain</th>
-              <th scope="col" className="px-2 py-2 text-right font-medium" title="Skill on scored PRs whose outcome is known, against the version's validation skill">Live / validation skill</th>
-              <th scope="col" className="px-2 py-2 text-right font-medium" title="Live calibration error, 15 equal-size groups">Calibration error</th>
-              <th scope="col" className="px-2 py-2 font-medium">Drift</th>
-              <th scope="col" className={`py-2 font-medium ${retrain ? "px-2" : "px-4 sm:pr-5"}`}>Next retrain</th>
-              {retrain && (
-                <th scope="col" className="px-4 py-2 font-medium sm:pr-5" title="Train this repo's own model now; promotion still decides whether the new version serves">
-                  Retrain now
-                </th>
-              )}
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {repos.length === 0 && (
-              <tr>
-                <td colSpan={columns} className="px-4 py-3 text-grey sm:px-5">
-                  No repo has been scored yet.
-                </td>
-              </tr>
-            )}
-            {repos.map((r) => {
-              const h = r.health;
-              const [, version] = (r.model_version ?? "").split("/");
-              return (
-                <tr key={r.repo} className="align-top">
-                  <td className="px-4 py-2 font-medium text-ink sm:pl-5">{r.repo}</td>
-                  <td className="px-2 py-2 text-nickel">
-                    {!r.model_version ? (
-                      <span className="text-grey">—</span>
-                    ) : r.own_model ? (
-                      <>own · v{version}</>
-                    ) : (
-                      <>
-                        global · v{version}
-                        {!repoModels && <span className="ml-1.5 text-[11px] text-grey">own model: Pro</span>}
-                      </>
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-nickel">
-                    {r.last_retrain ? (
-                      <>
-                        {r.last_retrain.day} <span className="text-grey">({r.last_retrain.reason})</span>
-                      </>
-                    ) : (
-                      <span className="text-grey">—</span>
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-right text-nickel">
-                    {h && h.live_skill !== null ? (
-                      <>
-                        <span className="text-ink">{fmt(h.live_skill)}</span> / {fmt(h.validation_skill)}
-                        <span className="block text-[11px] text-grey">{h.n_outcomes} outcomes</span>
-                      </>
-                    ) : (
-                      <span className="text-grey" title={h ? `${h.n_outcomes} outcomes known` : "not checked yet"}>
-                        not enough data{h && h.validation_skill !== null ? ` / ${fmt(h.validation_skill)}` : ""}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-right text-nickel">{h ? fmt(h.live_calibration_error) : "—"}</td>
-                  <td className="px-2 py-2">
-                    {h ? (
-                      <StatusTag status={h.status} title={h.reasons.join("; ") || undefined} />
-                    ) : (
-                      <span className="text-grey">not checked yet</span>
-                    )}
-                  </td>
-                  <td className={`py-2 text-nickel ${retrain ? "px-2" : "px-4 sm:pr-5"}`}>{nextRetrain(saved.lifecycle, r, repoModels, today)}</td>
-                  {retrain && (
-                    <td className="px-4 py-2 sm:pr-5">
-                      <RetrainButton repo={r.repo} controls={retrain} admin={canRetrain} repoModels={repoModels} />
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </Section>
-  );
-}
 
 export function ModelSettingsSections({
   v,
@@ -431,54 +256,6 @@ function ThresholdField({ value, onChange, error }: { value: string; onChange: (
         style={{ "--p": `${((clamped - 0.05) / (max - 0.05)) * 100}%` } as React.CSSProperties}
       />
       <NumberBox id={F.driftThreshold} value={value} onChange={onChange} min={B.min} max={B.max} step={0.05} unit="PSI" error={error} decimal />
-    </div>
-  );
-}
-
-const RETRAIN_TONE = {
-  progress: "bg-accent/15 text-accent",
-  done: "bg-grey/15 text-nickel",
-  alert: "bg-alert/15 text-alert",
-  quiet: "",
-} as const;
-
-/** One repo's "Retrain now" tag and button. type="button": it sits inside the settings form and must not submit it. */
-function RetrainButton({ repo, controls, admin, repoModels }: { repo: string; controls: RetrainControls; admin: boolean; repoModels: boolean }) {
-  const [pending, start] = useTransition();
-  const [answer, setAnswer] = useState<RetrainState | null>(null);
-  const cell = retrainCell(controls.latest[repo], controls, { admin, repoModels });
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {cell.text && (
-          <span className={`${TAG} ${RETRAIN_TONE[cell.tone]}`} title={cell.detail}>
-            {cell.text}
-          </span>
-        )}
-        <button
-          type="button"
-          disabled={!cell.can || pending}
-          aria-busy={pending}
-          title={cell.why ?? "Train this repo's own model now. Promotion decides the next morning whether it serves."}
-          onClick={() =>
-            start(async () => {
-              try {
-                setAnswer(await controls.action(repo));
-              } catch {
-                setAnswer({ ok: false, message: "Riffle could not take the request right now; try again in a minute." });
-              }
-            })
-          }
-          className="whitespace-nowrap rounded-md border px-2 py-0.5 text-[12px] text-nickel hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {pending ? "Requesting…" : "Retrain"}
-        </button>
-      </div>
-      {answer && (
-        <span role="status" aria-live="polite" className={`max-w-56 text-[11.5px] leading-4 ${answer.ok ? "text-grey" : "text-alert"}`}>
-          {answer.message}
-        </span>
-      )}
     </div>
   );
 }

@@ -69,7 +69,7 @@ export default async function PrPage({ params }: { params: Promise<Params> }) {
       <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="contents xl:block xl:min-w-0 xl:space-y-6">
           <div className="@container order-1 min-w-0">
-            <Suspense fallback={<Card title="How this score was computed"><PanelSkeleton rows={3} label="Loading the explanation" /></Card>}>
+            <Suspense fallback={<Card title="Why it ranks here"><PanelSkeleton rows={3} label="Loading the explanation" /></Card>}>
               <ExplainPanel tenantId={id} s={latest} />
             </Suspense>
           </div>
@@ -99,11 +99,11 @@ export default async function PrPage({ params }: { params: Promise<Params> }) {
   );
 }
 
-/** What each band means, short enough for a tile. */
-const BAND_SHORT: Record<RankBand, string> = {
-  senior_recommended: "The top of this repository's ranks",
-  review_first: "The next share of its ranks",
-  standard: "The rest of the queue",
+/** What each band means, in one plain line. */
+const BAND_LINE: Record<RankBand, string> = {
+  senior_recommended: "Ranked in the top share of this repository's recent PRs: worth a senior reviewer first.",
+  review_first: "Ranked above most of this repository's recent PRs: review it before the rest.",
+  standard: "Ranked with the rest of this repository's queue: review it as usual.",
 };
 
 function Header({
@@ -143,6 +143,14 @@ function Header({
             )}{" "}
             {p && <span className="font-normal text-grey">#{pr}</span>}
           </h1>
+          <p className="mt-2.5 flex flex-wrap items-center gap-2 text-[13.5px] text-nickel">
+            {ranked ? <Band band={latest.rank_band} /> : <Unranked reason={latest.unranked_reason} />}
+            <span>
+              {ranked && latest.rank_band
+                ? BAND_LINE[latest.rank_band]
+                : "Not ranked, so it stays in the queue without a band: review it as you normally would."}
+            </span>
+          </p>
           <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-grey">
             {state && <span className={`rounded-full border px-2 py-0.5 text-[12px] font-medium capitalize ${stateStyle[state]}`}>{state}</span>}
             {p?.user && (
@@ -185,18 +193,15 @@ function Header({
           Open on GitHub <span aria-hidden>↗</span>
         </a>
       </div>
-      <dl className="grid grid-cols-2 gap-px overflow-visible rounded-b-lg border-t bg-stroke sm:grid-cols-3 xl:grid-cols-6 [&>div:first-child]:rounded-bl-lg [&>div:last-child]:rounded-br-lg">
+      <dl className="grid grid-cols-2 gap-px overflow-visible rounded-b-lg border-t bg-stroke sm:grid-cols-3 xl:grid-cols-5 [&>div:first-child]:rounded-bl-lg [&>div:last-child]:rounded-br-lg">
         <Tile label="Rank">
           <ScoreChip score={latest.rank_score} clean={latest.p_lands_clean} rework={latest.p_lands_after_rework} mode={latest.rank_mode} size="lg" />
-        </Tile>
-        <Tile label="Band" hint={ranked && latest.rank_band ? BAND_SHORT[latest.rank_band] : "Shown unranked: Riffle fails open"}>
-          {ranked ? <Band band={latest.rank_band} /> : <Unranked reason={latest.unranked_reason} />}
         </Tile>
         <ProbTile label="Lands clean" p={latest.p_lands_clean} fill="bg-clean" />
         <ProbTile label="After rework" p={latest.p_lands_after_rework} fill="bg-rework" />
         <ProbTile label="Goes nowhere" p={latest.p_goes_nowhere} fill="bg-nowhere" />
         <Tile
-          label="Scored"
+          label="Ranked"
           hint={
             <>
               on <code className="font-mono">{latest.head_sha.slice(0, 7)}</code>
@@ -239,9 +244,9 @@ function ProbTile({ label, p, fill }: { label: string; p: number | null; fill: s
 
 function History({ history, now }: { history: Score[]; now: Date }) {
   return (
-    <Card title="Score history" aside={`${history.length} ${history.length === 1 ? "score" : "scores"}`} id="history">
+    <Card title="Rank history" aside={`${history.length} ${history.length === 1 ? "ranking" : "rankings"}`} id="history">
       <ol className="divide-y">
-        {history.map((s) => (
+        {history.map((s, i) => (
           <li key={s.delivery_id} className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2">
@@ -251,9 +256,11 @@ function History({ history, now }: { history: Score[]; now: Date }) {
               <p className="mt-0.5 truncate text-[12px] text-grey">
                 <When at={s.scored_at} now={now} /> · {s.trigger ?? "–"} · <code className="font-mono">{s.head_sha.slice(0, 7)}</code>
               </p>
-              <p className="truncate font-mono text-[11px] text-grey" title={s.model_version ?? undefined}>
-                {s.model_version ?? "no model"}
-              </p>
+              {(i === 0 || s.model_version !== history[i - 1].model_version) && (
+                <p className="truncate font-mono text-[11px] text-grey" title={s.model_version ?? undefined}>
+                  {s.model_version ?? "no model"}
+                </p>
+              )}
             </div>
             <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-16" align="end" />
           </li>

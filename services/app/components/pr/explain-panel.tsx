@@ -106,7 +106,7 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
               </dl>
             </>
           ) : (
-            <p className="text-grey">No prediction for this score.</p>
+            <p className="text-grey">No outcome prediction for this ranking.</p>
           )}
         </div>
       </div>
@@ -117,7 +117,7 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
         fallback={
           ranked ? (
             <div className="border-t px-4 py-3.5 text-[13px] text-grey">
-              {s.explanation ?? "Score drivers were not recorded for this score. They appear after the next push or /riffle rescore."}
+              {s.explanation ?? "Rank drivers were not recorded for this ranking. They appear after the next push or /riffle rescore."}
             </div>
           ) : null
         }
@@ -135,7 +135,7 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
           <span>No model</span>
         )}
         <span aria-hidden>·</span>
-        <span>scored {ago(s.scored_at)}</span>
+        <span>ranked {ago(s.scored_at)}</span>
         {formula && (
           <details className="group ml-auto">
             <summary className="cursor-pointer list-none text-nickel hover:text-ink">
