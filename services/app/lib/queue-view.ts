@@ -2,7 +2,12 @@
 // positions, search and pages. Pure, so the paging and matching rules are tested without a database or GitHub.
 import type { QueueGroup, RankMode, Score } from "./ranking";
 
-export const PAGE_SIZE = 25;
+export const PAGE_SIZE = 10;
+
+/** The queue shows ranked and unranked PRs as separate views, never on one page. */
+export type QueueStatus = "ranked" | "unranked";
+/** "?status=": unranked only when asked for; anything else is the ranked view. */
+export const parseStatus = (raw: string | undefined): QueueStatus => (raw === "unranked" ? "unranked" : "ranked");
 /** Longest search kept from the URL. */
 export const MAX_QUERY = 100;
 

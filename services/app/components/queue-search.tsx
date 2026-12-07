@@ -57,7 +57,7 @@ export function QueueSearch({ action, initial, placeholder }: { action: string; 
         go(q);
       }}
     >
-      {["repo", "band"].map((k) => {
+      {["status", "repo", "band"].map((k) => {
         const v = params.get(k);
         return v ? <input key={k} type="hidden" name={k} value={v} /> : null;
       })}

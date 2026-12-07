@@ -448,7 +448,7 @@ export function Pager({
   return (
     <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3">
       <p className="tabular text-ui text-grey" aria-live="polite">
-        Showing {from}–{to} of {total} {noun}
+        Showing {from}–{to} of {total} {total === 1 ? noun.replace(/s$/, "") : noun}
       </p>
       {pages > 1 && (
         <div className="flex items-center gap-1">

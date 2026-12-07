@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { pageList } from "../components/ui";
-import { flatten, matches, needsText, PAGE_SIZE, paginate, parsePage, parseQuery, regroup } from "../lib/queue-view";
+import { flatten, matches, needsText, PAGE_SIZE, paginate, parsePage, parseQuery, parseStatus, regroup } from "../lib/queue-view";
 import { buildQueue, type Score } from "../lib/ranking";
 
 let n = 0;
@@ -32,16 +32,16 @@ const unranked = (over: Partial<Score> = {}) =>
 describe("paginate", () => {
   const items = Array.from({ length: 36 }, (_, i) => i + 1);
 
-  test("25 per page; the second page shows 26 to 36", () => {
-    expect(PAGE_SIZE).toBe(25);
+  test("10 per page; the last page shows 31 to 36", () => {
+    expect(PAGE_SIZE).toBe(10);
     const p1 = paginate(items, 1);
-    expect([p1.from, p1.to, p1.total, p1.pages, p1.items.length]).toEqual([1, 25, 36, 2, 25]);
-    const p2 = paginate(items, 2);
-    expect([p2.from, p2.to, p2.items[0], p2.items.at(-1)]).toEqual([26, 36, 26, 36]);
+    expect([p1.from, p1.to, p1.total, p1.pages, p1.items.length]).toEqual([1, 10, 36, 4, 10]);
+    const p4 = paginate(items, 4);
+    expect([p4.from, p4.to, p4.items[0], p4.items.at(-1)]).toEqual([31, 36, 31, 36]);
   });
 
   test("a page past the end shows the last page; below 1 shows the first", () => {
-    expect(paginate(items, 9).page).toBe(2);
+    expect(paginate(items, 9).page).toBe(4);
     expect(paginate(items, 0).page).toBe(1);
     expect(paginate(items, -3).page).toBe(1);
   });
@@ -51,7 +51,7 @@ describe("paginate", () => {
   });
 
   test("an exact multiple has no empty trailing page", () => {
-    expect(paginate(Array.from({ length: 50 }, (_, i) => i), 2).pages).toBe(2);
+    expect(paginate(Array.from({ length: 50 }, (_, i) => i), 2).pages).toBe(5);
   });
 
   test("parsePage takes whole numbers of at least 1, else 1", () => {
@@ -75,29 +75,39 @@ describe("pageList", () => {
   });
 });
 
-describe("rank positions across pages", () => {
-  test("ranked groups are numbered from 1 and the numbers continue on later pages; unranked come last", () => {
-    const rows = [
-      ...Array.from({ length: 30 }, (_, i) => score({ rank_score: 1 - i / 100 })),
-      ...Array.from({ length: 3 }, (_, i) => score({ rank_mode: "risk_first", rank_score: 0.9 - i / 10 })),
-      unranked(),
-      unranked(),
-    ];
-    const q = buildQueue(rows);
-    const all = flatten(q.ranked, q.unranked);
-    expect(all.length).toBe(35);
+describe("ranked and unranked views", () => {
+  test("?status= is the unranked view only when it says so", () => {
+    expect(parseStatus("unranked")).toBe("unranked");
+    for (const raw of [undefined, "", "ranked", "UNRANKED", "all"]) expect(parseStatus(raw)).toBe("ranked");
+  });
 
-    const p2 = paginate(all, 2);
-    expect(p2.items[0].n).toBe(26);
+  const rows = [
+    ...Array.from({ length: 13 }, (_, i) => score({ rank_score: 1 - i / 100 })),
+    ...Array.from({ length: 3 }, (_, i) => score({ rank_mode: "risk_first", rank_score: 0.9 - i / 10 })),
+    unranked({ scored_at: new Date("2026-12-01T09:00:00Z") }),
+    unranked({ scored_at: new Date("2026-12-02T09:00:00Z") }),
+  ];
+  const q = buildQueue(rows);
+
+  test("the ranked view holds no unranked PR, and rank numbers continue across pages", () => {
+    const ranked = flatten(q.ranked, []);
+    expect(ranked.length).toBe(16);
+    expect(ranked.every((e) => e.mode !== null)).toBe(true);
+    const p2 = paginate(ranked, 2);
+    expect(p2.items[0].n).toBe(11);
     const view = regroup(p2.items);
-    expect(view.groups.map((g) => [g.mode, g.items.length])).toEqual([
-      ["merge_first", 5],
-      ["risk_first", 3],
+    expect(view.groups.map((g) => [g.mode, g.items.map((e) => e.n)])).toEqual([
+      ["merge_first", [11, 12, 13]],
+      ["risk_first", [1, 2, 3]],
     ]);
-    expect(view.groups[0].items.map((e) => e.n)).toEqual([26, 27, 28, 29, 30]);
-    expect(view.groups[1].items.map((e) => e.n)).toEqual([1, 2, 3]);
-    expect(view.unranked.length).toBe(2);
-    expect(view.unranked.every((e) => e.n === undefined && e.mode === null)).toBe(true);
+    expect(view.unranked).toEqual([]);
+  });
+
+  test("the unranked view holds only unranked PRs, newest first, without numbers", () => {
+    const view = regroup(paginate(flatten([], q.unranked), 1).items);
+    expect(view.groups).toEqual([]);
+    expect(view.unranked.map((e) => e.s.scored_at.toISOString())).toEqual(["2026-12-02T09:00:00.000Z", "2026-12-01T09:00:00.000Z"]);
+    expect(view.unranked.every((e) => e.n === undefined)).toBe(true);
   });
 });
 

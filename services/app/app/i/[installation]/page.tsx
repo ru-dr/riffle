@@ -1,6 +1,6 @@
 // The ranked queue of one installation; unranked PRs follow with their reason. Read-only: Riffle never merges,
 // approves or hides a PR. Filters, search and pages are search params, so every view is a link.
-import { ArrowDownWideNarrow, FolderGit2, GitPullRequest, Inbox, SearchX, type LucideIcon } from "lucide-react";
+import { ArrowDownWideNarrow, CircleCheck, FolderGit2, GitPullRequest, Inbox, SearchX, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { StateIcon } from "@/components/pr/ci-panel";
@@ -28,14 +28,14 @@ import { config, installUrl } from "@/lib/github";
 import { stage } from "@/lib/onboarding";
 import { prMeta, prTitles, SEARCH_LIMIT, type CiRollup, type PrMeta } from "@/lib/pulls";
 import { openQueue, overview, PLAN_LABEL, QUEUE_DAYS, rankedRepos, type Overview } from "@/lib/queries";
-import { flatten, matches, needsText, paginate, parsePage, parseQuery, regroup, type QueueEntry } from "@/lib/queue-view";
+import { flatten, matches, needsText, paginate, parsePage, parseQuery, parseStatus, regroup, type QueueEntry, type QueueStatus } from "@/lib/queue-view";
 import { BAND_LABEL, buildQueue, isRanked, MODE_LABEL, type Queue, type RankBand, type Score } from "@/lib/ranking";
 
 export async function generateMetadata() {
   return { title: "Queue" };
 }
 
-type Search = { welcome?: string; repo?: string; band?: string; q?: string; page?: string };
+type Search = { welcome?: string; status?: string; repo?: string; band?: string; q?: string; page?: string };
 const BANDS: RankBand[] = ["senior_recommended", "review_first", "standard"];
 
 export default async function QueuePage({
@@ -70,16 +70,21 @@ export default async function QueuePage({
   const github = config().githubUrl;
   const settings = `${github}/${installation.account_type === "User" ? "settings" : `organizations/${installation.account_login}/settings`}/installations/${id}`;
 
-  // Filters: repo and band narrow the queue, and rank positions are counted within them.
+  // Views: ranked PRs (in rank order) and unranked ones (newest first) never share a list. Within a view, repo
+  // (and in the ranked view, band) narrow it, and rank positions are counted within them.
+  const status = parseStatus(sp.status);
   const repos = [...new Set(all.map((x) => x.repo))].sort();
   const repo = sp.repo && repos.includes(sp.repo) ? sp.repo : null;
-  const band = BANDS.includes(sp.band as RankBand) ? (sp.band as RankBand) : null;
-  const keep = (x: Score) => (!repo || x.repo === repo) && (!band || x.rank_band === band);
-  const filtered = flatten(
-    queue.ranked.map((g) => ({ ...g, items: g.items.filter(keep) })).filter((g) => g.items.length),
-    band ? [] : queue.unranked.filter(keep),
-  );
-  const counts = Object.fromEntries(BANDS.map((b) => [b, all.filter((x) => x.rank_band === b && (!repo || x.repo === repo)).length]));
+  const band = status === "ranked" && BANDS.includes(sp.band as RankBand) ? (sp.band as RankBand) : null;
+  const inRepo = (x: Score) => !repo || x.repo === repo;
+  const keep = (x: Score) => inRepo(x) && (!band || x.rank_band === band);
+  const filtered =
+    status === "ranked"
+      ? flatten(queue.ranked.map((g) => ({ ...g, items: g.items.filter(keep) })).filter((g) => g.items.length), [])
+      : flatten([], queue.unranked.filter(inRepo));
+  const rankedCount = queue.ranked.reduce((n, g) => n + g.items.filter(inRepo).length, 0);
+  const unrankedCount = queue.unranked.filter(inRepo).length;
+  const counts = Object.fromEntries(BANDS.map((b) => [b, all.filter((x) => isRanked(x) && x.rank_band === b && inRepo(x)).length]));
 
   // Search: repo and number on the rows; title and author from one light GitHub read, only while searching for text.
   const query = parseQuery(sp.q);
@@ -92,11 +97,13 @@ export default async function QueuePage({
   const meta = paged.items.length ? await prMeta(session.token, paged.items.map((e) => e.s)) : new Map<string, PrMeta>();
   const view = regroup(paged.items);
 
-  const href = (o: { repo?: string | null; band?: string | null; q?: string | null; page?: number }) => {
+  const href = (o: { status?: QueueStatus; repo?: string | null; band?: string | null; q?: string | null; page?: number }) => {
     const q = new URLSearchParams();
+    const st = o.status ?? status;
     const r = o.repo === undefined ? repo : o.repo;
-    const b = o.band === undefined ? band : o.band;
+    const b = st === "unranked" ? null : o.band === undefined ? band : o.band;
     const text = o.q === undefined ? query?.raw : o.q;
+    if (st === "unranked") q.set("status", st);
     if (r) q.set("repo", r);
     if (b) q.set("band", b);
     if (text) q.set("q", text);
@@ -111,7 +118,8 @@ export default async function QueuePage({
       <div className="min-w-0">
         <h1 className="text-2xl font-semibold tracking-tight">Review queue</h1>
         <p className="mt-1 text-sm text-nickel">
-          Open pull requests on <span className="font-medium text-ink">{installation.account_login}</span>, in rank order.
+          Open pull requests on <span className="font-medium text-ink">{installation.account_login}</span>
+          {status === "unranked" ? ", the ones without a rank, newest first." : ", in rank order."}
         </p>
       </div>
 
@@ -187,10 +195,19 @@ export default async function QueuePage({
 
       {total > 0 && (
         <div className="flex flex-wrap items-center gap-2">
+          <div className={`${SEGMENTED} inline-flex`} role="group" aria-label="Ranked or unranked">
+            <Link href={href({ status: "ranked", page: 1 })} aria-current={status === "ranked" ? "true" : undefined} className={SEGMENT}>
+              Ranked <span className={COUNT}>{rankedCount}</span>
+            </Link>
+            <Link href={href({ status: "unranked", page: 1 })} aria-current={status === "unranked" ? "true" : undefined} className={SEGMENT}>
+              Unranked <span className={COUNT}>{unrankedCount}</span>
+            </Link>
+          </div>
           <QueueSearch action={`${BASE_PATH}/i/${id}`} initial={query?.raw ?? ""} placeholder="Search pull requests" />
+          {status === "ranked" && (
           <div className={`${SEGMENTED} inline-flex`} role="group" aria-label="Filter by band">
             <Link href={href({ band: null })} aria-current={!band ? "true" : undefined} className={SEGMENT}>
-              All <span className={COUNT}>{all.filter((x) => !repo || x.repo === repo).length}</span>
+              All <span className={COUNT}>{rankedCount}</span>
             </Link>
             {BANDS.map((b) => (
               <Link key={b} href={href({ band: band === b ? null : b })} aria-current={band === b ? "true" : undefined} className={SEGMENT}>
@@ -201,8 +218,10 @@ export default async function QueuePage({
               </Link>
             ))}
           </div>
+          )}
           {repos.length > 1 && (
             <form action={`${BASE_PATH}/i/${id}`} method="get" className="flex items-center gap-2">
+              {status === "unranked" && <input type="hidden" name="status" value="unranked" />}
               {band && <input type="hidden" name="band" value={band} />}
               {query && <input type="hidden" name="q" value={query.raw} />}
               <label htmlFor="repo" className="sr-only">
@@ -224,7 +243,7 @@ export default async function QueuePage({
             </form>
           )}
           {filteredView && (
-            <Link href={`/i/${id}`} className={button("ghost", "md", "ml-auto")}>
+            <Link href={href({ repo: null, band: null, q: null })} className={button("ghost", "md", "ml-auto")}>
               Clear filters
             </Link>
           )}
@@ -254,7 +273,9 @@ export default async function QueuePage({
             <h2 id="unranked" className="text-title font-semibold text-ink">
               Not ranked
             </h2>
-            <p className="mt-0.5 text-ui text-grey">Still in the queue; review them as you normally would.</p>
+            <p className="mt-0.5 text-ui text-grey">
+              Riffle could not rank these, newest first; each row says why. They stay in the queue: review them as you normally would.
+            </p>
           </div>
           <QueueList id={id} items={view.unranked} meta={meta} ranked={false} caption="Open pull requests without a rank" />
         </section>
@@ -269,13 +290,28 @@ export default async function QueuePage({
           Nothing ranked in the last {QUEUE_DAYS} days is still open. New PRs appear here as they are opened or pushed.
         </EmptyState>
       )}
-      {total > 0 && paged.total === 0 && (
+      {total > 0 && paged.total === 0 && !filteredView && (
+        <EmptyState
+          icon={status === "unranked" ? CircleCheck : Inbox}
+          title={status === "unranked" ? "Every open pull request has a rank" : "Nothing is ranked yet"}
+          action={
+            <Link href={href({ status: status === "unranked" ? "ranked" : "unranked", page: 1 })} className={button("secondary")}>
+              {status === "unranked" ? "Show the ranked queue" : "Show the unranked ones"}
+            </Link>
+          }
+        >
+          {status === "unranked"
+            ? "Nothing is waiting without a rank."
+            : "The open pull requests are listed without a rank until a model can score them."}
+        </EmptyState>
+      )}
+      {total > 0 && paged.total === 0 && filteredView && (
         <EmptyState
           icon={SearchX}
           title={query ? `No pull requests match “${query.raw}”` : "No pull requests match these filters"}
           action={
-            <Link href={query ? href({ q: null }) : `/i/${id}`} className={button("secondary")}>
-              {query ? "Clear the search" : "Show the whole queue"}
+            <Link href={query ? href({ q: null }) : href({ repo: null, band: null })} className={button("secondary")}>
+              {query ? "Clear the search" : "Clear the filters"}
             </Link>
           }
         >
@@ -382,11 +418,19 @@ function QueueList({ id, items, meta, ranked, caption }: { id: string; items: Qu
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              <th scope="col" className={`${TH} w-[4em] rounded-tl-lg text-right`}>#</th>
+              <th scope="col" className={`${TH} w-[4em] rounded-tl-lg text-right`}>{ranked ? "#" : <span className="sr-only">Position</span>}</th>
               <th scope="col" className={TH}>Pull request</th>
-              <th scope="col" className={`${TH} w-[11em]`}>Band</th>
-              <th scope="col" className={`${TH} w-[13em]`}>Outcome</th>
-              <th scope="col" className={`${TH} w-[6.5em] text-right`}>Rank</th>
+              {ranked ? (
+                <>
+                  <th scope="col" className={`${TH} w-[11em]`}>Band</th>
+                  <th scope="col" className={`${TH} w-[13em]`}>Outcome</th>
+                  <th scope="col" className={`${TH} w-[6.5em] text-right`}>Rank</th>
+                </>
+              ) : (
+                <th scope="col" colSpan={3} className={`${TH} w-[30.5em]`}>
+                  Why not ranked
+                </th>
+              )}
               <th scope="col" className={`${TH} ${WIDE} w-[8.5em]`}>CI</th>
               <th scope="col" className={`${TH} ${WIDE} w-[10em] text-right`}>Size</th>
               <th scope="col" className={`${TH} w-[8em] rounded-tr-lg text-right`}>Ranked</th>
