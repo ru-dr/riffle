@@ -9,13 +9,15 @@ import { CiPanel } from "@/components/pr/ci-panel";
 import { DiffPanel } from "@/components/pr/diff-view";
 import { ExplainPanel } from "@/components/pr/explain-panel";
 import { modelShort, shortSha } from "@/lib/explain";
-import { ArtRule, Avatar, Band, button, Card, isStale, LineDelta, Notice, OutcomeBar, PanelSkeleton, StaleTag, Tag, Unranked, When, type Tone } from "@/components/ui";
+import { ArtRule, Avatar, Band, button, Card, isStale, LineDelta, ModeTag, Notice, OutcomeBar, PanelSkeleton, StaleTag, Tag, Unranked, When, type Tone } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
 import { config } from "@/lib/github";
 import { getPull, prTitles, type GhResult, type Pull } from "@/lib/pulls";
 import { openQueue, prHistory } from "@/lib/queries";
 import { matches, needsText, neighbours, PAGE_SIZE, parseQuery, parseView, selectView, viewQuery } from "@/lib/queue-view";
 import { buildQueue, isRanked, type RankBand, type Score } from "@/lib/ranking";
+import { readMode } from "@/lib/settings";
+import type { RiffleMode } from "@/lib/settings-model";
 
 type Params = { installation: string; owner: string; repo: string; number: string };
 
@@ -69,6 +71,7 @@ export default async function PrPage({ params, searchParams }: { params: Promise
   const fullName = `${owner}/${repo}`;
 
   let history: Score[];
+  const modeRead = readMode(id); // never rejects: a failed read shows no tag
   try {
     history = await prHistory(id, fullName, pr);
   } catch (e) {
@@ -84,7 +87,11 @@ export default async function PrPage({ params, searchParams }: { params: Promise
   const latest = history[0];
   const now = new Date();
   const prUrl = `${config().githubUrl}/${fullName}/pull/${pr}`;
-  const [pull, where] = await Promise.all([getPull(session.token, fullName, pr), place(id, session.token, sp, fullName, pr)]);
+  const [pull, where, mode] = await Promise.all([
+    getPull(session.token, fullName, pr),
+    place(id, session.token, sp, fullName, pr),
+    modeRead,
+  ]);
   const p = pull.ok ? pull.data : null;
   const headSha = p?.head.sha ?? latest.head_sha;
 
@@ -133,7 +140,7 @@ export default async function PrPage({ params, searchParams }: { params: Promise
         )}
       </div>
 
-      <Header pull={pull} fullName={fullName} pr={pr} prUrl={prUrl} latest={latest} now={now} />
+      <Header pull={pull} fullName={fullName} pr={pr} prUrl={prUrl} latest={latest} now={now} mode={mode} />
 
       {/* One column below xl (each panel carries its order); from xl a main column and a right rail. */}
       <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -183,6 +190,7 @@ function Header({
   prUrl,
   latest,
   now,
+  mode,
 }: {
   pull: GhResult<Pull>;
   fullName: string;
@@ -190,6 +198,7 @@ function Header({
   prUrl: string;
   latest: Score;
   now: Date;
+  mode: RiffleMode;
 }) {
   const p = pull.ok ? pull.data : null;
   const state = p ? (p.merged_at ? "merged" : p.state === "closed" ? "closed" : p.draft ? "draft" : "open") : null;
@@ -232,6 +241,7 @@ function Header({
           </p>
           <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-ui text-grey">
             {state && <Tag tone={stateTone[state]} className="capitalize">{state}</Tag>}
+            <ModeTag mode={mode} />
             {p?.user && (
               <a href={p.user.html_url} className="flex items-center gap-1.5 text-nickel hover:underline">
                 <Avatar src={p.user.avatar_url} size={20} />

@@ -8,6 +8,7 @@ the PR's head commit, as the GitHub App.
 score-results ─► app-github ─► GitHub: check run "Riffle" on <head_sha>, conclusion neutral
                      │
                      └─ installation token per tenant (tenant_id = installation id), from the App's key
+```
 
 **PR comment (optional, off by default).** When the tenant's `pr_output.post_comment` is true (Settings, On
 GitHub), PRs in a band listed in `pr_output.bands_with_comment` get one comment, found by a hidden marker and
@@ -21,7 +22,12 @@ The App needs the repository permissions **Checks: Read and write** and, for the
 Read and write**. Installations made before the comment must accept the new permission on GitHub; until then
 GitHub refuses the comment, which is logged once (checked again hourly) while the check run is still posted.
 
-```
+**Shadow and off modes.** When the result's `mode` (the repo's org_config `mode`, set by the scorer from the
+dashboard settings and `.github/riffle.yml`) is `shadow` or `off`, or its `unranked_reason` is `mode_off`,
+nothing is posted to GitHub: no token, no check run and no PR comment, even when `pr_output.post_comment` is on.
+The message is acknowledged and counted with result `shadow` or `off`. A check run or comment posted earlier, in
+active mode, is left as it is. A result without `mode` (an older scorer, or settings the scorer could not read,
+which it publishes as `active`) is posted as before.
 
 ## What the check shows
 
@@ -89,7 +95,7 @@ when the permission is added.
 
 Health: `/healthz` (alive), `/readyz` (pulling messages). Metrics on 9090:
 `riffle_app_github_messages_total{tenant,result}` (`created`, `updated`, `stale`, `invalid`, `rejected`,
-`retry`, `error`), `riffle_app_github_latency_seconds`, `riffle_app_github_github_requests_total{endpoint,status}`
+`retry`, `error`, `shadow`, `off`), `riffle_app_github_latency_seconds`, `riffle_app_github_github_requests_total{endpoint,status}`
 and `riffle_app_github_rate_limited_total`.
 
 ## Run and test

@@ -29,6 +29,7 @@ The check run and the dashboard say why:
 | `scoring_failed` | Usually the database could not be read for history |
 | `plan_limit` | The free plan ranks five repositories. Expected |
 | `repo_disabled` | Turned off on the Settings page. Expected |
+| `mode_off` | Riffle is off for the account (Settings, General, Mode). Expected; nothing is posted to GitHub |
 | `not_outside_contributor` | A bot or a maintainer: the model is for outside contributors. Expected |
 
 ## Every pull request is Standard

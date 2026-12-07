@@ -15,7 +15,7 @@ read-only transaction.
 | Queue | The latest ranking of each open PR, highest rank first, one list per ranking mode; band, the outcome bar (its three probabilities on hover), CI state, size and age. Filters by repository and band. Unranked PRs follow with their reason |
 | Pull request | How the rank and band were computed, the attribution waterfall and top reasons, the AI summary when asked for, the diff, CI, the services' log activity for this PR, and the rank history. The header leads with the band and a one-line meaning |
 | Repositories | The installation's repositories: ranking on or off, how much was ranked in each, each one's [history backfill](/docs/architecture/backfill) (queued, running, done with how many PRs, or failed with the error), which model serves it (own or global), its health (live and validation skill, drift), its last and next retrain, and a "Retrain now" button. The link to manage repository access on GitHub is here |
-| Settings | Ranking mode, band shares, scored PRs before bands start, each repository on or off, the AI summary opt-in, the plan. A live preview recomputes the open PRs' bands. The retraining, promotion, rollback and drift thresholds sit in a collapsed "Advanced: model lifecycle" section |
+| Settings | Mode (active; shadow: nothing posted to GitHub; or off), ranking mode, band shares, scored PRs before bands start, each repository on or off, the AI summary opt-in, the plan. A live preview recomputes the open PRs' bands. The retraining, promotion, rollback and drift thresholds sit in a collapsed "Advanced: model lifecycle" section |
 
 ## Who may see and change what
 
@@ -28,8 +28,10 @@ read-only transaction.
   the page is read-only.
 - **Settings never change what the model sees.** They change the order and
   the bands only. A repository turned off is still scored and listed,
-  unranked with `repo_disabled` (ADR 0036). The scorer applies a change within
-  a minute.
+  unranked with `repo_disabled` (ADR 0036). In shadow mode the queue and PR pages
+  show every rank with a notice that nothing is posted to GitHub; when
+  Riffle is off, PRs are listed unranked with `mode_off`. The scorer
+  applies a change within a minute.
 
 The session is one encrypted cookie holding the user's GitHub token, which
 lasts eight hours. The App's private key is never used by the dashboard.

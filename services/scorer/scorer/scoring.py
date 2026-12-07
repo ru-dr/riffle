@@ -138,10 +138,12 @@ class Scorer:
         if problems:
             log.warning("invalid input: %s", "; ".join(problems[:5]), extra=ctx)
             return unranked(record, "invalid_input")
+        conf = self.conf(msg["tenant_id"], msg["repo"])
+        if conf.mode == "off":                  # Riffle is off for the account: listed unranked, nothing posted
+            return unranked(record, "mode_off")
         row = msg["row"]
         if not predict.is_outside_contributor(row):
             return unranked(record, "not_outside_contributor")
-        conf = self.settings.get(msg["tenant_id"], msg["repo"]) if self.settings is not None else tenant_settings.DEFAULTS
         if not conf.enabled(msg["repo"]):
             return unranked(record, "repo_disabled")
         plan = self.plans.get(msg["tenant_id"]) if self.plans is not None else None
@@ -180,12 +182,21 @@ class Scorer:
             "features": p.features, "explain_with": (model.variant, p.matrix)})
         return record
 
+    def conf(self, tenant_id: str, repo: str | None) -> tenant_settings.Settings:
+        """The repo's merged settings; never raises (an unreadable document gives the defaults, mode active)."""
+        return self.settings.get(tenant_id, repo) if self.settings is not None else tenant_settings.DEFAULTS
+
     def publish(self, record: dict, features: dict | None):
         """score-results must be stored by Pub/Sub, or the message is redelivered. score-log is never on the scoring
         path (ADR 0024): if it fails the score still goes out, and riffle_score_log_dropped_total counts the loss.
-        features None (a republished score: its inputs are not stored) sends no score log row and counts it."""
+        features None (a republished score: its inputs are not stored) sends no score log row and counts it.
+
+        The result carries the tenant's mode as read now, so the app knows whether to post to GitHub (shadow and off
+        post nothing). The score log is the same in every mode."""
         attrs = {"delivery_id": record["delivery_id"], "tenant_id": record["tenant_id"]}
-        result = self.publisher.publish("score-results", score_result(record),
+        mode = "off" if record["unranked_reason"] == "mode_off" \
+            else self.conf(record["tenant_id"], record["repo"]).mode
+        result = self.publisher.publish("score-results", score_result(record, mode),
                                         {**attrs, "schema": f"score_result/{self.contracts.version['score_result']}"})
         logged = None
         if features is not None:
@@ -225,15 +236,15 @@ COMMON = ("delivery_id", "tenant_id", "repo", "pr_number", "head_sha", "trigger"
           "miner_version", "rank_score", "rank_band", "layer_weight", "unranked_reason")
 
 
-def score_result(r: dict) -> dict:
-    """contracts/score_result.schema.json"""
+def score_result(r: dict, mode: str = "active") -> dict:
+    """contracts/score_result.schema.json; mode is the tenant's org_config mode (not stored in Postgres)."""
     pred = r.get("predictions") or {}
     clean, rework = r["p_lands_clean"], r["p_lands_after_rework"]
     return {**{k: r[k] for k in COMMON},
             "p_lands_clean": clean, "p_lands_after_rework": rework, "p_goes_nowhere": r["p_goes_nowhere"],
             "p_merge": min(1.0, clean + rework) if clean is not None and rework is not None else None,
             **{k: pred.get(k) for k in PREDICTION_KEYS},
-            "rank_mode": r["rank_mode"], "explanation": r["explanation"]}
+            "rank_mode": r["rank_mode"], "explanation": r["explanation"], "mode": mode}
 
 
 def score_log(r: dict, features: dict) -> dict:

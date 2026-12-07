@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "../lib/github";
-import { canAdminister, readSettingsPage, writeSettings } from "../lib/settings";
+import { canAdminister, readMode, readSettingsPage, writeSettings } from "../lib/settings";
 import {
   BOUNDS,
   DEFAULTS,
@@ -19,6 +19,9 @@ import {
   preview,
   rankScore,
   RANKING_MODES,
+  DEFAULT_RIFFLE_MODE,
+  RIFFLE_MODES,
+  riffleModeOf,
   toOrgConfig,
   type PreviewPr,
   type PreviewRepo,
@@ -37,6 +40,8 @@ describe("the org_config contract is the source of truth", () => {
     expect(SCHEMA["x-riffle-version"]).toBe(ORG_CONFIG_VERSION);
     expect(RANKING_MODES).toEqual(p.ranking.properties.mode.enum);
     expect(DEFAULTS.mode).toBe(p.ranking.properties.mode.default);
+    expect(RIFFLE_MODES).toEqual(p.mode.enum);
+    expect(DEFAULT_RIFFLE_MODE).toBe(p.mode.default);
     expect(DEFAULTS.seniorTop).toBe(rb.percentile.properties.senior_recommended_top_fraction.default);
     expect(DEFAULTS.reviewTop).toBe(rb.percentile.properties.review_first_top_fraction.default);
     expect(DEFAULTS.minScored).toBe(rb.min_scored_prs.default);
@@ -160,6 +165,56 @@ describe("the form is checked on the server", () => {
     const r = parseForm(form({ ...OK, ...bad }));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(Object.keys(r.errors)).toContain(field);
+  });
+});
+
+describe("the account's mode (org_config mode)", () => {
+  test("is read from the stored document; missing or unknown is active, as the scorer reads it", () => {
+    for (const m of RIFFLE_MODES) expect(riffleModeOf({ mode: m })).toBe(m);
+    for (const bad of [null, undefined, {}, { mode: "paused" }, { mode: 1 }, "shadow"]) expect(riffleModeOf(bad)).toBe("active");
+  });
+
+  test.each(RIFFLE_MODES)("the form's %s is accepted", (m) => {
+    const r = parseForm(form({ ...OK, riffle_mode: m }));
+    expect(r.ok && r.value.riffleMode).toBe(m);
+  });
+
+  test("a form without it keeps the stored mode; an unknown one is refused", () => {
+    const r = parseForm(form(OK));
+    expect(r.ok && "riffleMode" in r.value).toBe(false);
+    const bad = parseForm(form({ ...OK, riffle_mode: "paused" }));
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(Object.keys(bad.errors)).toEqual(["riffle_mode"]);
+  });
+
+  test("is saved as the top-level mode, and kept when the form does not send it", async () => {
+    const stored = { ...toOrgConfig(DEFAULTS), mode: "off" };
+    const pool = () =>
+      new FakePool((t) =>
+        t.includes("FROM tenants") ? [{ "?column?": 1 }] : t.includes("SELECT config, rules FROM tenant_settings") ? [{ config: stored, rules: null }] : [],
+      );
+    const settings = { mode: "merge_first" as const, seniorTop: 0.05, reviewTop: 0.2, minScored: 20 };
+    const written = async (riffleMode?: "active" | "shadow" | "off") => {
+      const db = pool();
+      await writeSettings("48213", { settings, riffleMode, aiReview: false, reposShown: [], reposOn: [] }, "octocat", db);
+      return JSON.parse(db.log.find((r) => r.text.includes("INSERT INTO tenant_settings"))!.values?.[1] as string);
+    };
+    expect((await written("shadow")).mode).toBe("shadow");
+    expect((await written()).mode).toBe("off");
+    const doc = await written("active");
+    expect(doc.mode).toBe("active");
+    for (const k of Object.keys(doc)) expect(Object.keys(SCHEMA.properties)).toContain(k);
+  });
+
+  test("readMode reads the stored document as the tenant, and a failed read is active", async () => {
+    const pool = new FakePool((t) => (t.includes("FROM tenant_settings") ? [{ config: { mode: "shadow" } }] : []));
+    expect(await readMode("48213", pool)).toBe("shadow");
+    expect(pool.texts()[0]).toBe("BEGIN READ ONLY");
+    expect(await readMode("48213", new FakePool())).toBe("active");
+    const broken = new FakePool(() => {
+      throw new Error("db down");
+    });
+    expect(await readMode("48213", broken)).toBe("active");
   });
 });
 
@@ -331,7 +386,7 @@ describe("saving", () => {
     const page = await readSettingsPage("48213", pool);
     expect(page).toEqual({
       registered: false,
-      stored: { settings: DEFAULTS, saved: false, updated_at: null, updated_by: null },
+      stored: { settings: DEFAULTS, riffleMode: "active", saved: false, updated_at: null, updated_by: null },
       aiReview: false,
       prComment: PR_COMMENT_DEFAULTS,
       repos: [],

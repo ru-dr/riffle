@@ -12,8 +12,10 @@ import {
   mergeOrgConfig,
   prCommentFrom,
   RECENT_DAYS,
+  riffleModeOf,
   toPrOutputPatch,
   type PrComment,
+  type RiffleMode,
   type PreviewPr,
   type PreviewRepo,
   type RankingSettings,
@@ -22,6 +24,8 @@ import {
 
 export interface StoredSettings {
   settings: RankingSettings;
+  /** org_config mode: active, shadow (nothing posted to GitHub) or off. */
+  riffleMode: RiffleMode;
   /** false: no row yet, the defaults are in force. */
   saved: boolean;
   updated_at: Date | null;
@@ -56,8 +60,30 @@ export function readStored(tenantId: string, connector?: Connector): Promise<Sto
 
 function toStored(r: { config: unknown; updated_at: Date; updated_by: string } | undefined): StoredSettings {
   return r
-    ? { settings: fromOrgConfig(r.config), saved: true, updated_at: new Date(r.updated_at), updated_by: r.updated_by }
-    : { settings: DEFAULTS, saved: false, updated_at: null, updated_by: null };
+    ? {
+        settings: fromOrgConfig(r.config),
+        riffleMode: riffleModeOf(r.config),
+        saved: true,
+        updated_at: new Date(r.updated_at),
+        updated_by: r.updated_by,
+      }
+    : { settings: DEFAULTS, riffleMode: riffleModeOf(null), saved: false, updated_at: null, updated_by: null };
+}
+
+/** The account's mode, for the queue and PR pages' notice. Decoration: a failed read is reported as active, as the
+ * scorer then scores and the app posts as usual. */
+export function readMode(tenantId: string, connector?: Connector): Promise<RiffleMode> {
+  return withTenant(
+    tenantId,
+    (q) => q<{ config: unknown }>("SELECT config FROM tenant_settings WHERE tenant_id = $1", [tenantId]),
+    { readOnly: true, connector },
+  ).then(
+    ([r]) => riffleModeOf(r?.config),
+    (e) => {
+      console.error(JSON.stringify({ level: "error", msg: "mode read failed", tenant_id: tenantId, error: String(e) }));
+      return riffleModeOf(null);
+    },
+  );
 }
 
 /** Everything the Settings page shows, in one read-only transaction. */
@@ -75,7 +101,7 @@ export function readSettingsPage(tenantId: string, connector?: Connector): Promi
         `SELECT r.repo_id, r.full_name, r.enabled, r.added_at,
                 (SELECT min(s.scored_at) FROM score_results s
                   WHERE s.tenant_id = r.tenant_id AND s.repo = r.full_name
-                    AND (s.unranked_reason IS NULL OR s.unranked_reason NOT IN ('plan_limit', 'repo_disabled'))) AS first_ranked_at
+                    AND (s.unranked_reason IS NULL OR s.unranked_reason NOT IN ('plan_limit', 'repo_disabled', 'mode_off'))) AS first_ranked_at
            FROM repos r WHERE r.tenant_id = $1 ORDER BY lower(r.full_name) LIMIT 5000`,
         [tenantId],
       );
@@ -155,7 +181,12 @@ export function writeSettings(
         ...(input.model?.drift ? toDriftPatch(input.model.drift) : {}),
         ...(input.prComment ? toPrOutputPatch(input.prComment) : {}),
       };
-      const config = mergeOrgConfig(stored?.config, input.settings, Object.keys(extra).length ? extra : undefined);
+      const config = mergeOrgConfig(
+        stored?.config,
+        input.settings,
+        Object.keys(extra).length ? extra : undefined,
+        input.riffleMode,
+      );
       const rules = input.model?.lifecycle ? mergeOrgRules(stored?.rules, input.model.lifecycle) : (stored?.rules ?? null);
       await q(
         `INSERT INTO tenant_settings (tenant_id, config, rules, updated_at, updated_by) VALUES ($1, $2::jsonb, $3::jsonb, now(), $4)
