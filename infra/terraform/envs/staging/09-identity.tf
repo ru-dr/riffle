@@ -47,7 +47,7 @@ module "identity" {
     app-github = {
       namespace   = "riffle-serving"
       description = "Posts check runs; starts the tenant workflow on install events"
-      subscribes  = ["app-score-results", "app-installation-events"]
+      subscribes  = ["app-score-results", "app-installation-events", "app-outcome-events"]
       secrets     = ["github-app-private-key"]
       database    = true
     }

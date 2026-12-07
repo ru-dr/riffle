@@ -1,18 +1,13 @@
-// The installation's settings (ADR 0036): ranking mode, band cut-offs, which repositories are
-// ranked, the Ask AI button, and the plan (read-only, one line). Everyone who can see the
-// installation sees them; only the account's owner (a personal account) or an organisation owner
-// may save, as GitHub says for the signed-in user. Saving is the saveSettings Server Action
-// (./actions.ts).
+// The installation's settings. Everyone who can see it sees them; only the account owner or an org owner may save.
 import { SettingsForm } from "@/components/settings/settings-form";
 import { ago, Notice } from "@/components/ui";
+import { readConfigFiles, type ConfigFile } from "@/lib/config-files";
 import { requireInstallation } from "@/lib/auth";
 import { config } from "@/lib/github";
 import { PLAN_LABEL, tenantPlan, type Plan } from "@/lib/queries";
-import { readModelPage, withManualRetrains, type ModelPage } from "@/lib/model-status";
-import { readRetrainRequests, type RetrainInfo } from "@/lib/retrain";
+import { readModelPage, type ModelPage } from "@/lib/model-status";
 import { canAdminister, readSettingsPage, type AdminCheck, type SettingsPage as Data } from "@/lib/settings";
 import { saveSettings } from "./actions";
-import { retrainNow } from "./retrain-action";
 
 export const metadata = { title: "Settings" };
 
@@ -24,22 +19,21 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
   let plan: Plan;
   let check: AdminCheck;
   let model: ModelPage | null;
-  let retrain: RetrainInfo | null;
+  let files: ConfigFile[];
   try {
-    [data, plan, check, model, retrain] = await Promise.all([
+    [data, plan, check, model, files] = await Promise.all([
       readSettingsPage(id),
       tenantPlan(id),
       canAdminister(c, session, installation),
-      // The Model section fails on its own: without it the page still loads, and its settings are
-      // neither shown nor posted, so the stored ones stay as they are (ADR 0039).
+      // The model settings fail on their own: without them the page loads and their stored values stay as they are.
       readModelPage(id).catch((e) => {
         console.error(JSON.stringify({ level: "error", msg: "model status read failed", tenant_id: id, error: String(e) }));
         return null;
       }),
-      // "Retrain now" requests (ADR 0043), on their own too: without them the Model section shows no button.
-      readRetrainRequests(id).catch((e) => {
-        console.error(JSON.stringify({ level: "error", msg: "retrain requests read failed", tenant_id: id, error: String(e) }));
-        return null;
+      // The riffle.yml list fails on its own too: then it is not shown.
+      readConfigFiles(id).catch((e) => {
+        console.error(JSON.stringify({ level: "error", msg: "riffle.yml files read failed", tenant_id: id, error: String(e) }));
+        return [] as ConfigFile[];
       }),
     ]);
   } catch (e) {
@@ -55,7 +49,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
   }
 
   const isUser = installation.account_type === "User";
-  const githubSettings = `${c.githubUrl}/${isUser ? "settings" : `organizations/${installation.account_login}/settings`}/installations/${id}`;
   const canEdit = check.admin && data.registered;
   const { stored } = data;
   const savedLabel =
@@ -80,29 +73,49 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
   ) : undefined;
 
   return (
-    <div className="w-full">
+    <div className="w-full space-y-6">
+      {files.length > 0 && <FilesNotice files={files} />}
       <SettingsForm
         action={saveSettings.bind(null, id)}
         canEdit={canEdit}
-        initial={{ settings: stored.settings, aiReview: data.aiReview }}
+        initial={{ settings: stored.settings, aiReview: data.aiReview, prComment: data.prComment }}
         savedMode={stored.settings.mode}
         repos={data.repos}
         prs={data.prs}
         plan={{ label: PLAN_LABEL[plan.plan], maxRepos: plan.max_repos, repoModels: plan.repo_model }}
         savedLabel={savedLabel}
         readOnlyNote={readOnlyNote}
-        githubUrl={githubSettings}
-        model={
-          model
-            ? {
-                ...model,
-                repos: withManualRetrains(model.repos, retrain),
-                today: new Date().toISOString().slice(0, 10),
-                retrain: retrain ? { ...retrain, action: retrainNow.bind(null, id) } : null,
-              }
-            : null
-        }
+        reposUrl={`/i/${id}/repos`}
+        model={model ? { settings: model.settings } : null}
       />
     </div>
+  );
+}
+
+/** Which .github/riffle.yml files are in force, and any that are invalid. */
+function FilesNotice({ files }: { files: ConfigFile[] }) {
+  const now = new Date();
+  const bad = files.filter((f) => f.error);
+  const name = (f: ConfigFile) => (f.scope === "org" ? `${f.full_name} (organisation defaults)` : f.full_name);
+  return (
+    <Notice title=".github/riffle.yml in force" tone={bad.length ? "alert" : "neutral"}>
+      <p>
+        A riffle.yml on the default branch overrides these settings for the keys it sets. The organisation file applies
+        to every repository; a repository&apos;s own file wins over it.
+      </p>
+      <ul className="space-y-1">
+        {files.map((f) => (
+          <li key={f.full_name}>
+            <code className="font-mono text-[13px] text-ink">{name(f)}</code>
+            <span className="text-grey"> · read {ago(f.updated_at, now)}</span>
+            {f.error && (
+              <span className="block text-alert">
+                Invalid: {f.error}. {f.in_force ? "Its last valid version is still in force." : "Nothing from it is in force."}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Notice>
   );
 }

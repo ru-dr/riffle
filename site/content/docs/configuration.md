@@ -1,7 +1,21 @@
-Riffle is configured with versioned YAML: organisation-wide defaults, and
-per-repository overrides that merge on top. Settings never change what the
-model sees or learns. Anything that does belongs in rules, where it is hashed
-into `model_version`.
+Riffle is configured on the dashboard's Settings page and with versioned
+YAML files: organisation-wide defaults, and per-repository overrides that merge
+on top. Settings never change what the model sees or learns. Anything that does
+belongs in rules, where it is hashed into `model_version`.
+
+## What takes effect today
+
+The schema describes every key Riffle will support. Today the scorer uses
+these, from the dashboard or a file:
+
+| Key | Does |
+| --- | --- |
+| `ranking.mode` | Orders the queue: `merge_first` or `risk_first` |
+| `rank_bands.percentile.senior_recommended_top_fraction` | Share of a repository's recent ranks in Senior review |
+| `rank_bands.percentile.review_first_top_fraction` | Share in Review first or above |
+| `rank_bands.min_scored_prs` | Scored PRs a repository needs before bands start |
+
+Every other key is checked against the schema and stored, but not used yet.
 
 ## On the dashboard
 
@@ -18,6 +32,9 @@ GitHub, can save them; everyone else sees them read-only.
 | Repository on or off | per repository | on |
 | AI summary | opt-in per installation | off |
 
+A `riffle.yml` file overrides the dashboard for the keys it sets; the
+Settings page lists the files in force and any that are invalid.
+
 A repository turned off is still scored and its pull requests are still
 listed, without a rank, so nothing is hidden. The AI summary is on demand: when
 it is on, the pull request page shows an "Ask AI" button, and only a click
@@ -31,11 +48,15 @@ while it is off. None of these change what the model sees.
 | --- | --- | --- |
 | Organisation settings | `.github/riffle.yml` in the org's `.github` repository | Every repository |
 | Repository settings | `.github/riffle.yml` in the repository | That repository; merges over the org file |
-| Organisation rules | `riffle/rules.yml` in the org's `.github` repository | Every repository |
-| Repository rules | `.github/riffle/rules.yml` | Appended after org rules, limited to that repository |
+| Organisation rules | `riffle/rules.yml` in the org's `.github` repository | Every repository (planned) |
+| Repository rules | `.github/riffle/rules.yml` | Appended after org rules, limited to that repository (planned) |
 
-Rules are read from the default branch only, and point-in-time from the git
-history of the rules file.
+Settings files are read from the default branch only, so a pull request cannot
+change the settings it is judged by. Riffle reads them when the App is
+installed or given new repositories, and again on every push to the default
+branch. The App needs the repository permission **Contents: read**, and the org
+file is read only if the installation covers the `.github` repository. Rules
+files are not read yet.
 
 ## An organisation file
 
@@ -77,6 +98,8 @@ reviewer_routing:
 
 ## Modes
 
+`mode` is accepted but not used yet: every repository is scored as `active`.
+
 | `mode` | Scores | Learns | Posts to pull requests |
 | --- | --- | --- | --- |
 | `active` | yes | yes | yes |
@@ -88,10 +111,20 @@ anyone's queue.
 
 ## How files merge
 
-Arrays either replace or union when the repository file merges over the
-organisation file; the schema marks which with `x-riffle-merge`, and the
-default is `replace`. Keys listed in `organization.locked_keys` cannot be
-overridden by a repository at all.
+For each repository, in order, later wins:
+
+1. Built-in defaults
+2. The dashboard's settings
+3. The organisation file
+4. The repository file
+
+Nested keys merge one by one. Arrays replace, unless the schema marks them
+`x-riffle-merge: union` (for example `scope.quiet_authors`), when the
+repository's entries are added. Keys marked `x-riffle-org-only` (such as
+`organization`, `dashboard` and `monitoring`) are ignored in a repository file,
+and the JSON pointers in `organization.locked_keys` (by default
+`/organization`, `/llm/provider` and `/llm/send`) are put back as they were
+before the repository file.
 
 ## Versions
 
@@ -102,10 +135,13 @@ accepted for one minor version.
 | File vs schema | Result |
 | --- | --- |
 | Same major, minor at or below the schema's | Accepted |
-| Different major | Rejected, with a notice |
+| Different major | Rejected; the error is shown on the Settings page |
 
 **An invalid file never stops scoring.** Riffle keeps the last valid version
-and posts one notice.
+of that file in force and shows the error on the Settings page. A file that is
+valid alone but makes the merged settings invalid (for example a Senior review
+share above the Review first share) is left out for that repository: first the
+repository file, then the organisation file.
 
 Every key, allowed value and default is in the
 [configuration reference](/docs/configuration/reference).

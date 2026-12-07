@@ -50,8 +50,11 @@ spec:
           readinessPath: /readyz
           livenessPath: /healthz
         secrets: true
+        cloudSql:
+          enabled: true # reads pr_output from tenant_settings for the optional PR comment
         env:
           GITHUB_APP_ID: '6017381'
+          DASHBOARD_URL: http://35.190.80.217/app
           WORKERS: '4'
         # Small: it only calls GitHub. The cluster's CPU is tight.
         resources:

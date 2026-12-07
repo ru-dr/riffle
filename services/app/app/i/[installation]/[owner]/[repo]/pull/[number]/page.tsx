@@ -1,19 +1,21 @@
-// One PR: what GitHub says about it (title, author, branch, files, CI) next to what Riffle made of it
-// (rank, band, how they were computed, score history, the services' activity). GitHub data is read
-// with the signed-in user's own token; each panel streams on its own and fails soft.
+// One PR: GitHub's data next to Riffle's rank, band, explanation and history. Each panel streams and fails soft.
+import { Activity, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileDiff, History as HistoryIcon, ScanSearch, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
+import { Shortcuts } from "@/components/shortcuts";
 import { ActivityPanel } from "@/components/pr/activity-panel";
 import { CiPanel } from "@/components/pr/ci-panel";
 import { DiffPanel } from "@/components/pr/diff-view";
 import { ExplainPanel } from "@/components/pr/explain-panel";
-import { Avatar, Band, Card, LineDelta, Notice, OutcomeBar, PanelSkeleton, ScoreChip, Unranked, When } from "@/components/ui";
+import { modelShort, shortSha } from "@/lib/explain";
+import { ArtRule, Avatar, Band, button, Card, isStale, LineDelta, Notice, OutcomeBar, PanelSkeleton, StaleTag, Tag, Unranked, When, type Tone } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
 import { config } from "@/lib/github";
-import { getPull, type GhResult, type Pull } from "@/lib/pulls";
-import { prHistory } from "@/lib/queries";
-import { isRanked, pct, type RankBand, type Score } from "@/lib/ranking";
+import { getPull, prTitles, type GhResult, type Pull } from "@/lib/pulls";
+import { openQueue, prHistory } from "@/lib/queries";
+import { matches, needsText, neighbours, PAGE_SIZE, parseQuery, parseView, selectView, viewQuery } from "@/lib/queue-view";
+import { buildQueue, isRanked, type RankBand, type Score } from "@/lib/ranking";
 
 type Params = { installation: string; owner: string; repo: string; number: string };
 
@@ -25,8 +27,42 @@ export async function generateMetadata({ params }: { params: Promise<Params> }) 
   return { title: `${owner}/${repo}#${number}` };
 }
 
-export default async function PrPage({ params }: { params: Promise<Params> }) {
+type Search = { status?: string; repo?: string; band?: string; q?: string };
+
+/**
+ * Where this PR sits in the queue view it was opened from (the same filters and search): the link back to that
+ * view's page, and the PRs before and after it. Fails soft: without it the page shows a plain "Queue" link.
+ */
+async function place(id: string, token: string, sp: Search, fullName: string, pr: number) {
+  try {
+    const queue = buildQueue(await openQueue(id));
+    const repos = [...new Set([...queue.ranked.flatMap((g) => g.items), ...queue.unranked].map((x) => x.repo))];
+    const f = parseView(sp, repos);
+    const query = parseQuery(sp.q);
+    let entries = selectView(queue, f);
+    if (query) {
+      const titles = needsText(query) ? await prTitles(token, entries.map((e) => e.s)) : null;
+      entries = entries.filter((e) => matches(e.s, query, titles?.get(`${e.s.repo}#${e.s.pr_number}`)));
+    }
+    const n = neighbours(entries, fullName, pr);
+    const ctx = viewQuery(f, query);
+    const link = (s: Score | null) => (s ? `/i/${id}/${s.repo}/pull/${s.pr_number}${ctx}` : null);
+    return {
+      back: `/i/${id}${viewQuery(f, query, n.index >= 0 ? Math.floor(n.index / PAGE_SIZE) + 1 : 1)}`,
+      label: f.status === "unranked" ? "Unranked" : "Queue",
+      at: n.index >= 0 ? { index: n.index + 1, total: entries.length } : null,
+      prev: link(n.prev),
+      next: link(n.next),
+    };
+  } catch (e) {
+    console.error(JSON.stringify({ level: "error", msg: "queue place read failed", tenant_id: id, error: String(e) }));
+    return null;
+  }
+}
+
+export default async function PrPage({ params, searchParams }: { params: Promise<Params>; searchParams: Promise<Search> }) {
   const { installation: id, owner, repo, number } = await params;
+  const sp = await searchParams;
   const { session } = await requireInstallation(id);
   const pr = Number(number);
   if (!NAME.test(owner) || !REPO.test(repo) || !Number.isInteger(pr) || pr < 1 || pr > 2_147_483_647) notFound();
@@ -48,49 +84,79 @@ export default async function PrPage({ params }: { params: Promise<Params> }) {
   const latest = history[0];
   const now = new Date();
   const prUrl = `${config().githubUrl}/${fullName}/pull/${pr}`;
-  const pull = await getPull(session.token, fullName, pr);
+  const [pull, where] = await Promise.all([getPull(session.token, fullName, pr), place(id, session.token, sp, fullName, pr)]);
   const p = pull.ok ? pull.data : null;
   const headSha = p?.head.sha ?? latest.head_sha;
 
   return (
     <div className="space-y-6">
-      <nav className="flex items-center gap-1.5 text-sm text-grey" aria-label="Breadcrumb">
-        <Link href={`/i/${id}`} className="hover:text-ink hover:underline">
-          Queue
-        </Link>
-        <span aria-hidden>/</span>
-        <span className="whitespace-nowrap text-nickel">
-          {fullName}
-          <span className="text-grey">#{pr}</span>
-        </span>
-      </nav>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav className="flex min-w-0 items-center gap-1.5 text-sm text-grey" aria-label="Breadcrumb">
+          <Link href={where?.back ?? `/i/${id}`} className="hover:text-ink hover:underline">
+            {where?.label ?? "Queue"}
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="truncate text-nickel">
+            {fullName}
+            <span className="text-grey">#{pr}</span>
+          </span>
+        </nav>
+        <Shortcuts scope="pr" />
+        {where?.at && (
+          <nav aria-label="Previous and next pull request" className="flex items-center gap-2">
+            <span className="tabular text-ui text-grey">
+              {where.at.index} of {where.at.total}
+            </span>
+            {where.prev ? (
+              <Link href={where.prev} className={button("secondary", "sm")} rel="prev">
+                <ChevronLeft className="size-3.5" aria-hidden />
+                Previous
+              </Link>
+            ) : (
+              <span aria-disabled className={button("secondary", "sm", "text-grey")}>
+                <ChevronLeft className="size-3.5" aria-hidden />
+                Previous
+              </span>
+            )}
+            {where.next ? (
+              <Link href={where.next} className={button("secondary", "sm")} rel="next">
+                Next
+                <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
+            ) : (
+              <span aria-disabled className={button("secondary", "sm", "text-grey")}>
+                Next
+                <ChevronRight className="size-3.5" aria-hidden />
+              </span>
+            )}
+          </nav>
+        )}
+      </div>
 
       <Header pull={pull} fullName={fullName} pr={pr} prUrl={prUrl} latest={latest} now={now} />
 
-      {/* One column below xl, in reading order (explanation, checks, files, activity, history): the
-          two column wrappers are `display: contents` there and each panel carries its order. From xl
-          the wrappers are the main column and the right rail. */}
+      {/* One column below xl (each panel carries its order); from xl a main column and a right rail. */}
       <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="contents xl:block xl:min-w-0 xl:space-y-6">
           <div className="@container order-1 min-w-0">
-            <Suspense fallback={<Card title="How this score was computed"><PanelSkeleton rows={3} label="Loading the explanation" /></Card>}>
+            <Suspense fallback={<Card title="Why it ranks here" icon={ScanSearch}><PanelSkeleton rows={3} label="Loading the explanation" /></Card>}>
               <ExplainPanel tenantId={id} s={latest} />
             </Suspense>
           </div>
           <div className="order-3 min-w-0">
-            <Suspense fallback={<Card title="Files changed"><PanelSkeleton rows={6} label="Loading the files" /></Card>}>
+            <Suspense fallback={<Card title="Files changed" icon={FileDiff}><PanelSkeleton rows={6} label="Loading the files" /></Card>}>
               <DiffPanel token={session.token} repo={fullName} number={pr} prUrl={prUrl} />
             </Suspense>
           </div>
         </div>
         <aside className="contents xl:block xl:min-w-0 xl:space-y-6" aria-label="Checks, activity and history">
           <div className="order-2 min-w-0">
-            <Suspense fallback={<Card title="Checks"><PanelSkeleton rows={4} label="Loading the checks" /></Card>}>
+            <Suspense fallback={<Card title="Checks" icon={ShieldCheck}><PanelSkeleton rows={4} label="Loading the checks" /></Card>}>
               <CiPanel token={session.token} repo={fullName} sha={headSha} prUrl={prUrl} />
             </Suspense>
           </div>
           <div className="order-4 min-w-0">
-            <Suspense fallback={<Card title="Activity"><PanelSkeleton rows={4} label="Loading the activity" /></Card>}>
+            <Suspense fallback={<Card title="Activity" icon={Activity}><PanelSkeleton rows={4} label="Loading the activity" /></Card>}>
               <ActivityPanel deliveryIds={history.map((s) => s.delivery_id)} prNumber={pr} />
             </Suspense>
           </div>
@@ -103,11 +169,11 @@ export default async function PrPage({ params }: { params: Promise<Params> }) {
   );
 }
 
-/** What each band means, short enough for a tile. */
-const BAND_SHORT: Record<RankBand, string> = {
-  senior_recommended: "The top of this repository's ranks",
-  review_first: "The next share of its ranks",
-  standard: "The rest of the queue",
+/** What each band means, in one plain line. */
+const BAND_LINE: Record<RankBand, string> = {
+  senior_recommended: "Ranked in the top share of this repository's recent PRs: worth a senior reviewer first.",
+  review_first: "Ranked above most of this repository's recent PRs: review it before the rest.",
+  standard: "Ranked with the rest of this repository's queue: review it as usual.",
 };
 
 function Header({
@@ -127,16 +193,11 @@ function Header({
 }) {
   const p = pull.ok ? pull.data : null;
   const state = p ? (p.merged_at ? "merged" : p.state === "closed" ? "closed" : p.draft ? "draft" : "open") : null;
-  const stateStyle: Record<string, string> = {
-    open: "border-accent/30 bg-accent-wash text-accent",
-    draft: "border-stroke bg-wash text-nickel",
-    merged: "border-info/30 bg-wash text-info",
-    closed: "border-alert/30 bg-alert-wash text-alert",
-  };
+  const stateTone: Record<string, Tone> = { open: "accent", draft: "neutral", merged: "info", closed: "alert" };
   const ranked = isRanked(latest);
   return (
     <header className="rounded-lg border bg-surface">
-      <div className="brand-rule h-[2px] rounded-t-lg" aria-hidden />
+      <ArtRule src="rays-purple" className="rounded-t-lg" />
       <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
@@ -147,8 +208,30 @@ function Header({
             )}{" "}
             {p && <span className="font-normal text-grey">#{pr}</span>}
           </h1>
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-grey">
-            {state && <span className={`rounded-full border px-2 py-0.5 text-[12px] font-medium capitalize ${stateStyle[state]}`}>{state}</span>}
+          <p className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-nickel">
+            {ranked ? <Band band={latest.rank_band} /> : <Unranked reason={latest.unranked_reason} />}
+            <span>
+              {ranked && latest.rank_band
+                ? BAND_LINE[latest.rank_band]
+                : "Not ranked, so it stays in the queue without a band: review it as you normally would."}
+            </span>
+          </p>
+          <p className="mt-1.5 text-ui text-grey">
+            Ranked <When at={latest.scored_at} now={now} />
+            {shortSha(latest.head_sha) && (
+              <>
+                {" "}on <code className="font-mono">{shortSha(latest.head_sha)}</code>
+              </>
+            )}
+            {isStale(latest.head_sha, p?.head.sha) && (
+              <>
+                {" "}
+                <StaleTag scored={latest.head_sha} />
+              </>
+            )}
+          </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-ui text-grey">
+            {state && <Tag tone={stateTone[state]} className="capitalize">{state}</Tag>}
             {p?.user && (
               <a href={p.user.html_url} className="flex items-center gap-1.5 text-nickel hover:underline">
                 <Avatar src={p.user.avatar_url} size={20} />
@@ -156,10 +239,10 @@ function Header({
               </a>
             )}
             {p && (
-              <span className="flex min-w-0 max-w-full items-center gap-1 font-mono text-[12px]">
-                <span className="truncate rounded bg-wash px-1.5 py-0.5 text-nickel">{p.base.ref}</span>
-                <span aria-label="from">←</span>
-                <span className="truncate rounded bg-wash px-1.5 py-0.5 text-nickel">{p.head.ref}</span>
+              <span className="flex min-w-0 max-w-full items-center gap-1 font-mono text-xs">
+                <span className="truncate rounded-[5px] bg-wash px-1.5 py-0.5 text-nickel" title={p.base.ref}>{p.base.ref}</span>
+                <ArrowLeft className="size-3 shrink-0" aria-label="from" />
+                <span className="truncate rounded-[5px] bg-wash px-1.5 py-0.5 text-nickel" title={p.head.ref}>{p.head.ref}</span>
               </span>
             )}
             {p && (
@@ -182,86 +265,59 @@ function Header({
             )}
           </div>
         </div>
-        <a
-          href={prUrl}
-          className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border bg-surface px-3 py-1.5 text-sm font-medium text-ink hover:border-nickel"
-        >
-          Open on GitHub <span aria-hidden>↗</span>
+        <a href={prUrl} data-gh={prUrl} className={button("secondary", "md", "self-start")}>
+          Open on GitHub <ArrowUpRight className="size-3.5" aria-hidden />
         </a>
       </div>
-      <dl className="grid grid-cols-2 gap-px overflow-visible rounded-b-lg border-t bg-stroke sm:grid-cols-3 xl:grid-cols-6 [&>div:first-child]:rounded-bl-lg [&>div:last-child]:rounded-br-lg">
-        <Tile label="Rank">
-          <ScoreChip score={latest.rank_score} clean={latest.p_lands_clean} rework={latest.p_lands_after_rework} mode={latest.rank_mode} size="lg" />
-        </Tile>
-        <Tile label="Band" hint={ranked && latest.rank_band ? BAND_SHORT[latest.rank_band] : "Shown unranked: Riffle fails open"}>
-          {ranked ? <Band band={latest.rank_band} /> : <Unranked reason={latest.unranked_reason} />}
-        </Tile>
-        <ProbTile label="Lands clean" p={latest.p_lands_clean} fill="bg-clean" />
-        <ProbTile label="After rework" p={latest.p_lands_after_rework} fill="bg-rework" />
-        <ProbTile label="Goes nowhere" p={latest.p_goes_nowhere} fill="bg-nowhere" />
-        <Tile
-          label="Scored"
-          hint={
-            <>
-              on <code className="font-mono">{latest.head_sha.slice(0, 7)}</code>
-              {p && p.head.sha !== latest.head_sha && <span className="text-warn"> · newer commits since</span>}
-            </>
-          }
-        >
-          <span className="text-[15px] font-medium">
-            <When at={latest.scored_at} now={now} />
-          </span>
-        </Tile>
-      </dl>
     </header>
   );
 }
 
-function Tile({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+/** One "· item" of a meta line; the dot stays with its item when the line wraps. */
+function Meta({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 bg-surface px-4 py-3">
-      <dt className="eyebrow text-grey">{label}</dt>
-      <dd className="flex min-h-8 items-center">{children}</dd>
-      {hint && <dd className="truncate text-[12px] text-grey">{hint}</dd>}
-    </div>
-  );
-}
-
-/** One outcome probability: the number, and a bar of it in the outcome's colour. */
-function ProbTile({ label, p, fill }: { label: string; p: number | null; fill: string }) {
-  return (
-    <Tile label={label}>
-      <span className="flex w-full flex-col gap-1.5">
-        <span className="tabular text-xl font-semibold">{pct(p)}</span>
-        <span className="block h-1 w-full rounded-full bg-wash" aria-hidden>
-          {p !== null && <span className={`block h-1 rounded-full ${fill}`} style={{ width: `${Math.round(p * 100)}%` }} />}
-        </span>
+    <span className="whitespace-nowrap">
+      <span aria-hidden className="mr-1.5">
+        ·
       </span>
-    </Tile>
+      {children}
+    </span>
   );
 }
 
 function History({ history, now }: { history: Score[]; now: Date }) {
   return (
-    <Card title="Score history" aside={`${history.length} ${history.length === 1 ? "score" : "scores"}`} id="history">
+    <Card title="Rank history" icon={HistoryIcon} aside={`${history.length} ${history.length === 1 ? "ranking" : "rankings"}`} id="history">
       <ol className="divide-y">
-        {history.map((s) => (
-          <li key={s.delivery_id} className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-2">
-                {isRanked(s) ? <Band band={s.rank_band} /> : <Unranked reason={s.unranked_reason} />}
-                <span className="tabular font-medium">{s.rank_score?.toFixed(2) ?? "–"}</span>
-              </p>
-              <p className="mt-0.5 truncate text-[12px] text-grey">
-                <When at={s.scored_at} now={now} /> · {s.trigger ?? "–"} · <code className="font-mono">{s.head_sha.slice(0, 7)}</code>
-              </p>
-              <p className="truncate font-mono text-[11px] text-grey" title={s.model_version ?? undefined}>
-                {s.model_version ?? "no model"}
-              </p>
-            </div>
-            <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-16" align="end" />
-          </li>
-        ))}
+        {history.map((s) => {
+          const sha = shortSha(s.head_sha);
+          const model = modelShort(s.model_version);
+          return (
+            <li key={s.delivery_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3">
+              <div className="min-w-0">
+                <p className="flex min-w-0 items-center gap-2">
+                  {isRanked(s) ? <Band band={s.rank_band} /> : <Unranked reason={s.unranked_reason} />}
+                  <span className="tabular text-sm font-medium">{s.rank_score?.toFixed(2) ?? "–"}</span>
+                  {model && (
+                    <span className="truncate text-xs text-grey" title={s.model_version ?? undefined}>
+                      {model}
+                    </span>
+                  )}
+                </p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-grey">
+                  <When at={s.scored_at} now={now} />
+                  {s.trigger && <Meta>{s.trigger}</Meta>}
+                  {sha && (
+                    <Meta>
+                      <code className="font-mono">{sha}</code>
+                    </Meta>
+                  )}
+                </p>
+              </div>
+              <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-20" align="end" />
+            </li>
+          );
+        })}
       </ol>
     </Card>
   );

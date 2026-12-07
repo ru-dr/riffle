@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from prometheus_client import Counter, Histogram, start_http_server
 
-from . import checks
+from . import checks, comments, settings
 from .github import GitHubApp, urllib_transport
 
 MESSAGES = Counter("riffle_app_github_messages_total", "ScoreResult messages handled", ["tenant", "result"])
@@ -105,7 +105,13 @@ def run():
     serve_health(int(env.get("HEALTH_PORT", "8080")), ready, stopping)
     start_http_server(int(env.get("METRICS_PORT", "9090")))
 
-    poster = checks.Poster(github_from_env(env), checks.validator())
+    github = github_from_env(env)
+    dashboard = env.get("DASHBOARD_URL") or None
+    store = settings.from_env(env)
+    commenter = comments.Commenter(github, store, dashboard) if store is not None else None
+    if commenter is None:
+        log.info("no database configured: PR comments are off")
+    poster = checks.Poster(github, checks.validator(), commenter=commenter, dashboard_url=dashboard)
 
     from google.cloud import pubsub_v1
     from google.cloud.pubsub_v1.subscriber.scheduler import ThreadScheduler

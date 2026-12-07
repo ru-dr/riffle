@@ -4067,7 +4067,7 @@
       "type": [
         "boolean"
       ],
-      "default": true
+      "default": false
     },
     "/pr_output/update_existing_comment": {
       "type": [
@@ -4376,7 +4376,7 @@
       "type": [
         "boolean"
       ],
-      "default": true
+      "default": false
     },
     "/overrides/*/pr_output/update_existing_comment": {
       "type": [

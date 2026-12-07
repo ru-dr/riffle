@@ -150,3 +150,24 @@ export async function findExplanation(
   }
   return null;
 }
+
+/** The rank attributions of many scores at once (the queue's inline reasons), keyed by delivery id. */
+export async function attributionsFor(tenantId: string, deliveryIds: string[], connector?: Connector): Promise<Map<string, Attribution>> {
+  const out = new Map<string, Attribution>();
+  const ids = [...new Set(deliveryIds)].slice(0, 100);
+  if (ids.length === 0) return out;
+  const rows = await withTenant(
+    tenantId,
+    (q) =>
+      q<{ delivery_id: string; attribution: unknown }>(
+        "SELECT delivery_id, attribution FROM explanations WHERE tenant_id = $1 AND delivery_id = ANY($2::text[]) AND attribution IS NOT NULL",
+        [tenantId, ids],
+      ),
+    { readOnly: true, connector },
+  );
+  for (const r of rows) {
+    const a = parseAttribution(r.attribution ?? null);
+    if (a) out.set(r.delivery_id, a);
+  }
+  return out;
+}
