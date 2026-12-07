@@ -41,6 +41,25 @@ export function installUrl(c: Config): string | null {
   return c.appSlug ? `${c.githubUrl}/apps/${encodeURIComponent(c.appSlug)}/installations/new` : null;
 }
 
+/**
+ * Where to send someone to change the App's repositories on GitHub. The App's install page shows "Configure" to
+ * anyone who can administer the installation and "request access" to everyone else, whereas the installation's
+ * settings page (settings/installations/<id>, or the organisation's) is a 404 for an org member who is not an
+ * owner. That settings page is used only when no App slug is configured.
+ */
+export function manageUrl(
+  c: Config,
+  installation: { id: string; account_login: string; account_type: string },
+): string {
+  const install = installUrl(c);
+  if (install) return install;
+  const owner =
+    installation.account_type === "User"
+      ? "settings"
+      : `organizations/${encodeURIComponent(installation.account_login)}/settings`;
+  return `${c.githubUrl}/${owner}/installations/${encodeURIComponent(installation.id)}`;
+}
+
 export function authorizeUrl(c: Config, state: string): string {
   const u = new URL(`${c.githubUrl}/login/oauth/authorize`);
   u.searchParams.set("client_id", c.clientId);

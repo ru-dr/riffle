@@ -36,7 +36,7 @@ import {
 import type { Attribution } from "@/lib/attribution";
 import { BASE_PATH, requireInstallation } from "@/lib/auth";
 import { attributionsFor } from "@/lib/explanations";
-import { config, installUrl } from "@/lib/github";
+import { config, installUrl, manageUrl } from "@/lib/github";
 import { stage } from "@/lib/onboarding";
 import { prMeta, prTitles, SEARCH_LIMIT, type CiRollup, type PrMeta } from "@/lib/pulls";
 import { openQueue, overview, PLAN_LABEL, QUEUE_DAYS, rankedRepos, type Overview } from "@/lib/queries";
@@ -81,8 +81,7 @@ export default async function QueuePage({
   const ranked = rankedRepos(info);
   const all = [...queue.ranked.flatMap((g) => g.items), ...queue.unranked];
   const total = all.length;
-  const github = config().githubUrl;
-  const settings = `${github}/${installation.account_type === "User" ? "settings" : `organizations/${installation.account_login}/settings`}/installations/${id}`;
+  const settings = manageUrl(config(), installation);
 
   // Views: ranked PRs (in rank order) and unranked ones (newest first) never share a list. Within a view, repo
   // (and in the ranked view, band) narrow it, and rank positions are counted within them.
