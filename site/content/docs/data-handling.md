@@ -115,13 +115,13 @@ in shadow or off mode, nothing. See [GitHub App](/docs/integrations/github).
 When an installation is uninstalled, its tenant is marked `deleting`
 (`services/app/worker/installations.ts`). No new data key is made for it
 from then on, so if it had none yet its score log rows are dropped. Its rows
-are kept, and installing again makes it active with its data intact.
+are kept until the purge. Installing the App again gives a new installation
+id, so it starts as a new, empty tenant.
 
-The dashboard tells the user the data is deleted 30 days after the
-uninstall. **That deletion is not built:** no job removes a `deleting`
-tenant yet. To delete a tenant by hand today, delete its row from `tenants`
-as a database administrator. Every table references `tenants` with
-`ON DELETE CASCADE` (directly or through `repos`), so its rows and its data key go with it, and without
-the key its score log files cannot be decrypted (ADR 0028). Its files stay in
-the `score-log` bucket under `score_log/tenant=<id>/` until removed, and
-Cloud SQL backups keep the rows until they expire after 7 days.
+The daily `tenant-purge` job (03:30 UTC) deletes each tenant that has been
+`deleting` for 30 days or more: its `tenants` row (every table references it
+with `ON DELETE CASCADE`, so its rows and its data key go with it), its files
+under `score_log/tenant=<id>/` and `pr-miner-history/<id>/`, and its per-repo
+MLflow models, unless an active installation of the same account still uses
+them. Cloud SQL backups keep the rows until they expire after 7 days. See the
+pr-miner README for details.

@@ -1,8 +1,9 @@
 """Deletes the data of installations uninstalled 30 or more days ago (`python -m pr_miner purge [--apply]`).
 
-The dashboard tells an uninstalled account its data is deleted 30 days after the uninstall, and that installing the
-App again before then keeps it. The installation worker marks the tenant `deleting` (a trigger stamps
-`tenants.deleting_since`); installing again sets it back to `active` and clears the stamp. Once a day this job, for
+The dashboard tells an uninstalled account its data is deleted 30 days after the uninstall. The installation worker
+marks the tenant `deleting` (a trigger stamps `tenants.deleting_since`); an `unsuspend` or a `created` event for the
+same installation id sets it back to `active` and clears the stamp. A fresh install gets a new installation id, so it
+is a new, empty tenant; per-repo models are kept when an active installation has the same account login. Once a day this job, for
 each tenant still `deleting` after 30 days:
 
 1. reads the repos it had (repos, score_results, model_health) to name its per-repo MLflow models;

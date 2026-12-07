@@ -203,8 +203,8 @@ export default async function QueuePage({
       {s === "deleting" && (
         <Notice title="The App was uninstalled" tone="alert">
           <p>
-            This account&apos;s data is deleted 30 days after the uninstall. Installing the App again before then keeps
-            it.
+            This account&apos;s data is deleted 30 days after the uninstall. Installing the App again starts a new,
+            empty installation; repository models are kept for the same account.
           </p>
           {installUrl(config()) && <ButtonLink href={installUrl(config()) as string}>Install again</ButtonLink>}
         </Notice>
