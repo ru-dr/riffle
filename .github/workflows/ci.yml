@@ -56,7 +56,7 @@ jobs:
           match() {
             if [ "$all" = 1 ] || grep -qE "$2" <<<"$files"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"
           }
-          match contracts '^(contracts/|fixtures/|pipelines/ingestion/repo_miner/)'
+          match contracts '^(contracts/|fixtures/|pipelines/ingestion/repo_miner/|services/[^/]+/[^/]+/errortracking\.py$)'
           match pipelines '^(contracts/|pipelines/ingestion/repo_miner/|pipelines/ingestion/corpus_load/|pipelines/training/|infra/db/migrations/)'
           match model_gates '^pipelines/training/outcome/'
           match intake '^(services/intake/|contracts/|fixtures/webhooks/)'

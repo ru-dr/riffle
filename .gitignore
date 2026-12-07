@@ -46,3 +46,8 @@ site/docs/
 site/assets/fonts/
 site/public/viewport.html
 site/components/docs/content.generated.ts
+
+# Local agent tooling state; never committed.
+.agents/
+.claude/
+.rules
