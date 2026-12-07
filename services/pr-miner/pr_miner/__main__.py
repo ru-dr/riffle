@@ -3,6 +3,7 @@
     python -m pr_miner               # run
     python -m pr_miner healthcheck   # exit 0 if /healthz answers (for a local docker run)
     python -m pr_miner backfill      # one pass of the history backfill (pr_miner/backfill.py, ADR 0040)
+    python -m pr_miner purge [--apply]   # delete tenants uninstalled 30+ days ago (dry run without --apply)
 
 Mining one PR is git work that takes seconds to minutes, so few messages are handled at once (WORKERS, default 2);
 KEDA adds pods on the subscription's backlog. Fair shares: at most TENANT_MAX_IN_FLIGHT messages of one tenant at
@@ -24,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from prometheus_client import Counter, Histogram, start_http_server
 
-from . import history, mining
+from . import enrichment, history, mining
 from .github_app import GitHubApp
 from .runtime import JsonFormatter, Publisher, load_library, setup_logging  # noqa: F401  (re-exported)
 from .workspace import Workspace
@@ -129,7 +130,7 @@ def run():
         publisher=Publisher(project, env["TOPIC_PR_FEATURES"]),
         contracts=mining.Contracts(), library=library, settings_factory=settings,
         open_pr_limit=int(env.get("OPEN_PR_LIMIT", "200")),
-        history_store=history.from_env(env))
+        history_store=history.from_env(env), enrichment=enrichment.from_env(env))
 
     from google.cloud import pubsub_v1
     from google.cloud.pubsub_v1.subscriber.scheduler import ThreadScheduler
@@ -174,4 +175,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["backfill"]:
         from .backfill import run as backfill
         sys.exit(backfill())
+    if sys.argv[1:2] == ["purge"]:
+        from .purge import main as purge
+        sys.exit(purge(sys.argv[2:]))
     run()

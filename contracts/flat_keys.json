@@ -5200,6 +5200,44 @@
         "string"
       ],
       "default": "none"
+    },
+    "/model/enrichment/enabled": {
+      "type": [
+        "boolean"
+      ],
+      "default": false
+    },
+    "/model/enrichment/llm_provider": {
+      "type": [
+        "string"
+      ],
+      "default": "hosted"
+    },
+    "/model/enrichment/llm_endpoint": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    "/model/enrichment/llm_model": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    "/model/enrichment/llm_timeout_seconds": {
+      "type": [
+        "integer"
+      ],
+      "default": 60
+    },
+    "/model/enrichment/llm_max_concurrent": {
+      "type": [
+        "integer"
+      ],
+      "default": 2
     }
   },
   "outcome_event.schema.json": {
@@ -5422,6 +5460,18 @@
       "type": [
         "array"
       ]
+    },
+    "/enrichment": {
+      "type": [
+        "boolean"
+      ],
+      "default": false
+    },
+    "/llm_status": {
+      "type": [
+        "string"
+      ],
+      "default": "off"
     },
     "/row": {
       "type": [
@@ -5677,6 +5727,11 @@
       ]
     },
     "/scored_at": {
+      "type": [
+        "string"
+      ]
+    },
+    "/mode": {
       "type": [
         "string"
       ]

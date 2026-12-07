@@ -1,8 +1,6 @@
 // Every number and claim on this page comes from the repository README, so
 // the page and the docs cannot drift — except SURGE, which is public industry
-// data, each figure linked to its source. Nothing here is invented: the site
-// has no customers, no public star count and no funding, and those sections
-// of the reference layout are therefore not reproduced.
+// data, each figure linked to its source. Nothing here is invented.
 
 import { IG_QUARTERLY, NPM_SEPTEMBER_2026, NPM_WEEKLY } from "./surge-data";
 
@@ -40,15 +38,10 @@ export const SCORE_RESULT = `{
 }`;
 
 // --- Sections below the fold ------------------------------------------------
-// The reference page carries a dark product block, a statistics band, a
-// mission panel, an investor row, a resources grid and a dark footer CTA.
-// Riffle has real material for all of them except investors and a mailing
-// list, and those two are substituted rather than faked.
 
-// Each service gets a panel of its own real payload, which is what their
-// gradient code panels are doing: showing the thing, not a mock of it.
+// Each service gets a panel of its own real payload, not a mock of it.
 // Terminal output is stored as coloured segments rather than a string, so the
-// panels can syntax-highlight the way the reference's terminals do.
+// panels can syntax-highlight it.
 export type TokenKind = "cmd" | "key" | "dim" | "val" | "str" | "ok" | "warn";
 export type CodeLine = readonly (readonly [string, TokenKind])[];
 
@@ -246,8 +239,7 @@ export const STATS = {
 export const MISSION =
   "Our claim is narrower than a verdict: the next incident follows the seams your repository has already broken along, and its own history is where they are written.";
 
-// Stands in for their investor row. These are the papers and datasets the
-// approach rests on — the honest version of "backed by".
+// The papers and datasets the approach rests on — the honest "backed by".
 // Every entry links to the primary source, each URL checked to resolve.
 export const PRIOR_WORK = [
   { name: "Faros AI", note: "Acceleration Whiplash, 2026", domain: "faros.ai", url: "https://www.faros.ai/research/ai-acceleration-whiplash" },

@@ -37,7 +37,7 @@ score at once make one LLM call.
 | No reasons stored for that score | 404 | `no_reasons` |
 | Over the hourly limit for the installation | 429 | `rate_limited` |
 | Postgres down | 500 | `error` |
-| The LLM timed out, refused, failed, or used a number not in its input | 502 | `no_summary` |
+| The LLM timed out, refused, failed, used a number not in its input, or gave a verdict on the PR ("safe to merge", "low risk") | 502 | `no_summary` |
 | The LLM is turned off or not configured | 503 | `disabled` |
 
 A summary is `{"delivery_id", "summary", "checklist": [...], "model", "at",

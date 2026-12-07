@@ -13,6 +13,9 @@ request always sees one whole model (one pinned model_version). If MLflow cannot
 load, the loaded one stays in service, and a repo with no loaded model of its own is scored by the global model
 (fail open).
 
+A PR mined without external enrichment (or whose LLM call failed) gets the git-only global model
+(`riffle-outcome-setup-g-gitonly`, MODEL_NAME_GITONLY) when one is registered.
+
 A version's files are found by their meta.json, whatever the layout: register_model.py and the trainer register a
 folder holding seen_repos/ and new_repos/ (a repo model holds seen_repos/ only). They come through the MLflow server
 (--serve-artifacts), so the scorer needs no access to the models bucket.
@@ -33,7 +36,7 @@ from . import predict
 
 log = logging.getLogger("scorer.models")
 
-GLOBAL, REPO = "global", "repo"
+GLOBAL, REPO, GITONLY = "global", "repo", "gitonly"
 MISSING = ("RESOURCE_DOES_NOT_EXIST", "INVALID_PARAMETER_VALUE")     # MLflow: no such model, or no such alias
 
 
@@ -43,7 +46,7 @@ class Loaded:
     version: str                # the registry version, e.g. 7
     variant: predict.Variant
     miner_version: str | None   # the model version's tag miner_version, when it was set
-    source: str = GLOBAL        # global, or repo (the repo's own model)
+    source: str = GLOBAL        # global, repo (the repo's own model) or gitonly
 
 
 def model_name(repo: str, template: str) -> str:
@@ -72,8 +75,9 @@ class ModelStore:
     def __init__(self, tracking_uri: str, name: str = "riffle-outcome-setup-g", alias: str = "champion",
                  variant: str = "new_repos", repo_template: str | None = "riffle-outcome-{owner}-{repo}",
                  repo_variant: str = "seen_repos", check_seconds: float = 60.0, max_repo_models: int = 8,
-                 cache_dir: str | None = None, client=None, download=None, now=time.monotonic):
-        self.name, self.alias, self.variant = name, alias, variant
+                 cache_dir: str | None = None, client=None, download=None, now=time.monotonic,
+                 gitonly_name: str | None = "riffle-outcome-setup-g-gitonly"):
+        self.name, self.alias, self.variant, self.gitonly_name = name, alias, variant, gitonly_name
         self.repo_template, self.repo_variant = repo_template, repo_variant
         self.check_seconds, self.max_repo_models, self.now = check_seconds, max_repo_models, now
         self.cache_dir = cache_dir or tempfile.gettempdir()
@@ -82,7 +86,7 @@ class ModelStore:
         self._tracking_uri = tracking_uri
         self._current: Loaded | None = None
         self._lock = threading.Lock()
-        self._repos: OrderedDict[str, tuple[float, Loaded | None]] = OrderedDict()   # model name -> (checked, model)
+        self._repos: OrderedDict[str, tuple[float, Loaded | None]] = OrderedDict()   # repo and git-only models
         self._repos_lock = threading.Lock()
         self._name_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
         self.attempted = threading.Event()     # set after the first global check, whatever its result
@@ -149,42 +153,50 @@ class ModelStore:
             finally:
                 self.attempted.set()
 
-    def for_repo(self, repo: str) -> Loaded | None:
-        """The model that scores this repo: its own when it has one, else the global model (None: no model at all)."""
+    def for_repo(self, repo: str, fallback: Loaded | None = None) -> Loaded | None:
+        """The model that scores this repo: its own when it has one, else `fallback` (default: the global model)."""
+        fallback = fallback or self._current
         if not self.repo_template or not repo:
-            return self._current
-        name = model_name(repo, self.repo_template)
+            return fallback
+        return self._named(model_name(repo, self.repo_template), self.repo_variant, REPO) or fallback
+
+    def git_only(self) -> Loaded | None:
+        """The global model trained without LLM, OSV and Semgrep inputs (None: not registered or not loadable)."""
+        return self._named(self.gitonly_name, self.variant, GITONLY) if self.gitonly_name else None
+
+    def _named(self, name: str, variant: str, source: str) -> Loaded | None:
+        """The alias version of one more model, looked up at most every check_seconds; None when it has none."""
         with self._repos_lock:
             hit = self._repos.get(name)
             if hit and self.now() - hit[0] < self.check_seconds:
                 self._repos.move_to_end(name)
-                return hit[1] or self._current
+                return hit[1]
             lock = self._name_locks[name]
-        with lock:                                       # one lookup per repo model at a time; others go on
+        with lock:                                       # one lookup per model at a time; others go on
             with self._repos_lock:
                 hit = self._repos.get(name)
                 if hit and self.now() - hit[0] < self.check_seconds:
-                    return hit[1] or self._current
+                    return hit[1]
             loaded = hit[1] if hit else None
             try:
                 mv = self.client().get_model_version_by_alias(name, self.alias)
                 if loaded is None or loaded.version != str(mv.version):
-                    new = self._load(name, mv, self.repo_variant, REPO)
-                    log.info("repo model in service", extra={"model_version": new.model_version, "repo": repo,
-                                                             "replaced": loaded.model_version if loaded else None})
+                    new = self._load(name, mv, variant, source)
+                    log.info("model in service", extra={"model_version": new.model_version,
+                                                        "replaced": loaded.model_version if loaded else None})
                     loaded = new
             except Exception as err:  # noqa: BLE001
                 if _missing(err):
-                    loaded = None                         # no model of its own (or no champion yet): global
+                    loaded = None                         # not registered (or no champion yet)
                 else:                                     # MLflow down or a bad version: keep what is loaded
-                    log.warning("repo model check failed for %s; keeping %s", name,
-                                loaded.model_version if loaded else "the global model", exc_info=True)
+                    log.warning("model check failed for %s; keeping %s", name,
+                                loaded.model_version if loaded else "none", exc_info=True)
             with self._repos_lock:
                 self._repos[name] = (self.now(), loaded)
                 self._repos.move_to_end(name)
                 while len(self._repos) > self.max_repo_models:
                     self._repos.popitem(last=False)
-            return loaded or self._current
+            return loaded
 
     def repo_models(self) -> list[str]:
         with self._repos_lock:
@@ -200,4 +212,5 @@ def from_env() -> ModelStore:
                       repo_template=e.get("REPO_MODEL_TEMPLATE", "riffle-outcome-{owner}-{repo}") or None,
                       repo_variant=e.get("REPO_MODEL_VARIANT", "seen_repos"),
                       check_seconds=float(e.get("MODEL_CHECK_SECONDS", "60")),
-                      max_repo_models=int(e.get("MAX_REPO_MODELS", "8")))
+                      max_repo_models=int(e.get("MAX_REPO_MODELS", "8")),
+                      gitonly_name=e.get("MODEL_NAME_GITONLY", "riffle-outcome-setup-g-gitonly") or None)

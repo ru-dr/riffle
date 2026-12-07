@@ -86,8 +86,8 @@ These are not preferences. Breaking one is a bug even if the tests pass.
 - **Tenant fairness** — one monorepo pushing 500 PRs an hour must not starve a small team
 - **Training backpressure** — bounded job pool; excess requests queue or defer, never run
 - **Fail open, not closed** — if scoring fails, the PR still appears in the queue, unranked and flagged
-- **Explanation is optional** — the explainer's failure degrades quality only
-- **Nothing leaves by default** — outcome sharing is opt-in and off; when on, only anonymised feature vectors and outcomes leave, never code, diffs, or author identities
+- **Explanation is optional** — the explainer's failure degrades quality only; a missing or failed LLM answer never blocks scoring (the git-only model scores that PR)
+- **Nothing leaves by default** — outcome sharing is opt-in and off; when on, only anonymised feature vectors and outcomes leave, never code, diffs, or author identities. External enrichment (a PR's redacted diff to an LLM, its dependency changes to OSV.dev) is opt-in per account; with it off, PRs are scored by a model trained on git-only inputs
 
 ## Repository layout
 

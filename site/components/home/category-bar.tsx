@@ -7,9 +7,8 @@ import { T } from "./tokens";
 // The corpus by category as one stacked bar, with no legend. Hovering,
 // focusing or tapping a block widens it to a fixed share of the bar and
 // writes its category, PR count and share inside it; the other blocks shrink
-// in proportion and widen back when it is released. A row of eleven labels
-// under the bar read as clutter at every width; this keeps the detail inside
-// the thing it describes. Left alone, it walks the blocks on its own, one
+// in proportion and widen back when it is released, so the detail stays
+// inside the thing it describes. Left alone, it walks the blocks on its own, one
 // every CYCLE_MS, so the detail shows without anyone needing to find it; any
 // interaction takes over and leaving hands back to the walk.
 //

@@ -28,7 +28,7 @@ SELECT e.plan, e.repo_model, e.max_repos,
           ORDER BY (SELECT min(s.scored_at) FROM score_results s
                      WHERE s.tenant_id = r.tenant_id AND s.repo = r.full_name
                        AND (s.unranked_reason IS NULL
-                            OR s.unranked_reason NOT IN ('plan_limit', 'repo_disabled'))) NULLS LAST,
+                            OR s.unranked_reason NOT IN ('plan_limit', 'repo_disabled', 'mode_off'))) NULLS LAST,
                    r.added_at, r.repo_id
           LIMIT e.max_repos)
        END AS ranked_repos

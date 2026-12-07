@@ -67,6 +67,14 @@ module "secrets" {
       purpose = "Anthropic API key for the explainer's optional AI summary (ADR 0034); off until set"
       set_by  = "hand"
     }
+    "gonka-private-key" = {
+      purpose = "Riffle's Gonka account key, for the pr-miner's hosted LLM when an account opts in to external enrichment; leave without a version to keep hosted enrichment off"
+      set_by  = "hand"
+    }
+    "gonka-address" = {
+      purpose = "Riffle's Gonka account address (gonka1...), with gonka-private-key"
+      set_by  = "hand"
+    }
   }
 
   values = {

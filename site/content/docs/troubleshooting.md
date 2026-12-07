@@ -20,7 +20,7 @@ request's whole path. The dashboard's PR page shows the same lines as
 
 ## Pull requests unranked
 
-The check run and the dashboard say why:
+The dashboard says why, and so does the check run in active mode:
 
 | Reason | What to do |
 | --- | --- |
@@ -29,6 +29,7 @@ The check run and the dashboard say why:
 | `scoring_failed` | Usually the database could not be read for history |
 | `plan_limit` | The free plan ranks five repositories. Expected |
 | `repo_disabled` | Turned off on the Settings page. Expected |
+| `mode_off` | Riffle is off for the account (Settings, General, Mode) or in a `.github/riffle.yml`. Expected; nothing is posted to GitHub |
 | `not_outside_contributor` | A bot or a maintainer: the model is for outside contributors. Expected |
 
 ## Every pull request is Standard
@@ -46,9 +47,18 @@ duplicate.
 
 ## No check run on GitHub
 
-The App lacks Checks write, the installation has not accepted that
+The account or repository is in shadow or off mode (nothing is posted then),
+the App lacks Checks write, the installation has not accepted that
 permission, or the App was uninstalled. A rate limit pauses only that
 installation's checks until GitHub's reset.
+
+## No comment on GitHub
+
+The comment is off by default (Settings, On GitHub), and only PRs in the
+chosen bands get one. An installation made before the comment existed must
+accept the App's Pull requests write permission on GitHub; until then
+app-github logs the refusal and checks again hourly. app-github also needs
+its database login (`DB_USER`, `DB_NAME`) to read the setting.
 
 ## Explanations missing
 

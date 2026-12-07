@@ -102,6 +102,11 @@ spec:
             - secretRef:
                 name: {{ include "riffle.name" . }}-secrets
             {{- end }}
+            {{- range .Values.optionalSecrets }}
+            - secretRef:
+                name: {{ . }}
+                optional: true
+            {{- end }}
           env:
             - name: OTEL_SERVICE_NAME
               value: {{ include "riffle.name" . }}

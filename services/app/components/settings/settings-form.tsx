@@ -7,6 +7,7 @@ import { button, LINK, SEGMENT, SEGMENTED, Stepper, Tag } from "@/components/ui"
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { SaveState } from "@/app/i/[installation]/settings/actions";
 import Link from "next/link";
+import { ENRICHMENT_SECTION } from "./external-enrichment";
 import { MODEL_DEFAULTS, type ModelErrors, type ModelSettings } from "@/lib/model-settings";
 import {
   ModelSettingsSections,
@@ -25,6 +26,9 @@ import {
   RANKING_MODES,
   rankedByPlan,
   RECENT_DAYS,
+  DEFAULT_RIFFLE_MODE,
+  RIFFLE_MODE_TEXT,
+  RIFFLE_MODES,
   sameSettings,
   type CommentBand,
   type FieldErrors,
@@ -33,6 +37,7 @@ import {
   type PrComment,
   type RankingMode,
   type RankingSettings,
+  type RiffleMode,
 } from "@/lib/settings-model";
 
 export interface PlanInfo {
@@ -50,7 +55,7 @@ export interface ModelInfo {
 interface Props {
   action: (prev: SaveState, form: FormData) => Promise<SaveState>;
   canEdit: boolean;
-  initial: { settings: RankingSettings; aiReview: boolean; prComment: PrComment };
+  initial: { settings: RankingSettings; riffleMode: RiffleMode; aiReview: boolean; prComment: PrComment };
   /** The mode saved now: switching away from it restarts the bands. */
   savedMode: RankingMode;
   repos: PreviewRepo[];
@@ -63,9 +68,13 @@ interface Props {
   /** The Repositories page: GitHub access, model health and "Retrain now" live there. */
   reposUrl: string;
   model: ModelInfo | null;
+  /** AI enrichment (#260): its own section with its own save, placed after AI review; absent when it cannot be read. */
+  enrichment?: React.ReactNode;
 }
 
 interface Values {
+  /** org_config mode: active, shadow or off. */
+  riffleMode: RiffleMode;
   mode: RankingMode;
   senior: string; // percent, as typed
   review: string;
@@ -78,7 +87,15 @@ interface Values {
   model: ModelValues | null;
 }
 
-const toValues = (s: RankingSettings, aiReview: boolean, c: PrComment, on: Set<number>, model: ModelSettings | null): Values => ({
+const toValues = (
+  s: RankingSettings,
+  riffleMode: RiffleMode,
+  aiReview: boolean,
+  c: PrComment,
+  on: Set<number>,
+  model: ModelSettings | null,
+): Values => ({
+  riffleMode,
   mode: s.mode,
   senior: asPct(s.seniorTop),
   review: asPct(s.reviewTop),
@@ -102,7 +119,7 @@ function settingsOf(v: Values): RankingSettings | null {
 }
 
 function sameValues(a: Values, b: Values): boolean {
-  if (a.mode !== b.mode || a.senior !== b.senior || a.review !== b.review || a.minScored !== b.minScored || a.aiReview !== b.aiReview)
+  if (a.riffleMode !== b.riffleMode || a.mode !== b.mode || a.senior !== b.senior || a.review !== b.review || a.minScored !== b.minScored || a.aiReview !== b.aiReview)
     return false;
   if (a.prComment !== b.prComment || a.commentBands.join() !== b.commentBands.join()) return false;
   if (a.on.size !== b.on.size) return false;
@@ -146,17 +163,19 @@ const SECTIONS = [
   { id: "bands", title: "Bands" },
   { id: "repositories", title: "Repositories" },
   { id: "ai-review", title: "AI review" },
+  { id: ENRICHMENT_SECTION.id, title: ENRICHMENT_SECTION.title },
   { id: "on-github", title: "On GitHub" },
   { id: "model", title: "Model lifecycle" },
 ] as const;
 const IDS = SECTIONS.map((s) => s.id);
+const IDS_WITHOUT_ENRICHMENT = IDS.filter((id) => id !== ENRICHMENT_SECTION.id);
 /** Anchors inside the collapsed model lifecycle disclosure; following one opens it. */
 const MODEL_ANCHORS = ["#model", "#retraining", "#promotion", "#drift"];
-const RANKING_FIELDS = new Set(["mode", "senior_top", "review_top", "min_scored", "repos", "pr_comment"]);
+const RANKING_FIELDS = new Set(["riffle_mode", "mode", "senior_top", "review_top", "min_scored", "repos", "pr_comment"]);
 
 /** Which section each saved value belongs to, to say "Saved" on the sections a save changed. */
 const SECTION_CHANGED: Record<string, (a: Values, b: Values) => boolean> = {
-  general: (a, b) => a.mode !== b.mode,
+  general: (a, b) => a.riffleMode !== b.riffleMode || a.mode !== b.mode,
   bands: (a, b) => a.senior !== b.senior || a.review !== b.review || a.minScored !== b.minScored,
   repositories: (a, b) => a.on.size !== b.on.size || [...a.on].some((x) => !b.on.has(x)),
   "ai-review": (a, b) => a.aiReview !== b.aiReview,
@@ -165,6 +184,7 @@ const SECTION_CHANGED: Record<string, (a: Values, b: Values) => boolean> = {
 };
 /** Which section each error key belongs to; model keys are the rest. */
 const SECTION_OF_ERROR: Record<string, string> = {
+  riffle_mode: "general",
   mode: "general",
   senior_top: "bands",
   review_top: "bands",
@@ -176,7 +196,7 @@ const SECTION_OF_ERROR: Record<string, string> = {
 export function SettingsForm(p: Props) {
   const initialOn = useMemo(() => new Set(p.repos.filter((r) => r.enabled).map((r) => r.repo_id)), [p.repos]);
   const [baseline, setBaseline] = useState<Values>(() =>
-    toValues(p.initial.settings, p.initial.aiReview, p.initial.prComment, initialOn, p.model?.settings ?? null),
+    toValues(p.initial.settings, p.initial.riffleMode, p.initial.aiReview, p.initial.prComment, initialOn, p.model?.settings ?? null),
   );
   const [v, setV] = useState<Values>(baseline);
   const [state, formAction, pending] = useActionState(p.action, INITIAL_STATE);
@@ -200,7 +220,6 @@ export function SettingsForm(p: Props) {
       setSavedMode(v.mode);
     }
     // Only a new answer from the server moves the baseline; v is read as it was when it came.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
   // "Saved" fades after a while, or as soon as that section changes again.
@@ -235,12 +254,12 @@ export function SettingsForm(p: Props) {
   if (settings) lastGood.current = settings;
   const pv = useMemo(
     () => preview(p.prs, lastGood.current, p.repos, v.on, p.plan.maxRepos),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [p.prs, p.repos, p.plan.maxRepos, v.on, settings?.mode, settings?.seniorTop, settings?.reviewTop, settings?.minScored],
   );
   const restoreDefaults = () =>
     setV((x) => ({
       ...x,
+      riffleMode: DEFAULT_RIFFLE_MODE,
       mode: DEFAULTS.mode,
       senior: asPct(DEFAULTS.seniorTop),
       review: asPct(DEFAULTS.reviewTop),
@@ -248,10 +267,13 @@ export function SettingsForm(p: Props) {
       model: x.model ? toModelValues(MODEL_DEFAULTS) : null,
     }));
   const atDefaults =
-    settings !== null && sameSettings(settings, DEFAULTS) && (!v.model || sameModelValues(v.model, toModelValues(MODEL_DEFAULTS)));
+    settings !== null &&
+    v.riffleMode === DEFAULT_RIFFLE_MODE &&
+    sameSettings(settings, DEFAULTS) &&
+    (!v.model || sameModelValues(v.model, toModelValues(MODEL_DEFAULTS)));
   const setModel = <K extends keyof ModelValues>(k: K, val: ModelValues[K]) =>
     setV((x) => (x.model ? { ...x, model: { ...x.model, [k]: val } } : x));
-  const active = useScrollSpy(IDS);
+  const active = useScrollSpy(p.enrichment ? IDS : IDS_WITHOUT_ENRICHMENT);
   const modelError = Object.keys(errors).some((k) => !RANKING_FIELDS.has(k));
   // After a refused save: the sections the server's errors belong to (until the values change).
   const serverErrors = state.status === "error" && !dirty ? Object.keys(state.errors ?? {}) : [];
@@ -307,7 +329,7 @@ export function SettingsForm(p: Props) {
       <div className="grid items-start gap-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-12">
         <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto lg:sticky lg:top-20 lg:mx-0 lg:overflow-visible">
           <ul className="flex gap-1 px-1 lg:flex-col lg:px-0">
-            {SECTIONS.map((s) => (
+            {SECTIONS.filter((s) => p.enrichment || s.id !== ENRICHMENT_SECTION.id).map((s) => (
               <li key={s.id}>
                 <a
                   href={`#${s.id}`}
@@ -335,7 +357,45 @@ export function SettingsForm(p: Props) {
             <legend className="sr-only">Settings</legend>
 
             {/* General */}
-            <Section id="general" status={statusOf("general")} title="General" description="How Riffle orders each repository's open pull requests.">
+            <Section
+              id="general"
+              status={statusOf("general")}
+              title="General"
+              description="What Riffle does on GitHub, and how it orders each repository's open pull requests."
+            >
+              <BlockRow
+                id="riffle_mode"
+                label="Mode"
+                help="What Riffle does on GitHub. The model and its scores are the same in every mode."
+                error={errors.riffle_mode}
+              >
+                <div
+                  role="radiogroup"
+                  aria-labelledby="riffle_mode-label"
+                  aria-describedby={errors.riffle_mode ? "riffle_mode-error" : undefined}
+                  className="grid gap-2 sm:grid-cols-3"
+                >
+                  {RIFFLE_MODES.map((m) => (
+                    <RadioCard
+                      key={m}
+                      name="riffle_mode"
+                      value={m}
+                      checked={v.riffleMode === m}
+                      onChange={() => set("riffleMode", m)}
+                      title={RIFFLE_MODE_TEXT[m].title}
+                      tag={m === DEFAULT_RIFFLE_MODE ? "Default" : undefined}
+                      line={RIFFLE_MODE_TEXT[m].line}
+                    />
+                  ))}
+                </div>
+                {v.riffleMode !== baseline.riffleMode && v.riffleMode !== "active" && (
+                  <p className="mt-3 text-ui leading-5 text-warn" role="status">
+                    {v.riffleMode === "shadow"
+                      ? "From the next score, no check run or comment is posted. Ones already on GitHub stay as they are."
+                      : "From the next score, pull requests are listed unranked and nothing is posted to GitHub."}
+                  </p>
+                )}
+              </BlockRow>
               <BlockRow id="mode" label="Ranking order" help="Which PRs rise to the top of the queue.">
                 <div role="radiogroup" aria-labelledby="mode-label" className="grid gap-2 sm:grid-cols-2">
                   {RANKING_MODES.map((m) => (
@@ -425,9 +485,10 @@ export function SettingsForm(p: Props) {
                 <Switch id="ai_review" name="ai_review" checked={v.aiReview} onChange={(x) => set("aiReview", x)} describedBy="ai_review-hint" />
               </Row>
             </Section>
+            {p.enrichment}
 
             {/* On GitHub */}
-            <Section id="on-github" status={statusOf("on-github")} title="On GitHub" description="The Riffle check run is always posted, neutral. The comment is optional.">
+            <Section id="on-github" status={statusOf("on-github")} title="On GitHub" description="The Riffle check run is posted, always neutral, unless the mode is Shadow or Off. The comment is optional.">
               <input type="hidden" name="pr_comment_shown" value="1" />
               <Row
                 label="Comment on pull requests"

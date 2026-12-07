@@ -1,5 +1,8 @@
-The LLM writes only the optional AI summary on the PR page. It is never on
-the scoring path, and Riffle ranks every pull request with no LLM at all.
+The explainer's LLM writes only the optional AI summary on the PR page.
+Riffle ranks every pull request with no LLM at all. Separately, an account may
+opt in to external enrichment, where the pr-miner asks an LLM (Riffle's hosted
+one on Gonka, or the account's own endpoint) for the miner's flags; see the
+pr-miner page. A failed answer never blocks scoring.
 
 ## Supported providers
 
@@ -32,7 +35,7 @@ lines redacted. See [Explanations](/docs/concepts/explanations).
 ## Turning it off
 
 It is off by default. Any one of these keeps it off: the explainer not
-running, `LLM_ENABLED` not `true`, or the installation's "AI summary" off on
+running, `LLM_ENABLED` not `true`, or the installation's "Ask AI button on PR pages" setting off on
 the Settings page. With it off, the PR page still shows the reasons and a
 sentence built from the numbers.
 

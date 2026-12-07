@@ -19,6 +19,7 @@ import {
   EmptyState,
   SELECT,
   LineDelta,
+  ModeNotice,
   LINK,
   Notice,
   OutcomeBar,
@@ -35,12 +36,13 @@ import {
 import type { Attribution } from "@/lib/attribution";
 import { BASE_PATH, requireInstallation } from "@/lib/auth";
 import { attributionsFor } from "@/lib/explanations";
-import { config, installUrl } from "@/lib/github";
+import { config, installUrl, manageUrl } from "@/lib/github";
 import { stage } from "@/lib/onboarding";
 import { prMeta, prTitles, SEARCH_LIMIT, type CiRollup, type PrMeta } from "@/lib/pulls";
 import { openQueue, overview, PLAN_LABEL, QUEUE_DAYS, rankedRepos, type Overview } from "@/lib/queries";
 import { BANDS, matches, needsText, paginate, parsePage, parseQuery, parseView, regroup, selectView, viewQuery, type QueueEntry, type QueueStatus } from "@/lib/queue-view";
 import { BAND_LABEL, buildQueue, isRanked, MODE_LABEL, type Queue, type RankBand, type Score } from "@/lib/ranking";
+import { readMode } from "@/lib/settings";
 
 export async function generateMetadata() {
   return { title: "Queue" };
@@ -61,6 +63,7 @@ export default async function QueuePage({
 
   let info: Overview;
   let queue: Queue = { ranked: [], unranked: [] };
+  const mode = readMode(id); // never rejects: a failed read shows no notice
   try {
     info = await overview(id);
     if (stage(info) !== "registering") queue = buildQueue(await openQueue(id));
@@ -74,11 +77,11 @@ export default async function QueuePage({
   }
 
   const s = stage(info);
+  const riffleMode = await mode;
   const ranked = rankedRepos(info);
   const all = [...queue.ranked.flatMap((g) => g.items), ...queue.unranked];
   const total = all.length;
-  const github = config().githubUrl;
-  const settings = `${github}/${installation.account_type === "User" ? "settings" : `organizations/${installation.account_login}/settings`}/installations/${id}`;
+  const settings = manageUrl(config(), installation);
 
   // Views: ranked PRs (in rank order) and unranked ones (newest first) never share a list. Within a view, repo
   // (and in the ranked view, band) narrow it, and rank positions are counted within them.
@@ -170,6 +173,8 @@ export default async function QueuePage({
         </dl>
       )}
 
+      {s !== "registering" && <ModeNotice mode={riffleMode} settingsHref={`${BASE_PATH}/i/${id}/settings#general`} />}
+
       {s === "registering" && (
         <Notice title="Setting up" tone="progress">
           <p>
@@ -198,8 +203,8 @@ export default async function QueuePage({
       {s === "deleting" && (
         <Notice title="The App was uninstalled" tone="alert">
           <p>
-            This account&apos;s data is deleted 30 days after the uninstall. Installing the App again before then keeps
-            it.
+            This account&apos;s data is deleted 30 days after the uninstall. Installing the App again starts a new,
+            empty installation; repository models are kept for the same account.
           </p>
           {installUrl(config()) && <ButtonLink href={installUrl(config()) as string}>Install again</ButtonLink>}
         </Notice>

@@ -41,8 +41,9 @@ module "identity" {
       subscribes  = ["explainer-score-results"]
       # The Anthropic key, and the App key for the PR's title and diff. The reasons themselves are
       # written by the scorer; the explainer fills in only explanations.llm_* (ADR 0034).
-      secrets  = ["anthropic-api-key", "github-app-private-key"]
-      database = true
+      secrets    = ["anthropic-api-key", "github-app-private-key"]
+      database   = true
+      tenant_kek = true # decrypts an account's own LLM endpoint key (tenant_secrets) for its Ask AI
     }
     app-github = {
       namespace   = "riffle-serving"
@@ -56,6 +57,8 @@ module "identity" {
       description = "Ranked-queue web page for reviewers"
       secrets     = ["github-app-client-secret", "dashboard-session-key", "redis-auth"]
       database    = true
+      # stores an account's own LLM endpoint key in tenant_secrets (external enrichment); cannot decrypt it
+      tenant_kek_encrypt = true
     }
 
     # ---- riffle-workers: background work ----
@@ -65,8 +68,10 @@ module "identity" {
       subscribes  = ["pr-miner-pr-events"]
       publishes   = ["pr-features"]
       buckets     = { snapshots = "roles/storage.objectUser" } # repo copies and the history store
-      secrets     = ["github-app-private-key"]                 # reads the PR as the GitHub App
-      tenant_kek  = true
+      # reads the PR as the GitHub App; gonka-* for opted-in accounts' hosted LLM
+      secrets    = ["github-app-private-key", "gonka-private-key", "gonka-address"]
+      tenant_kek = true # decrypts an account's own LLM endpoint key (tenant_secrets)
+      database   = true # reads each account's enrichment opt-in (tenant_settings) and tenant_secrets
     }
     outcome-labeler = {
       namespace   = "riffle-workers"
@@ -94,6 +99,15 @@ module "identity" {
       secrets    = ["github-app-private-key"]
       tenant_kek = true # wraps each new tenant's data key
       database   = true
+    }
+    tenant-purge = {
+      namespace   = "riffle-workers"
+      description = "Deletes uninstalled tenants' data after 30 days"
+      buckets = {
+        score-log = "roles/storage.objectUser" # deletes score_log/tenant=<id>/
+        snapshots = "roles/storage.objectUser" # deletes pr-miner-history/<id>/
+      }
+      database = true # Postgres login with riffle_tenant_purge only (db-migrate/grants.sql), never riffle_app
     }
     # The on-demand proxy pod people connect through (infra/k8s/tools/db-proxy.yaml): may open a
     # connection to the instance, has no database login, so each person logs in as themselves.

@@ -14,6 +14,11 @@ pr-features ─► scorer ─┬─ mined_prs (Postgres)  the repo's earlier PRs
                        └─► score-results, score-log
 ```
 
+The repo's org_config `mode` (Settings, General, merged with the org's and the repo's `.github/riffle.yml` like the
+ranking settings, cached a minute) is carried on every `ScoreResult` as `mode`. `shadow` scores, stores and logs
+exactly as `active`; only app-github reads it, and posts nothing. `off` stores and publishes the PR unranked with
+`mode_off` (still listed). Settings that cannot be read, or are invalid, give `active`: today's behaviour.
+
 Invariants:
 - **Same model code and inputs as training.** The 30 history features come from
   `pipelines/training/outcome_features.py`, the file the training image uses. The model-running

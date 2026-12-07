@@ -47,11 +47,11 @@ APP_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:5432/postgres bun test 
 | `GITHUB_CLIENT_SECRET` | required | The GitHub App's OAuth client secret |
 | `SESSION_KEY` | required | At least 32 characters; seals the session cookie (AES-256-GCM) |
 | `APP_BASE_URL` | `http://localhost:3000/app` outside production; required in production | Public address of the dashboard, e.g. `https://riffle.example.com/app` |
-| `GITHUB_APP_SLUG` | empty | The App's URL name, for the "Install the App" link and to find Riffle's own check run |
+| `GITHUB_APP_SLUG` | empty | The App's URL name, for the "Install the App" and "Manage repositories on GitHub" links (the App's install page, which org members who are not owners can open too; unset, the latter falls back to the installation's settings page) and to find Riffle's own check run |
 | `GITHUB_URL` | `https://github.com` | GitHub web address (GitHub Enterprise: your host) |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub API address |
 | `LOKI_URL` | unset | Loki for the PR page's activity panel, e.g. `http://loki.observability.svc:3100`; unset shows "activity unavailable" |
-| `EXPLAINER_URL` | unset | The explainer, e.g. `http://explainer.riffle-serving.svc.cluster.local:8080`; unset hides "Ask AI" |
+| `EXPLAINER_URL` | unset | The explainer, e.g. `http://explainer.riffle-serving.svc.cluster.local:8080`; unset still shows "Ask AI" (once the installation opts in), and a click says the AI summary is not set up |
 | `EXPLAINER_TIMEOUT_SECONDS` | `120` | How long "Ask AI" waits for the explainer |
 | `DB_HOST` | `127.0.0.1` | Postgres host (dashboard and worker) |
 | `DB_PORT` | `5432` | Postgres port |

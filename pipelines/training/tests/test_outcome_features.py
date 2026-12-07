@@ -120,3 +120,41 @@ def test_training_rows_keep_each_repos_class_mix():
     assert np.allclose(t["scored"], t["weighted"])        # reweighted exact rows stand in for every scored row
     w = OF.repo_weights(d["repo"])
     assert np.isclose(w.mean(), 1.0) and w.min() > 0
+
+
+def _rules_rows():
+    return pd.DataFrame({
+        "touches_dep_manifest": [False, True, True, None, False],
+        "osv_vulns_introduced": [None, None, 2, None, 1], "osv_vulns_fixed": [None, 1, 0, None, None],
+        "vuln_has_fix_available": [None, None, True, None, True],
+        "osv_ghsa_disagreement": [None, None, False, None, None],
+        "ghsa_max_severity_introduced": [None, None, "high", None, None],
+        "semgrep_findings_new": [3, 0, 1, None, 0], "semantic_risk_1to5": [4, 2, 3, 1, 2], "change_intent": "fix",
+        "llm_model": ["haiku", "claude-haiku-5-5", "claude-haiku-5-5", None, "claude-haiku-5-5"]})
+
+
+def test_input_rules_full():
+    """Semgrep nulled; OSV 0 only where no manifest was touched; a failed manifest lookup stays null."""
+    d = OF.input_rules(_rules_rows())
+    assert d[list(OF.SEMGREP_INPUTS)].isna().all().all()
+    assert d["osv_vulns_introduced"][0] == 0 and pd.isna(d["osv_vulns_introduced"][1])
+    assert d["osv_vulns_introduced"][2] == 2 and d["osv_vulns_fixed"][1] == 1
+    assert d["vuln_has_fix_available"][0] == 0 and d["osv_ghsa_disagreement"][0] == 0
+    assert pd.isna(d["osv_vulns_introduced"][3])                 # manifest unknown: stays unknown
+    assert pd.isna(d["ghsa_max_severity_introduced"][0])         # not in the 0 rule
+    assert d["semantic_risk_1to5"].tolist() == [4, 2, 3, 1, 2]
+    assert d["osv_vulns_introduced"][4] == 1 and d["vuln_has_fix_available"][4] == 1   # lockfile answer kept
+    # numbers stay numbers (an object column would be read as yes/no by the encoder)
+    assert all(d[c].dtype == float for c in OF.OSV_ZERO_WITHOUT_MANIFEST)
+
+
+def test_input_rules_reference_and_gitonly():
+    d = OF.input_rules(_rules_rows(), llm_reference="claude-haiku-5-5")
+    assert pd.isna(d["semantic_risk_1to5"][0]) and pd.isna(d["change_intent"][0])
+    assert d["semantic_risk_1to5"][1] == 2 and d["semantic_risk_1to5"][3] == 1    # no llm_model: kept
+    assert OF.build_features(_toy(200))["c_llm_ran"].sum() > 0
+    g = OF.input_rules(_rules_rows(), "gitonly")
+    assert g[list(OF.LLM_INPUTS) + list(OF.OSV_INPUTS)].isna().all().all()
+    built = OF.build_features(OF.input_rules(_toy(200), "gitonly"))
+    assert (built["c_llm_ran"] == 0).all() and built["c_llm_flags"].isna().all()
+    assert set(OF.OSV_INPUTS + OF.SEMGREP_INPUTS) <= set(OF.MINER_FEATURES)

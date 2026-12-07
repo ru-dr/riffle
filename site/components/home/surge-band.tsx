@@ -5,26 +5,25 @@ import { SURGE } from "./data";
 import { H3, StatusTag } from "./sections";
 import { T } from "./tokens";
 
-// The volume problem, built to voidzero's "Trusted by millions" band: a
-// heading, then a figure beside a chart, then three cells. Their chart is a
-// canvas filling its whole 5:3.5 cell edge to edge — one thick line over a
-// soft fill, no dots, no axis, a project dropdown top left and the date span
-// in mono at the bottom corners. This draws the same thing in SVG.
+// The volume problem: a heading, then a figure beside a chart, then three
+// cells. The chart fills its whole 5:3.5 cell edge to edge in SVG — one thick
+// line over a soft fill, no dots, no axis, the date span in mono at the
+// bottom corners.
 //
 // Every number is GitHub's own published data and is tagged "reported", so
 // none of it reads as Riffle's measurement.
 
 const GREEN = "#00b442";
-// The plot in viewBox units (1000 x 700, the cell's 5:3.5). Measured off
-// voidzero's at 1440: the fill's floor sits 84% down the cell, with the
-// date labels on plain white beneath it, and the peak 5% from the top.
+// The plot in viewBox units (1000 x 700, the cell's 5:3.5): the fill's floor
+// sits 84% down the cell, with the date labels on plain white beneath it,
+// and the peak 5% from the top.
 const VW = 1000;
 const VH = 700;
 const FLOOR = 588;
 const PEAK = 38;
 
 // Each series fills the chart edge to edge over its own range: first period
-// at the left edge, latest at the right, as voidzero's does. The labels
+// at the left edge, latest at the right. The labels
 // under it name that range.
 function shape(s: { values: readonly number[] }) {
   const n = s.values.length;
@@ -76,7 +75,7 @@ export function SurgeBand() {
 
   return (
     // No top rule: coming out of the dark block the page goes straight into
-    // this heading, and the first rule sits beneath it — as the reference does.
+    // this heading, and the first rule sits beneath it.
     <section className="rf-wrapper">
       <div className="px-6 pt-10 pb-10 md:px-10 md:pt-14">
         <h3 data-anim="rise" className={`${H3} max-w-[36rem]`}>

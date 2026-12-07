@@ -17,7 +17,8 @@ sequenceDiagram
   GitHub->>intake: pull_request webhook
   intake->>intake: verify, dedupe
   intake-->>GitHub: 200
-  intake->>scorer: PrEvent
+  intake->>pr-miner: PrEvent
+  pr-miner->>scorer: PrFeatures
 ```
 ````
 
@@ -29,7 +30,8 @@ sequenceDiagram
   GitHub->>intake: pull_request webhook
   intake->>intake: verify, dedupe
   intake-->>GitHub: 200
-  intake->>scorer: PrEvent
+  intake->>pr-miner: PrEvent
+  pr-miner->>scorer: PrFeatures
 ```
 
 ## Supported diagram types

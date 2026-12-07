@@ -51,6 +51,8 @@ spec:
           MODEL_NAME: riffle-outcome-setup-g
           MODEL_ALIAS: champion
           MODEL_VARIANT: new_repos
+          # PRs without external enrichment (or whose LLM call failed) score with the git-only model
+          MODEL_NAME_GITONLY: riffle-outcome-setup-g-gitonly
           WORKERS: '16'
           TENANT_MAX_IN_FLIGHT: '4'
         # The model (one variant, three seeds) and the pandas, LightGBM and XGBoost runtimes.

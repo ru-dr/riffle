@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { canSee, safeNext, sameState, seal, unseal, type Session } from "../lib/session";
-import { authorizeUrl, config, userInstallations } from "../lib/github";
+import { authorizeUrl, config, manageUrl, userInstallations } from "../lib/github";
 
 const KEY = "k".repeat(40);
 const session: Session = {
@@ -56,7 +56,7 @@ describe("session cookie", () => {
 });
 
 describe("GitHub", () => {
-  const c = { ...config({} as NodeJS.ProcessEnv), clientId: "Iv1.abc", baseUrl: "https://riffle.example/app" };
+  const c = { ...config({} as unknown as NodeJS.ProcessEnv), clientId: "Iv1.abc", baseUrl: "https://riffle.example/app" };
 
   test("the authorize URL carries the client id, callback and state", () => {
     const u = new URL(authorizeUrl(c, "st"));
@@ -85,5 +85,27 @@ describe("GitHub", () => {
     expect(got).toHaveLength(103);
     expect(got[0]).toMatchObject({ id: "1", account_type: "User" });
     expect(typeof got[50].id).toBe("string");
+  });
+});
+
+describe("manage repositories link", () => {
+  const org = { id: "48213", account_login: "acme-corp", account_type: "Organization" as const };
+  const user = { id: "7", account_login: "octocat", account_type: "User" as const };
+
+  test("goes to the App's install page, which works for org members who are not owners", () => {
+    const c = config({ GITHUB_APP_SLUG: "riffle-acme" } as unknown as NodeJS.ProcessEnv);
+    expect(manageUrl(c, org)).toBe("https://github.com/apps/riffle-acme/installations/new");
+    expect(manageUrl(c, user)).toBe("https://github.com/apps/riffle-acme/installations/new");
+  });
+
+  test("honours GitHub Enterprise's URL", () => {
+    const c = config({ GITHUB_APP_SLUG: "riffle", GITHUB_URL: "https://ghe.example.com/" } as unknown as NodeJS.ProcessEnv);
+    expect(manageUrl(c, org)).toBe("https://ghe.example.com/apps/riffle/installations/new");
+  });
+
+  test("without a slug, falls back to the installation's settings page", () => {
+    const c = config({} as unknown as NodeJS.ProcessEnv);
+    expect(manageUrl(c, org)).toBe("https://github.com/organizations/acme-corp/settings/installations/48213");
+    expect(manageUrl(c, user)).toBe("https://github.com/settings/installations/7");
   });
 });

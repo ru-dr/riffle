@@ -41,8 +41,7 @@ const EASE = "cubic-bezier(.45,0,.2,1)";
 // underneath it.
 const VH = 540;
 // Leader lines run from LEAD to the slab; pills sit 6 units short of it.
-// 150 puts the pills ~300px from the stack centre at 1440, where
-// voidzero's sit.
+// 150 puts the pills ~300px from the stack centre at 1440.
 const LEAD = 150;
 
 
@@ -108,9 +107,8 @@ function lowerHalf(cx: number, y: number, w: number, r: number): Pt[] {
 
 // One slab. Its three looks — solid (ink outline, white faces), ghost (grey
 // dotted outline, no fill) and live (textured sides and outline) — are drawn
-// as separate layers and crossfaded. Swapping a fill or a dash pattern
-// cannot transition, so a slab that changed look by swapping attributes
-// snapped from one to the next; opacity eases.
+// as separate layers and crossfaded: a fill or a dash pattern cannot
+// transition, opacity can.
 function Box({
   y,
   w,
@@ -162,7 +160,7 @@ function Box({
 export function Stack() {
   // Warm the cache before the walk needs it. Each slab's texture is only
   // requested the first time that layer goes live, so the first lift of
-  // each layer used to flash untextured; and the pills' marks come from
+  // each layer would flash untextured; and the pills' marks come from
   // logo.dev over a cold connection. React hoists these into <head>.
   for (const l of LAYERS) preload(l.art, { as: "image", fetchPriority: "low" });
   preconnect("https://img.logo.dev", { crossOrigin: "anonymous" });
@@ -332,7 +330,7 @@ export function Stack() {
                     tex={`url(#tex-${l.key})`}
                     live={live}
                     // Only the layers lifted above the live one turn to
-                    // wireframe; those beneath stay solid, as voidzero's do.
+                    // wireframe; those beneath stay solid.
                     ghost={i < active}
                   />
                   <text
@@ -363,8 +361,8 @@ export function Stack() {
         const src = l.domain ? logoUrl(l.domain, { size: 32 }) : null;
         return (
           // Each pill rides a full-size layer that translates by the lift, in
-          // percent of its own (= the drawing's) height. Moving it with `top`
-          // cost a layout on every frame of every lift; a transform does not.
+          // percent of its own (= the drawing's) height: a transform, not
+          // `top`, so a lift costs no layout.
           <div
             key={l.key}
             aria-hidden={!live}
@@ -411,7 +409,6 @@ export function Stack() {
                 style={{ backgroundImage: `url(${l.art})`, opacity: live ? 1 : 0 }}
               />
               {src ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={src}
                   alt=""
@@ -456,7 +453,6 @@ export function Stack() {
         >
           <span aria-hidden="true" className="rf-pill-ring" style={{ backgroundImage: `url(${LAYERS[active].art})` }} />
           {LAYERS[active].domain && logoUrl(LAYERS[active].domain!, { size: 32 }) ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img src={logoUrl(LAYERS[active].domain!, { size: 32 })!} alt="" width={12} height={12} className="rf-pill-mark rounded-[2px]" />
           ) : (
             <svg viewBox="0 0 24 24" width={12} height={12} className="rf-pill-mark" fill="#ffffff" aria-hidden="true">

@@ -3,6 +3,9 @@
 The optional AI summary of a score's reasons (ADR 0034), **written only when someone asks for it**
 (ADR 0038). **Off by default.**
 
+The summary gives no verdict on the PR: an answer that calls it "safe to merge", "low risk", "harmless" or says
+"approve" is not stored. The prompt gives the PR's band (`score_results.rank_band`), and the summary opens with it.
+
 The reasons themselves are not made here: the scorer writes each ranked score's top SHAP reasons,
 in plain words, to the `explanations` table right after the score is out
 (`services/scorer/scorer/explain.py`). The dashboard shows them whether or not this service runs.
@@ -38,6 +41,15 @@ Invariants:
   `**/*.key`, `**/*secret*`) are left out whole, and lines that look like secrets (private keys,
   GitHub and cloud tokens, `password=`/`token=`/`api_key=` assignments) are redacted. If GitHub
   cannot be read, only the reasons are sent.
+
+## An account's own endpoint
+
+An account that chose its own OpenAI-compatible endpoint in Settings > AI enrichment (org_rules
+`model.enrichment`, `llm_provider: own`) gets its Ask AI summaries from that endpoint and model, with its key from
+`tenant_secrets` decrypted with KMS per request (the explainer's service account may decrypt the tenant KEK). Other
+accounts use the model set below. When an account chose its own endpoint but it cannot be used (no key stored, KMS
+refused), there is no summary: its diffs never go to another model instead. The deployment must still have the
+explainer turned on (`LLM_ENABLED=true` and a model below).
 
 ## `POST /explain`
 

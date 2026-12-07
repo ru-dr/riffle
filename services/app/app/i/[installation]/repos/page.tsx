@@ -7,7 +7,7 @@ import { button, EmptyState, LINK, Notice, Tag, When, type Tone } from "@/compon
 import { requireInstallation } from "@/lib/auth";
 import { backfillLabel, type BackfillTone, type RepoBackfill } from "@/lib/backfill";
 import { modelShort } from "@/lib/explain";
-import { config } from "@/lib/github";
+import { config, manageUrl } from "@/lib/github";
 import { fmt, nextRetrain, STATUS_TEXT, type HealthStatus, type RepoModelStatus } from "@/lib/model-settings";
 import { readModelPage, withManualRetrains, type GlobalModelStatus, type ModelPage } from "@/lib/model-status";
 import { repoBackfills, repoSummaries, tenantPlan, type Plan, type RepoSummary } from "@/lib/queries";
@@ -84,8 +84,7 @@ export default async function ReposPage({ params }: { params: Promise<{ installa
     );
   }
 
-  const github = c.githubUrl;
-  const settings = `${github}/${installation.account_type === "User" ? "settings" : `organizations/${installation.account_login}/settings`}/installations/${id}`;
+  const settings = manageUrl(c, installation);
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
   const repoModels = plan?.repo_model ?? false;

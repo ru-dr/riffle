@@ -155,3 +155,61 @@ def test_build_worker_is_off_without_the_flag_and_the_key(monkeypatch):
     assert build_worker({"ANTHROPIC_API_KEY": "k"}).enabled is False          # no flag
     assert build_worker({"LLM_ENABLED": "true", "LLM_PROVIDER": "openai_compatible"}).enabled is False  # no base url
     assert build_worker({"LLM_PROVIDER": "openai_compatible", "LLM_BASE_URL": "http://x"}).enabled is False
+
+
+# --- An account's own endpoint (Settings > AI enrichment) -----------------------------------------------------------
+
+from explainer import store as store_mod  # noqa: E402
+
+
+class OwnStore(FakeStore):
+    def __init__(self, own=None, fail=False, **kw):
+        super().__init__(**kw)
+        self.own, self.fail = own, fail
+
+    def own_llm(self, tenant_id):
+        if self.fail:
+            raise LookupError("no key")
+        return self.own
+
+
+def own_worker(store, default=None):
+    made = []
+
+    def client(own, timeout):
+        made.append((own, timeout))
+        return FakeLLM(llm.Summary("Own words.", ["Check it"], own.model))
+    w = worker.Worker(store=store, llm=default or FakeLLM(), enabled=True, own_client=client, own_timeout=12.0)
+    return w, made
+
+
+def test_an_account_with_its_own_endpoint_is_summarised_by_it(record):
+    own = store_mod.OwnLLM("https://llm.example/v1", "acme-model", "sk-secret")
+    w, made = own_worker(OwnStore(own=own, record=record), default=(default := FakeLLM()))
+    out = w.explain("t1", record["delivery_id"])
+    assert out.result == "summarised" and out.summary["model"] == "acme-model"
+    assert made == [(own, 12.0)] and default.calls == []
+
+
+def test_without_its_own_endpoint_the_installation_model_answers(record):
+    w, made = own_worker(OwnStore(own=None, record=record), default=(default := FakeLLM()))
+    assert w.explain("t1", record["delivery_id"]).result == "summarised"
+    assert made == [] and len(default.calls) == 1
+
+
+def test_an_unusable_own_endpoint_never_falls_back_to_another_model(record):
+    w, made = own_worker(OwnStore(fail=True, record=record), default=(default := FakeLLM()))
+    assert w.explain("t1", record["delivery_id"]).result == "no_summary"
+    assert made == [] and default.calls == []
+
+
+def test_own_settings_needs_provider_endpoint_and_model():
+    rules = lambda **e: {"model": {"enrichment": e}}  # noqa: E731
+    assert store_mod.own_settings(rules(llm_provider="own", llm_endpoint=" https://x/v1 ", llm_model="m")) == ("https://x/v1", "m")
+    assert store_mod.own_settings(rules(llm_provider="hosted", llm_endpoint="https://x", llm_model="m")) is None
+    assert store_mod.own_settings(rules(llm_provider="own", llm_endpoint="", llm_model="m")) is None
+    assert store_mod.own_settings(None) is None and store_mod.own_settings({"model": "x"}) is None
+
+
+def test_the_key_is_never_in_the_repr():
+    assert "sk-secret" not in repr(store_mod.OwnLLM("https://x", "m", "sk-secret"))

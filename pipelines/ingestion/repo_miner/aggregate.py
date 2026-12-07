@@ -34,7 +34,7 @@ AGG_SPEC: dict[str, tuple[str, ...]] = {
     "file_top_author_share": ("max",),
     "file_minor_contributor_count": ("max",),
     "abandoned_lines_share": ("max",),
-    # line-level (Source 3)
+    # line-level
     "mod_line_age_days_min": ("min",),
     "mod_line_age_days_median": ("median",),
     "mod_lines_distinct_authors": ("max",),

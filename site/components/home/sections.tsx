@@ -5,9 +5,8 @@ import { FadeImg } from "./fade-img";
 import { logoUrl } from "./logo";
 import { T } from "./tokens";
 
-// Publishable logo.dev key. It is designed to sit in client-visible image
-// URLs, so NEXT_PUBLIC is correct here — but it is still read from the
-// environment rather than committed, so it can be rotated without a deploy.
+// Publishable logo.dev key, made for client-visible image URLs. It is
+// committed on purpose in site/.env.production; rotate it there.
 const LOGO_DEV_TOKEN = process.env.NEXT_PUBLIC_LOGO_DEV_TOKEN;
 import {
   FOOTER_LINKS,
@@ -24,8 +23,7 @@ import {
   type TokenKind,
 } from "./data";
 
-// Everything below the hero, each block built to the reference's own
-// markup: a bordered .wrapper per section, ticks where rules meet the
+// Everything below the hero: a bordered .wrapper per section, ticks where rules meet the
 // verticals, empty ruled spacers between blocks, and dark surfaces that
 // recolour those rules to nickel.
 
@@ -35,8 +33,7 @@ export const H3 =
   "font-geist text-[1.5rem] leading-[2rem] font-medium tracking-[-0.025em] text-balance md:text-[2.5rem] md:leading-[1.1]";
 const LABEL = "font-mono text-[12px] uppercase tracking-[0.05em]";
 
-/* Their empty ruled band between blocks: a rule with ticks and nothing in
-   it. It is what gives the page its measured, sectioned rhythm. */
+/* The empty ruled band between blocks: a rule with ticks and nothing in it. */
 export function Spacer({ dark = false }: { dark?: boolean }) {
   return (
     <section
@@ -48,7 +45,7 @@ export function Spacer({ dark = false }: { dark?: boolean }) {
   );
 }
 
-/* Their customer-logo carousel slot, holding the training corpus. */
+/* The training corpus carousel. */
 export function Provenance() {
   return (
     <section
@@ -65,7 +62,7 @@ export function Provenance() {
   );
 }
 
-/* Dark product block, to the reference's structure: a short label row with
+/* Dark product block: a short label row with
    the rule beneath it (no rule above — the block starts flush), a tall
    header band, then a rail with its own right border beside the rows. */
 // Language marks come from logo.dev by each language's home domain.
@@ -117,7 +114,6 @@ export function ServicesBlock() {
                   <span className="flex items-center gap-[3px] font-mono text-[15px]" style={{ color: T.darkGrey }}>
                     (
                     {logoUrl(LANG_DOMAIN[s.icon], { size: 40 }) && (
-                      // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={logoUrl(LANG_DOMAIN[s.icon], { size: 40 })!}
                         alt=""
@@ -265,7 +261,7 @@ function Artwork({
         backgroundPosition: "center",
       }}
     >
-      {/* Dual edge, as on the reference: the dark card has no border of its
+      {/* Dual edge: the dark card has no border of its
           own; around it runs a 1px transparent gap where the texture shows
           through; around that, a thin light rim with a soft glow. */}
       <div
@@ -318,9 +314,8 @@ export function StatusTag({ status }: { status: string }) {
 }
 
 export function StatsBand() {
-  // Top rule: it follows a ruled spacer now, not the dark block, and
-  // without the rule the spacer and this heading's padding ran together
-  // into one blank band.
+  // Top rule: it follows a ruled spacer, and without the rule the spacer and
+  // this heading's padding run together into one blank band.
   return (
     <section className="rf-wrapper rf-ticks border-t" style={{ borderColor: T.stroke }}>
       <div className="px-6 pt-10 pb-10 md:px-10 md:pt-14">
@@ -417,7 +412,7 @@ export function MissionPanel() {
           Learn more
         </a>
       </section>
-      {/* Their "backed by" row, holding the sources Riffle's approach cites.
+      {/* The "backed by" row, holding the sources Riffle's approach cites.
           Logos come from logo.dev when a publishable token is configured;
           without one each cell falls back to the name, so the row never
           renders broken images. Labelled as research, not backing, because
@@ -604,7 +599,7 @@ export function ContractsSection() {
   );
 }
 
-/* Resources: their 4/6 split. Left column is heading-plus-button over the
+/* Resources: a 4/6 split. Left column is heading-plus-button over the
    .filter() device; right column is the card row. */
 export function ResourcesGrid() {
   return (
@@ -670,7 +665,7 @@ export function ResourcesGrid() {
   );
 }
 
-/* Dark footer, to the reference's markup: one wrapper holding the CTA grid,
+/* Dark footer: one wrapper holding the CTA grid,
    the banner at a 6.4:1 aspect, and the link row; then a ticked wrapper for
    the copyright. Its screen-filling height comes from the padding (py-30
    around the CTA, pb-40 under the links), not from a viewport unit.
@@ -733,7 +728,6 @@ export function ClosingBlock() {
           data-anim="rise"
           className="relative flex aspect-[4] w-full items-center justify-center md:aspect-[6.4]"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/art/rays-purple.webp"
             alt=""

@@ -67,6 +67,12 @@ from the App:
 
 The check run's "Details" link opens the same dashboard page.
 
+## Shadow and off modes
+
+In [shadow or off mode](/docs/concepts/shadow-mode) Riffle posts nothing to
+GitHub: no check run and no comment. A check run or comment posted earlier in
+active mode is left as it is.
+
 ## Signing in
 
 The dashboard uses the App's own OAuth (a user-to-server token), so GitHub

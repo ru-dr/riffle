@@ -210,3 +210,21 @@ def test_comment_text_is_band_only():
     body = comments.render(RESULT)
     assert re.sub(r"<!--.*?-->", "", body).count("Review first") == 1
     assert "riffle:state review_first" in body
+
+
+# ---- shadow and off modes: no comment either, even with the comment turned on
+
+@pytest.mark.parametrize("res", [{**RESULT, "mode": "shadow"}, {**RESULT, "mode": "off"}, unranked("mode_off")],
+                         ids=["shadow", "off", "mode_off"])
+def test_shadow_and_off_post_no_comment(poster, fake, res):
+    assert handle(poster, res) in ("shadow", "off")
+    assert fake.comments.get(PR) is None and issue_calls(fake) == [] and fake.calls == []
+
+
+def test_switching_to_shadow_leaves_an_earlier_comment_as_it_is(poster, fake):
+    handle(poster, RESULT)
+    before = [dict(c) for c in fake.comments[PR]]
+    calls = len(fake.calls)
+    handle(poster, result(delivery_id="72d3162e-cc78-11e3-81ab-4c9367dc0959", rank_band="senior_recommended",
+                          head_sha="b" * 40, scored_at="2026-11-27T13:00:00Z", mode="shadow"))
+    assert len(fake.calls) == calls and fake.comments[PR] == before

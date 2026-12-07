@@ -13,6 +13,7 @@ old keys are mapped for exactly one major, then rejected.
 
 | Version | Date | Changes | Migration |
 | --- | --- | --- | --- |
+| 5.6 | 2026-12-07 | `model.enrichment` (ADR 0050, org only): `enabled` `false`, `llm_provider` `hosted` (or `own`), `llm_endpoint`, `llm_model`, `llm_timeout_seconds` `60`, `llm_max_concurrent` `2`. Opt-in external enrichment for live PRs; decides whether the enriched or the git-only model serves. An own endpoint's key is never here: it is in `tenant_secrets` | None. Files without the block keep enrichment off |
 | 5.5 | 2026-12-03 | `model.lifecycle` (ADR 0037): `retrain` (`enabled` `true`, `schedule` `weekly`, `min_new_outcomes` `200`, `on_drift` `true`), `promotion` (`max_skill_drop` `0.005`, `calibration_limit` `0.03`), `auto_rollback` (`enabled` `true`, `window_days` `14`, `min_outcomes` `200`, `max_skill_drop` `0.05`), `calibration.method` `none`. Read by `health.py`, `promote.py` and the trainer for a tenant's repo models | None. Files without the block get the defaults |
 | 5.4 | 2026-10-16 | `labels.merge_outcome` (ADR 0009): `enabled`, default `true`; `rework_grace_seconds`, `abandon_days`, `close_reason_classifier`, `stale_bot_logins`, `unwanted_labels`. A second target beside `label_bad` | None. Set `enabled: false` to mine `label_bad` only |
 | 5.3 | 2026-09-29 | `labels.target_sources`, default `revert`, `ci_fail`, `hotfix` (ADR 0002). Label weights apply to the per-repo layer only | None. Files without the key get the ADR 0002 target |
@@ -26,6 +27,7 @@ Earlier drafts (1–4) were never merged and need no migration.
 
 | Version | Date | Changes | Migration |
 | --- | --- | --- | --- |
+| 5.4 | 2026-12-07 | `mode` is read (ADR 0048): `shadow` scores and logs but posts nothing to GitHub; `off` stores PRs unranked with `mode_off`. Edited on the dashboard (Settings, General) and in `.github/riffle.yml` | None. The default, `active`, is today's behaviour |
 | 5.3 | 2026-12-07 | `pr_output.post_comment` defaults to `false` and means one band-only comment per PR, edited in place, never the score or reasons (ADR 0020); `pr_output.bands_with_comment` lists the bands that get it. Edited on the dashboard (Settings, On GitHub) and read by `app-github` | None. A stored `true` from 5.2 now turns the comment on |
 | 5.2 | 2026-12-07 | `monitoring.drift` (ADR 0037, org only): `enabled` `true`, `metric` `psi`, `threshold` `0.2`, `window_days` `7`, `reference_days` `90`, `min_prs` `50`, `notify` `dashboard`. Monitoring only; written to `model_health` | None. Files without the block get the defaults |
 | 5.1 | 2026-12-06 | `ranking.mode` (ADR 0019): `merge_first` (default) or `risk_first`; the custom formula is not built. `rank_bands.min_scored_prs`, default 20 (the scorer's former fixed minimum). An installation's own values are edited on the dashboard and stored in `tenant_settings` (migration `20261207000001`, ADR 0036); the scorer honours these two keys and `rank_bands.percentile`'s two fractions | None. Files without the keys get the defaults, which match 5.0's behaviour |
@@ -73,12 +75,14 @@ Earlier drafts (1–4) were never merged and need no migration.
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.1 | 2026-12-07 | Optional `enrichment` (the account's external enrichment was on) and `llm_status` (`off`, `skipped`, `empty`, `ok`, `fail`), ADR 0050. The scorer uses the git-only model when the PR was not enriched or the LLM call failed |
 | 1.0 | 2026-11-27 | One live PR as a `mined_dataset` row, from the pr-miner to the scorer (ADR 0027); `disabled_sources` lists the miner sources left off |
 
 ## `score_result.schema.json`
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.3 | 2026-12-07 | `unranked_reason` gains `mode_off`, and an optional `mode` (`active`, `shadow`, `off`) carries the repository's org_config mode; app-github posts nothing in `shadow` or `off` (ADR 0048). A result without `mode` is treated as `active` |
 | 1.2 | 2026-12-06 | `unranked_reason` gains `repo_disabled`: an admin turned the repository off on the dashboard's Settings page (`repos.enabled`, migration `20261207000001`, ADR 0036). The PR is still scored, stored and shown, without a rank. Consumers show it like any other unranked reason |
 | 1.1 | 2026-12-04 | `unranked_reason` gains `plan_limit`: the repo is outside the tenant's plan limit (free ranks the 5 earliest-added repos; migration `20261204000001`). Consumers show it like any other unranked reason |
 | 1.0 | 2026-11-27 | First schema file for what the scorer stores and publishes on `score-results`: the outcome probabilities, reasons and labels of setup G, `rank_score` with its `rank_mode` and band, `model_version` with `miner_version`, and the unranked reasons (`model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`). Replaces the root README's `risk_score` shape; `score_results` follows in migration `20261127000002` |
@@ -87,6 +91,7 @@ Earlier drafts (1–4) were never merged and need no migration.
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.3 | 2026-12-07 | `unranked_reason` gains `mode_off`, as in `score_result` 1.3 |
 | 1.2 | 2026-12-06 | `unranked_reason` gains `repo_disabled`, as in `score_result` 1.2 |
 | 1.1 | 2026-12-04 | `unranked_reason` gains `plan_limit`, as in `score_result` 1.1 |
 | 1.0 | 2026-11-27 | One row per score with the model's inputs, published on `score-log` after the score is stored (ADR 0024) |

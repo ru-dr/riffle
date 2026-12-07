@@ -1,34 +1,4 @@
-"""
-labels.py — the training targets (not inference features).
-
-For each merged PR the miner records WHEN each outcome happened, not just
-whether it happened inside a fixed window:
-  - days_to_revert:   days from merge to the first revert of this PR
-  - days_to_hotfix:   days from merge to the first hotfix/rollback commit
-                      touching the same files
-  - days_to_szz_fix:  days from merge to the earliest later fix commit that
-                      repaired a line this PR introduced (SZZ, needs --szz),
-                      bounded by szz_maturity_days
-Revert and hotfix are searched up to `label_lookahead_days` (90, the contract's
-max window). A null delay means "not observed by the observation cutoff".
-
-Booleans are kept for convenience, using the default windows:
-  label_revert = days_to_revert <= revert_window_days (30)
-  label_hotfix = days_to_hotfix <= hotfix_window_days (7)
-  label_szz_bug = any later fix found (within maturity window)
-  label_ci_fail = required CI failed on the merge commit — TRI-STATE:
-                  True (failed) / False (passed) / None (no CI verdict observed).
-                  None is NOT a pass; use `ci_observed` to filter.
-  label_bad = revert | ci_fail(observed True) | hotfix
-Observability columns let training drop or downweight immature / unobserved rows:
-  ci_observed            — a required-CI verdict existed on the merge commit
-  revert_window_closed   — the 30d revert window had fully elapsed by the cutoff
-  hotfix_window_closed   — the 7d hotfix window had fully elapsed by the cutoff
-  label_bad_observed     — every constituent of label_bad was fully observed
-  observed_through       — the cutoff up to which outcomes could be seen
-Each row also carries `mined_at`. Any other window is a training-time comparison
-on the days_to_* columns.
-"""
+"""Training targets for merged PRs (revert, hotfix, SZZ fix, CI), recorded as delays; null means not observed by the cutoff."""
 from __future__ import annotations
 
 import functools
@@ -411,33 +381,17 @@ def build_szz_index(repo: str, st: config.Settings,
                     relevant: set[str] | None = None) -> dict:
     """
     SZZ fix-tracing: {bug_introducing_sha: [(fix_sha, fix_time_iso), ...]}.
-    For every fix commit, blame the lines it modifies at the fix's parent to
-    find the commit that last touched them — that commit is bug-introducing.
-    Keeping the fix sha and time lets the label (a) exclude fixes made inside
-    the same PR and (b) record how long after merge the fix came. Cached per
-    repo. Each fix commit blames only its changed lines (-L), fix commits run
-    in a process pool (st.workers), and finished ones are checkpointed to
-    <cache>.partial.jsonl so a crash resumes. on_progress(done, total), if
-    given, is called as fix commits finish (for the TUI). Blame honors the run's
-    configure_blame() flags (-w/-M and optional ignore-revs), so formatting
-    sweeps and moves are less likely to be mis-blamed as bug-introducing.
-    Noisy by nature (~0.6 precision) — an additional, softer label.
+    For every fix commit, blame the lines it modifies at the fix's parent; the
+    commit that last touched them is bug-introducing. The fix sha and time let
+    the label exclude fixes inside the same PR and record the delay. Cached per
+    repo, checkpointed to <cache>.partial.jsonl, blamed in a process pool with
+    the run's configure_blame() flags. Noisy (~0.6 precision): a softer label.
+    A fix that only adds lines traces to nothing (an SZZ blind spot).
 
-    LIMITATION (unchanged): only deleted/modified lines are blamed, so a fix
-    that ONLY adds lines (e.g. a missing null-check) traces to nothing. This is
-    an inherent SZZ blind spot, documented for the label-coverage analysis.
-
-    relevant (commits; see szz_relevant_paths): when given, only files whose
-    history those commits touched are blamed. The index then holds every entry
-    for those commits exactly as a full build would, and may lack entries for
-    other commits, which no label reads. szz_delay only asks about the mined
-    PRs' commits, so passing them changes no label.
-
-    window (see szz_window): only fix commits dated inside it are blamed. The
-    labels come out identical (szz_delay can't count a fix outside it) for a
-    fraction of the blame work, since a mined PR set spans months, not the
-    repo's whole history. The cache records its window and is reused only when
-    it covers the one asked for; a cache from before windows covers everything.
+    relevant (see szz_relevant_paths) and window (see szz_window) narrow what
+    is blamed without changing any label: szz_delay only reads the mined PRs'
+    commits and fixes inside the window. The cache is reused only when its
+    window covers the one asked for; a cache without a window covers everything.
     """
     def _iso(d):
         return d.isoformat() if d else None
@@ -467,12 +421,8 @@ def build_szz_index(repo: str, st: config.Settings,
                 continue                      # no line here can blame to a relevant commit
         tasks.append((c.sha, c.parents[0], fix_time, paths))
 
-    # Crash-safe blame store: each (fix commit, path) result is appended to
-    # <cache>.blames.jsonl as it finishes, and a re-run blames only the pairs
-    # it doesn't have. A blame result depends only on the history and the
-    # blame settings, so the checkpoint's fingerprint leaves out the window and
-    # the relevant set: a resume whose PR selection or window moved still
-    # reuses every pair it can.
+    # Crash-safe blame store: each (fix commit, path) result is appended to <cache>.blames.jsonl and a
+    # re-run blames only the missing pairs. The fingerprint leaves out the window, so a moved window still reuses them.
     ckpt = (cache_path + BLAME_STORE_SUFFIX) if cache_path else None
     if cache_path and os.path.isfile(cache_path + ".partial.jsonl"):
         os.remove(cache_path + ".partial.jsonl")   # pre-5.1 per-commit checkpoint
@@ -518,7 +468,7 @@ def build_szz_index(repo: str, st: config.Settings,
         t0 = time.time()
         blame_calls = blame_fails = 0
         log_every = max(1, len(todo) // 100)        # a log line per 1%
-        emit_every = max(1, len(todo) // 1000)      # a TUI update per 0.1%
+        emit_every = max(1, len(todo) // 1000)      # a progress event per 0.1%
         ck = None
         if ckpt:
             os.makedirs(os.path.dirname(ckpt) or ".", exist_ok=True)

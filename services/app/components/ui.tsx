@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, CircleAlert, Info, LoaderCircle, type Lucide
 import { BASE_PATH } from "@/lib/base-path";
 import { REWORK_WEIGHT } from "@/lib/explain";
 import { BAND_LABEL, pct, UNRANKED_LABEL, type RankBand, type RankMode, type UnrankedReason } from "@/lib/ranking";
+import type { RiffleMode } from "@/lib/settings-model";
 
 /** Band colours mean urgency: red needs a senior reviewer, amber goes first, neutral is the rest. */
 const BAND_TONE: Record<RankBand, Tone> = {
@@ -62,14 +63,13 @@ export const SELECT =
   "h-control appearance-none truncate rounded-md border bg-bg bg-[length:14px] bg-[position:right_0.5rem_center] bg-no-repeat pl-2.5 pr-8 text-ui text-ink hover:border-nickel disabled:opacity-60 [background-image:var(--rf-chevron)]";
 export const FIELD = "h-control rounded-md border bg-bg px-2.5 text-ui text-ink placeholder:text-grey hover:border-nickel disabled:opacity-60";
 
-/** A segmented control: a recessed track whose chosen item is raised (aria-pressed, or aria-current on links). */
+export { Stepper, STEPPER_W } from "./stepper";
+
 /**
  * A segmented control: a track the height of every other control (h-control), holding h-6 segments; the chosen
  * one (aria-pressed, or aria-current on links) is washed with an inset ring. Add "inline-flex" for a row of
  * segments sized to their labels, or "grid grid-cols-N" for equal cells.
  */
-export { Stepper, STEPPER_W } from "./stepper";
-
 export const SEGMENTED = "h-control items-center gap-0.5 rounded-md border bg-bg p-[3px]";
 export const SEGMENT =
   "inline-flex h-6 items-center justify-center gap-1.5 whitespace-nowrap rounded-[5px] px-2.5 text-xs leading-none font-medium text-nickel transition-colors hover:bg-wash hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--color-stroke)] aria-[current=true]:bg-wash aria-[current=true]:text-ink aria-[current=true]:shadow-[inset_0_0_0_1px_var(--color-stroke)]";
@@ -253,6 +253,42 @@ export function Notice({
   );
 }
 
+/** What the account's mode means on the queue and PR pages; nothing when active. settingsHref: the Settings page. */
+export const MODE_NOTICE: Record<Exclude<RiffleMode, "active">, { title: string; body: string; tag: string }> = {
+  shadow: {
+    title: "Shadow mode: nothing is posted to GitHub",
+    body: "Riffle scores, ranks and learns from every pull request as usual and shows it all here, but posts no check run or comment on GitHub.",
+    tag: "Shadow: not posted to GitHub",
+  },
+  off: {
+    title: "Riffle is off for this account",
+    body: "New pull requests are listed unranked and nothing is posted to GitHub. Earlier ranks stay as they were.",
+    tag: "Riffle is off",
+  },
+};
+
+export function ModeNotice({ mode, settingsHref }: { mode: RiffleMode; settingsHref?: string }) {
+  if (mode === "active") return null;
+  const n = MODE_NOTICE[mode];
+  return (
+    <Notice title={n.title} tone={mode === "off" ? "neutral" : "progress"}>
+      <p>{n.body}</p>
+      {settingsHref && <ButtonLink href={settingsHref}>Change in Settings</ButtonLink>}
+    </Notice>
+  );
+}
+
+/** The same, as a tag for a header. */
+export function ModeTag({ mode }: { mode: RiffleMode }) {
+  if (mode === "active") return null;
+  const n = MODE_NOTICE[mode];
+  return (
+    <span title={n.title} className={`${TAG} ${mode === "off" ? "bg-wash text-nickel" : "bg-accent-wash text-accent"}`}>
+      {n.tag}
+    </span>
+  );
+}
+
 export function When({ at, now = new Date() }: { at: Date; now?: Date }) {
   return (
     <time dateTime={at.toISOString()} title={at.toISOString().replace("T", " ").slice(0, 19) + " UTC"}>
@@ -289,7 +325,6 @@ export function artFor(key: string): string {
 /** An account's avatar: GitHub's picture, else (with artKey) a piece of the site art, else a blank disc. */
 export function AccountAvatar({ src, artKey, size = 20 }: { src?: string | null; artKey: string; size?: number }) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- a small avatar; no optimisation needed
     <img
       src={src || artFor(artKey)}
       alt=""
@@ -303,7 +338,6 @@ export function AccountAvatar({ src, artKey, size = 20 }: { src?: string | null;
 
 export function Avatar({ src, alt = "", size = 20 }: { src?: string | null; alt?: string; size?: number }) {
   return src ? (
-    // eslint-disable-next-line @next/next/no-img-element -- a small avatar from GitHub; no optimisation needed
     <img src={src} alt={alt} width={size} height={size} className="shrink-0 rounded-full bg-wash" style={{ width: size, height: size }} />
   ) : (
     <span className="inline-block shrink-0 rounded-full bg-wash" style={{ width: size, height: size }} aria-hidden />

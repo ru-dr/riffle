@@ -12,6 +12,7 @@ GRANT riffle_app TO "riffle-staging-app-dashboard@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-outcome-labeler@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-tenant-workflow@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-scorelog-writer@riffle-infra-platform.iam";
+GRANT riffle_app TO "riffle-staging-pr-miner@riffle-infra-platform.iam";  -- enrichment opt-in and tenant_secrets
 GRANT riffle_app TO "riffle-staging-retrain@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-trainer@riffle-infra-platform.iam";
 -- The daily model-health job (retrain) and the retrain job (trainer) visit every active tenant in turn (ADR 0037):
@@ -33,6 +34,11 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'riffle-staging-explainer@riffle-infra-platform.iam') THEN
     GRANT riffle_app TO "riffle-staging-explainer@riffle-infra-platform.iam";
+  END IF;
+  -- The purge's user (a newer service account) has riffle_tenant_purge only: no riffle_app, so no tenant's data
+  -- beyond what that role's policies allow.
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'riffle-staging-tenant-purge@riffle-infra-platform.iam') THEN
+    GRANT riffle_tenant_purge TO "riffle-staging-tenant-purge@riffle-infra-platform.iam";
   END IF;
 END
 $$;

@@ -9,7 +9,7 @@ Generated from the schemas by `gen_reference.py`. Do not edit by hand.
 
 ## Rules (`org_rules.schema.json`)
 
-**Version:** 5.5
+**Version:** 5.6
 
 How an organisation manages its code, as flat typed rules (kind + match + value). Orgs may write any number of rules, but the compiler always reduces them to the fixed column set in x-riffle-model-columns. Undeclared means null, never 0. Adding a column is a schema version bump, a retrain, and a decision record. Rules are read point-in-time from git history of the rules file, and the compiled hash is pinned into model_version. Read from the default branch only; an invalid file keeps the last valid compiled rules and posts a notice. Org file: riffle/rules.yml in the org's .github repo. Repo file: .github/riffle/rules.yml, appended after org rules and limited to that repo.
 
@@ -383,6 +383,12 @@ Stacked PR tooling, so a stack is understood as related changes.
 | `model.lifecycle.auto_rollback.min_outcomes` | integer 30–100000 | `200` |  | Scored PRs with a known outcome needed before live skill is trusted; fewer is not enough data, never a pass or a fail |
 | `model.lifecycle.auto_rollback.max_skill_drop` | number 0–1 | `0.05` |  | Rolled back when live skill is below the version's validation skill by more than this |
 | `model.lifecycle.calibration.method` | `none`, `isotonic`, `platt` | `"none"` |  | none keeps the model's own calibration; isotonic or platt add a map per outcome, renormalised to sum to 1 |
+| `model.enrichment.enabled` | boolean | `false` | org only | true sends each in-scope PR's diff to the LLM and its dependency changes to OSV.dev |
+| `model.enrichment.llm_provider` | `hosted`, `own` | `"hosted"` | org only | hosted: Riffle's LLM (Gonka); own: the account's OpenAI-compatible endpoint and key |
+| `model.enrichment.llm_endpoint` | string or null (uri) | `null` | org only | own: the endpoint's base URL, e.g. https://api.example.com/v1 |
+| `model.enrichment.llm_model` | string or null | `null` | org only | own: the model name the endpoint expects |
+| `model.enrichment.llm_timeout_seconds` | integer 5–600 | `60` | org only | Longest wait for one LLM answer; then the row is published without it |
+| `model.enrichment.llm_max_concurrent` | integer 1–16 | `2` | org only | Most LLM calls in flight for this account |
 
 ### Declared model columns
 
@@ -410,7 +416,7 @@ Every rule compiles to these fixed columns. `null` when undeclared.
 
 ## Settings (`org_config.schema.json`)
 
-**Version:** 5.3
+**Version:** 5.4
 
 How the app behaves. Settings never change what the model sees or learns; those live in contracts/org_rules.schema.json and are pinned into model_version. Files: .github/riffle.yml in the org's .github repo (org defaults) and in each repo. Loading: built-in defaults, then org file, then repo file (repo wins), then organization.locked_keys restored from the org file. Files are read from the default branch only, so a PR cannot change the settings it is judged by. An invalid file never stops Riffle: the last valid settings stay in force and one neutral notice is posted. Arrays replace unless marked x-riffle-merge: union. Keys marked x-riffle-org-only are ignored in repo files. Every key has a default, so a file with only schema_version is valid.
 
@@ -424,7 +430,7 @@ How the app behaves. Settings never change what the model sees or learns; those 
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
-| `mode` | `active`, `shadow`, `off` | `"active"` |  | shadow scores, learns and logs but posts nothing |
+| `mode` | `active`, `shadow`, `off` | `"active"` |  | active: ranks and posts to GitHub. shadow scores, learns and logs but posts nothing: the check run and comment are skipped, the dashboard still shows every rank. off: PRs are stored unranked (unranked_reason mode_off), still listed, and nothing is posted. Never a model input |
 
 ### `organization`
 
@@ -1459,7 +1465,7 @@ What intake publishes on the pr-events topic (riffle-<environment>-pr-events in 
 
 ## PR features (`pr_features.schema.json`)
 
-**Version:** 1.0
+**Version:** 1.1
 
 What the pr-miner publishes on the pr-features topic (riffle-<environment>-pr-features in GCP) and the scorer consumes: one pull request as the repo miner describes it, so the model sees the same shape it was trained on (ADR 0027). row is a row of mined_dataset.schema.json, made by the miner's own code; while the PR is open its outcome and label fields are null. The ordering key is <tenant_id>/<repo>#<pr_number>.
 
@@ -1473,12 +1479,14 @@ What the pr-miner publishes on the pr-features topic (riffle-<environment>-pr-fe
 | `action` | `opened`, `synchronize`, `reopened`, `ready_for_review`, `edited`, `labeled`, `ci_completed` |  |  | What triggered the event. Covers every trigger rescore.on can enable; ci_completed is mapped from a completed check suite |
 | `miner_version` | string matching `^[0-9]+\.[0-9]+\.[0-9]+$` |  |  | pipelines/ingestion/repo_miner/version.py of the miner that made the row |
 | `mined_at` | string (date-time) |  |  | When the row was made, RFC 3339 in UTC |
-| `disabled_sources` | list of `llm`, `semgrep`, `osv` |  |  | Miner sources left off for live scoring, so their columns are null: the LLM is never on the scoring path; Semgrep and OSV are slow and mostly empty in training |
+| `disabled_sources` | list of `llm`, `semgrep`, `osv` |  |  | Miner sources left off for this row, so their columns are null. Semgrep is always off. llm and osv send data out of the installation, so they are off unless the account opted in to external enrichment (org_rules model.enrichment) |
+| `enrichment` | boolean | `false` |  | true when the account opted in to external enrichment and its LLM and OSV sources ran for this row. Absent or false: the scorer uses the git-only model, which does not read their columns |
+| `llm_status` | `off`, `skipped`, `empty`, `ok`, `fail` | `"off"` |  | The LLM flags for this row: off (not opted in or not configured), skipped (out of scope or a trivial diff, as in batch), empty (nothing to judge), ok, or fail (no answer; its columns are null and the scorer uses the git-only model) |
 | `row` | object |  |  | One row of contracts/mined_dataset.schema.json for this PR as it stands at head_sha. Outcome and label fields are null while the PR is open; the scorer adds the repo's earlier rows from the history store before scoring |
 
 ## Score log row (`score_log.schema.json`)
 
-**Version:** 1.2
+**Version:** 1.3
 
 One row per score the scorer writes, with the features it saw (ADR 0024): published on score-log after the result is committed, batched into Parquet per tenant and day by the score-log writer, never rewritten. Training reads it beside the miner's rows; a row is used only with the miner version it records.
 
@@ -1496,7 +1504,7 @@ One row per score the scorer writes, with the features it saw (ADR 0024): publis
 | `rank_score` | number or null 0–1 |  |  | The number the queue is sorted by, from the repo's ranking mode (ADR 0019); null when unranked |
 | `rank_band` | `senior_recommended`, `review_first`, `standard`, `None` |  |  | Band from the repo's rank_bands; null when unranked |
 | `layer_weight` | number 0–1 |  |  | The repo layer's share of the score; 0 while no repo layer is served |
-| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open) |
+| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `mode_off`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open). mode_off: the tenant's org_config mode is off |
 | `p_lands_clean` | number or null 0–1 |  |  | Chance the PR is merged without rework |
 | `p_lands_after_rework` | number or null 0–1 |  |  | Chance the PR is merged after rework |
 | `p_goes_nowhere` | number or null 0–1 |  |  | Chance the PR is never merged |
@@ -1504,7 +1512,7 @@ One row per score the scorer writes, with the features it saw (ADR 0024): publis
 
 ## Score result (`score_result.schema.json`)
 
-**Version:** 1.2
+**Version:** 1.3
 
 What the scorer publishes on score-results after writing it to Postgres, and the app consumes: one PR's predicted outcome, its rank and band (ADR 0019), and the versions that made them. A PR is either ranked (rank_score, rank_band and model_version set, unranked_reason null) or unranked with a reason and still shown. The feature vector is not carried here; it is in the score log (ADR 0024).
 
@@ -1535,6 +1543,7 @@ What the scorer publishes on score-results after writing it to Postgres, and the
 | `model_version` | string or null |  |  | The registered model version and variant used, pinned for this request (e.g. riffle-outcome-setup-g/7/new_repos); null when no model was available |
 | `miner_version` | string or null |  |  | Version of the miner that made the features (ADR 0027) |
 | `layer_weight` | number 0–1 |  |  | The repo layer's share of the score; 0 while no repo layer is served |
-| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open) |
+| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `mode_off`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open). mode_off: the tenant's org_config mode is off |
 | `scored_at` | string (date-time) |  |  | When the result was written, RFC 3339 in UTC |
+| `mode` | `active`, `shadow`, `off` |  |  | The tenant's org_config mode when this result was published. shadow and off: the app posts nothing to GitHub (no check run, no comment); the result is stored and shown on the dashboard as usual. Optional: absent (older scorers) means active |
 | `explanation` | string or null |  |  | One sentence from the explainer; null when it was slow, down or off. The rank is valid either way |

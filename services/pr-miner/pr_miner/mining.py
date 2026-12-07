@@ -16,7 +16,9 @@ Results (the `result` label of riffle_pr_miner_messages_total):
   dropped           not JSON, or not a PrEvent
 Mining errors that may pass (GitHub or git unreachable, rate limits, a head not fetched yet) raise Retry until the
 MAX_ATTEMPTS-th delivery. A publish failure propagates: the message is not acknowledged and comes again.
-The LLM is never called and no diff leaves the installation: only the row (numbers and flags) is published.
+Only the row (numbers and flags) is published. No diff or dependency list leaves the installation unless the account
+opted in to external enrichment (enrichment.py); then a failed LLM call leaves its columns null and the message says
+llm_status "fail".
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ from pathlib import Path
 
 import jsonschema
 
+from . import enrichment as enrich_mod
 from .github_app import GitHubError
 
 log = logging.getLogger("pr_miner")
@@ -99,7 +102,8 @@ class Miner:
 
     def __init__(self, app, workspace, publisher, contracts: Contracts, library, settings_factory,
                  now=utcnow, max_attempts: int = MAX_ATTEMPTS, open_pr_limit: int = 200,
-                 history_store=None, history_check_s: float = HISTORY_CHECK_S, clock=time.monotonic):
+                 history_store=None, history_check_s: float = HISTORY_CHECK_S, clock=time.monotonic,
+                 enrichment=None):
         self.app, self.ws, self.publisher, self.contracts = app, workspace, publisher, contracts
         self.lib, self.settings_factory = library, settings_factory
         self.now, self.max_attempts, self.open_pr_limit = now, max_attempts, open_pr_limit
@@ -107,6 +111,7 @@ class Miner:
         # history.HistoryStore (the backfill's rows in the snapshots bucket); None: only a file already in the state dir
         self.history_store, self.history_check_s, self.clock = history_store, history_check_s, clock
         self._history_checked: dict[tuple[str, str], float] = {}
+        self.enrichment = enrichment or enrich_mod.Store()      # no store: every account off
 
     def handle(self, data: bytes, delivery_attempt: int | None = None) -> str:
         try:
@@ -195,15 +200,23 @@ class Miner:
                                               token=token, previous=self.setups.get((tenant, repo)))
                 self.setups[(tenant, repo)] = setup
                 open_prs = self.app.open_prs(token, repo, self.open_pr_limit)
-                row = self.lib.mine_open_pr(setup, pr, token, open_prs=open_prs,
-                                            history_rows=self.history_rows(state, repo))
+                st = self.settings_factory()
+                enrich = enrich_mod.apply(st, self.enrichment.get(tenant), tenant)
+                report: dict = {}
+                row = self.lib.mine_open_pr(setup, pr, token, settings=st, open_prs=open_prs,
+                                            history_rows=self.history_rows(state, repo), enrich=enrich,
+                                            report=report)
         if row is None:
             return "no_diff"
         row = json_safe(row)
+        status = report.get("llm_status", "off")
+        if status == "fail":
+            log.warning("LLM call failed: published without its columns", extra=ctx)
         return {
             "delivery_id": msg["delivery_id"], "tenant_id": tenant, "repo": repo, "pr_number": num,
             "head_sha": head, "action": msg["action"], "miner_version": row.get("miner_version"),
-            "mined_at": self.now(), "disabled_sources": list(self.lib.DISABLED_SOURCES), "row": row,
+            "mined_at": self.now(), "disabled_sources": list(self.lib.disabled_sources(enrich)),
+            "enrichment": "llm" in enrich, "llm_status": status, "row": row,
         }
 
     def refresh_history(self, tenant: str, repo: str, state: str) -> None:

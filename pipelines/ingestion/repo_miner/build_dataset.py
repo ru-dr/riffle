@@ -448,7 +448,7 @@ def _rmtree(path: str) -> None:
     shutil.rmtree(path, onerror=onerror)
 
 
-# Blame-derived columns. A repo mined while blame was failing (before v1.6.0,
+# Blame-derived columns. A repo mined while blame was failing (as it did
 # for repos that ship .git-blame-ignore-revs) has these all empty or zero.
 _BLAME_COLS = ("max_file_top_author_share", "max_file_minor_contributor_count",
                "min_mod_line_age_days_min", "max_mod_lines_distinct_authors")
@@ -1423,7 +1423,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--llm-diff-context", type=int, default=None,
                     help="context lines around each change in the diff sent to the LLM (default 1); "
                          "reaches the miner as LLM_DIFF_CONTEXT")
-    ap.add_argument("--llm-backend", choices=["claude_cli", "api"], default=None,
+    ap.add_argument("--llm-backend", choices=["claude_cli", "api", "gonka"], default=None,
                     help="LLM backend for the flags (default: LLM_BACKEND, else claude_cli); reaches the "
                          "miner as LLM_BACKEND")
     ap.add_argument("--max-files-deep", type=int, default=None, metavar="N",
