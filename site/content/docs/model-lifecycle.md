@@ -1,6 +1,6 @@
 A model is registered, promoted, watched and replaced by scheduled jobs.
 No person has to move a model into service, and no job other than the
-promoter ever does (ADRs 0030 and 0037).
+promoter ever does (ADRs 0030, 0037 and 0047).
 
 ```mermaid
 %% caption: The daily cycle, in UTC
@@ -8,6 +8,7 @@ graph LR
   health["05:00 model-health<br/>drift, live skill"] --> promote["06:00 promote-models<br/>@champion, rollback"]
   promote --> retrain["07:00 retrain-models<br/>due repo models"]
   retrain -.->|new version, no alias| promote
+  health -.->|global drift| global
   global["Sun 02:00 global-training<br/>(suspended)"] -.->|new version, no alias| promote
 ```
 
@@ -29,14 +30,28 @@ champion in whole, so a request never mixes two versions.
 
 | When (UTC) | Job | What it does |
 | --- | --- | --- |
-| Daily 05:00 | `model-health` | For each tenant and repository: drift (PSI of the predicted outcomes and the top inputs, against the repository's own recent past), live skill and calibration on outcomes already known, a status (`ok`, `warn`, `drift`, `insufficient_data`), and whether a retrain is due |
+| Daily 05:00 | `model-health` | For each tenant and repository: drift (PSI of the predicted outcomes and the top inputs, against the repository's own recent past), live skill and calibration on outcomes already known, a status (`ok`, `warn`, `drift`, `insufficient_data`), and whether a retrain is due. Then the global model's drift, pooled over all tenants, and whether a global retrain is due |
 | Daily 06:00 | `promote-models` | A new version becomes `@champion` only if it is not worse than the one it replaces; the old one becomes `@previous`. Rolls a champion back when its live skill falls too far below its validation skill. Deletes old versions |
 | Daily 07:00 | `retrain-models` | Retrains the repository models marked due, one at a time, through the bounded training queue |
+| Hourly | `retrain-dispatch` | Starts a "Retrain now" run when a request waits, and a global run when the global model drifted (staging only) |
 | Sundays 02:00 | `global-training` | Trains the global model from the data release and runs the bias gates. Suspended until a data release is published |
 
 Every training run registers its version without an alias; the next
 morning's promotion decides. A repository's model must also beat the global
 model on the same rows before it serves.
+
+## Global drift
+
+The global model serves many tenants, so its drift is measured on all of
+them together: each tenant's scored pull requests are read under that
+tenant's own row-level security, and only counts per group are pooled. The
+last 7 days are compared with the 90 days before them, the same tenants on
+both sides, so this is not a comparison with the training data (which would
+flag every tenant). With 200 pull requests or more on each side, an outcome
+PSI of 0.2 or more marks a global retrain due, at most once a week. The
+hourly dispatcher starts it, and the next morning's promotion decides as for
+any other version. These are platform settings, not a tenant's; the global
+model is never retrained or rolled back on one tenant's numbers (ADR 0047).
 
 ## Settings per tenant
 
