@@ -14,11 +14,16 @@ GRANT riffle_lifecycle TO "riffle-__ENVIRONMENT__-retrain@__GCP_PROJECT__.iam";
 GRANT riffle_lifecycle TO "riffle-__ENVIRONMENT__-trainer@__GCP_PROJECT__.iam";
 GRANT riffle_lifecycle TO "riffle-__ENVIRONMENT__-tenant-workflow@__GCP_PROJECT__.iam";
 GRANT riffle_retrain_worker TO "riffle-__ENVIRONMENT__-trainer@__GCP_PROJECT__.iam";
--- The explainer's user may not exist yet.
+-- These users may not exist yet.
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'riffle-__ENVIRONMENT__-explainer@__GCP_PROJECT__.iam') THEN
     GRANT riffle_app TO "riffle-__ENVIRONMENT__-explainer@__GCP_PROJECT__.iam";
+  END IF;
+  -- The purge's user (a newer service account) has riffle_tenant_purge only: no riffle_app, so no tenant's data
+  -- beyond what that role's policies allow.
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'riffle-__ENVIRONMENT__-tenant-purge@__GCP_PROJECT__.iam') THEN
+    GRANT riffle_tenant_purge TO "riffle-__ENVIRONMENT__-tenant-purge@__GCP_PROJECT__.iam";
   END IF;
 END
 $$;

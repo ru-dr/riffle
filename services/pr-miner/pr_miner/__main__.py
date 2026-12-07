@@ -3,6 +3,7 @@
     python -m pr_miner               # run
     python -m pr_miner healthcheck   # exit 0 if /healthz answers (for a local docker run)
     python -m pr_miner backfill      # one pass of the history backfill
+    python -m pr_miner purge [--apply]   # delete tenants uninstalled 30+ days ago (dry run without --apply)
 
 A tenant over TENANT_MAX_IN_FLIGHT has its message nacked and redelivered (fair shares).
 """
@@ -174,4 +175,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["backfill"]:
         from .backfill import run as backfill
         sys.exit(backfill())
+    if sys.argv[1:2] == ["purge"]:
+        from .purge import main as purge
+        sys.exit(purge(sys.argv[2:]))
     run()

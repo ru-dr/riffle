@@ -87,6 +87,15 @@ module "identity" {
       tenant_kek = true # wraps each new tenant's data key
       database   = true
     }
+    tenant-purge = {
+      namespace   = "riffle-workers"
+      description = "Deletes uninstalled tenants' data after 30 days"
+      buckets = {
+        score-log = "roles/storage.objectUser" # deletes score_log/tenant=<id>/
+        snapshots = "roles/storage.objectUser" # deletes pr-miner-history/<id>/
+      }
+      database = true # Postgres login with riffle_tenant_purge only (db-migrate/grants.sql), never riffle_app
+    }
     db-proxy = {
       namespace     = "riffle-workers"
       description   = "Cloud SQL Proxy pod people reach Postgres through (kubectl port-forward)"

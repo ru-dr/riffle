@@ -91,6 +91,10 @@ spec:
             matchLabels: { kubernetes.io/metadata.name: riffle-serving }
           podSelector:
             matchLabels: { app.kubernetes.io/name: scorer }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: riffle-workers }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: tenant-purge } # deletes uninstalled tenants' repo models
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

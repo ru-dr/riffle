@@ -4,7 +4,8 @@ Consumes `PrEvent` messages from Pub/Sub, mines each open PR with the repo miner
 `PrFeatures` message (a `mined_dataset` row) for the scorer. Idempotent on `delivery_id`; fails open (a PR that
 cannot be mined stays unranked). By default no LLM is called and no diff leaves the installation; an account that
 opts in to external enrichment (see below) gets the batch miner's LLM flags and OSV lookups. The same image runs the
-history backfill, which mines a newly enabled repo's recent closed PRs into `mined_prs` and rescores its open PRs.
+history backfill, which mines a newly enabled repo's recent closed PRs into `mined_prs` and rescores its open PRs,
+and the tenant purge, which deletes uninstalled installations' data 30 days after the uninstall.
 
 ## Run locally
 
@@ -18,6 +19,8 @@ export SUBSCRIPTION_PR_MINER_PR_EVENTS=pr-miner-pr-events TOPIC_PR_FEATURES=pr-f
 export GITHUB_APP_ID=123456 GITHUB_APP_PRIVATE_KEY="$(cat app-private-key.pem)"
 python -m pr_miner              # the service: health on :8080, metrics on :9090
 python -m pr_miner backfill     # one pass of the history backfill (also needs RIFFLE_DB_DSN)
+python -m pr_miner purge        # dry run of the tenant purge: reports, deletes nothing
+python -m pr_miner purge --apply
 
 docker build -f services/pr-miner/Dockerfile -t riffle-pr-miner .    # image, from the repo root
 ```
@@ -57,7 +60,36 @@ cd services/pr-miner && pip install -r requirements.txt -r requirements-dev.txt 
 ```
 
 No network: a bare git repo stands in for GitHub. Set `PR_MINER_TEST_DATABASE_URL` (an empty Postgres, as an
-admin) to also run the backfill's Postgres tests against the migrations.
+admin) to also run the backfill's and the purge's Postgres tests against the migrations.
+
+## Tenant purge
+
+The dashboard tells an uninstalled account that its data is deleted 30 days after the uninstall. The installation
+worker marks the tenant `deleting`, and a trigger stamps `tenants.deleting_since`; a `created` or `unsuspend` event
+sets it back to `active` and clears the stamp. The `tenant-purge` CronJob (`infra/k8s/platform/tenant-purge`, daily
+03:30 UTC) runs `purge --apply`. For each tenant still `deleting` 30 or more days after that stamp, it does the
+following in one transaction:
+
+| What | Where | How |
+| --- | --- | --- |
+| Every Postgres row of the tenant | `tenants` and, by `ON DELETE CASCADE`, `repos`, `repo_backfills`, `repo_settings`, `score_results`, `explanations`, `tenant_keys`, `tenant_settings`, `model_health`, `mined_prs`, `outcome_prs`, `retrain_requests` | Deleted |
+| The encrypted score log | `score_log/tenant=<id>/` in `BUCKET_SCORE_LOG` | Deleted. With the data key gone from `tenant_keys`, no copy left behind can be decrypted |
+| pr-miner repo histories | `pr-miner-history/<id>/` in `BUCKET_SNAPSHOTS` | Deleted |
+| Per-repo models | MLflow `riffle-outcome-{owner}-{repo}` for each repo in `repos`, `score_results` or `model_health` | Registered model deleted. Kept if another installation of the same account still uses it: GitHub gives a reinstall a new installation id |
+| The training runs of those models | MLflow runs tagged `scope=repo`, `repo=<owner/name>` | Soft-deleted. The weekly `mlflow-gc` removes them and their artifacts in the models bucket 30 days later |
+
+The tenant's row is deleted first and stays locked until the commit. A failure anywhere rolls it back, and the next
+run starts that tenant again (every step is idempotent). A tenant installed again before its row is deleted is
+kept. The job exits 1 if any tenant failed.
+
+It does not remove these, which expire on their own: logs in Loki (`log_retention_days`), Pub/Sub messages (7 days
+at most), and Redis delivery ids (TTL). The global model is trained on the data release (`releases/` in the snapshots bucket),
+not on a tenant's rows, so it is left as is.
+
+The purge logs in as its own user, `riffle-<env>-tenant-purge`, which has only `riffle_tenant_purge` and never
+`riffle_app`. That role can read every tenant's status and account login, can read the repo names only of tenants
+that are due, and can delete only tenants that are due. Postgres enforces the 30 days too, so a wrong flag cannot
+delete a tenant early.
 
 ## Settings
 
@@ -69,8 +101,12 @@ admin) to also run the backfill's Postgres tests against the migrations.
 | `TOPIC_PR_EVENTS` | `pr-events` | Topic the backfill's rescore events go to |
 | `GITHUB_APP_ID` | none (required) | The GitHub App's numeric id |
 | `GITHUB_APP_PRIVATE_KEY` | none (required) | The App's PEM private key |
-| `RIFFLE_DB_DSN` | none (required, backfill) | Postgres login with `riffle_app` and `riffle_lifecycle` |
-| `BUCKET_SNAPSHOTS` | unset | Bucket for repo histories handed from the backfill to the service; unset, none are shared |
+| `RIFFLE_DB_DSN` | none (required, backfill and purge) | Postgres login: `riffle_app` and `riffle_lifecycle` for the backfill, `riffle_tenant_purge` only for the purge |
+| `BUCKET_SNAPSHOTS` | unset | Bucket for repo histories handed from the backfill to the service; unset, none are shared. Required by `purge --apply` |
+| `BUCKET_SCORE_LOG` | unset | The score log bucket; required by `purge --apply` |
+| `MLFLOW_TRACKING_URI` | unset | MLflow, for the purge's model deletion; required by `purge --apply` |
+| `MLFLOW_EXPERIMENT` | `riffle-outcome` | Experiment the trainer logs repo runs to (purge) |
+| `RIFFLE_MODEL_TEMPLATE` | `riffle-outcome-{owner}-{repo}` | Per-repo model name, as the scorer and the trainer build it (purge) |
 | `CACHE_DIR` | `/tmp/pr-miner` | Repo clones, miner state and published messages |
 | `CONTRACTS_DIR` | found next to the package or in the checkout | Directory of the JSON Schemas |
 | `WORKERS` | `2` | Messages handled at once |
