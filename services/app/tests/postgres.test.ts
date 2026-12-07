@@ -83,13 +83,21 @@ describe.skipIf(!URL_)("on Postgres", () => {
     await row("s3", "48213", 2, ago(2), null); // unranked, still shown
     await row("s4", "48213", 3, ago(2), 0.5); // closed below
     await row("s5", "99", 1, ago(1), 0.9); // another tenant
+    await row("s6", "48213", 4, ago(2), 0.4); // closed below, seen only by the labeler so far
+    await row("s7", "48213", 5, ago(1), 0.6); // closed, then reopened and ranked again: stays
     await admin.query(
       `INSERT INTO mined_prs ("tenant_id", "repo", "pr_number", "closed_at") VALUES ('48213', 'acme-corp/web', 3, now())`,
+    );
+    await admin.query(
+      `INSERT INTO outcome_prs (tenant_id, repo, pr_number, closed_at) VALUES
+         ('48213', 'acme-corp/web', 4, now()), ('48213', 'acme-corp/web', 5, $1)`,
+      [ago(5)],
     );
     const q = await openQueue("48213", db);
     expect(q.map((s) => [s.pr_number, s.delivery_id]).sort()).toEqual([
       [1, "s2"],
       [2, "s3"],
+      [5, "s7"],
     ]);
     expect((await prHistory("48213", "acme-corp/web", 1, db)).map((s) => s.delivery_id)).toEqual(["s2", "s1"]);
     expect(await prHistory("48213", "other/web", 1, db)).toEqual([]);

@@ -96,7 +96,8 @@ function normalisePlan(p: Plan | undefined): Plan {
 export const QUEUE_DAYS = 60;
 export const QUEUE_LIMIT = 500;
 
-/** The latest score of each PR scored in the last QUEUE_DAYS days with no closed_at in mined_prs. */
+/** The latest score of each PR scored in the last QUEUE_DAYS days, unless it closed after that score (outcome_prs
+ * gets the close first, mined_prs later). A reopened PR is ranked again, so it comes back. */
 export function openQueue(tenantId: string, connector?: Connector): Promise<Score[]> {
   return withTenant(
     tenantId,
@@ -109,9 +110,13 @@ export function openQueue(tenantId: string, connector?: Connector): Promise<Scor
             ORDER BY s.repo, s.pr_number, s.scored_at DESC
          ) latest
          WHERE NOT EXISTS (
+           SELECT 1 FROM outcome_prs o
+            WHERE o.tenant_id = $1 AND o.repo = latest.repo AND o.pr_number = latest.pr_number
+              AND o.closed_at IS NOT NULL AND o.closed_at >= latest.scored_at)
+           AND NOT EXISTS (
            SELECT 1 FROM mined_prs m
             WHERE m."tenant_id" = $1 AND m."repo" = latest.repo AND m."pr_number" = latest.pr_number
-              AND m."closed_at" IS NOT NULL)
+              AND m."closed_at" IS NOT NULL AND m."closed_at" >= latest.scored_at)
          ORDER BY latest.scored_at DESC
          LIMIT $3`,
         [tenantId, QUEUE_DAYS, QUEUE_LIMIT],
