@@ -1,5 +1,6 @@
 // The PR page's waterfall of every input: how the rank gets from a typical PR's to this one's, on a 0..1 axis.
 // Same language as the contribution rows above it; the full numbers are in a table.
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { GROUP_SHORT, OUTCOME_LABEL, OUTCOMES, signed, waterfall, type Attribution, type Point } from "@/lib/attribution";
 
@@ -80,9 +81,7 @@ export function AttributionWaterfall({ a }: { a: Attribution }) {
 
       <details className="mt-3 rounded-md border">
         <summary className="flex cursor-pointer select-none items-center gap-2 px-3 py-2 text-[13px] text-nickel hover:text-ink">
-          <svg viewBox="0 0 16 16" className="chev h-3 w-3 text-grey transition-transform" aria-hidden>
-            <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-          </svg>
+          <ChevronRight className="chev size-3.5 text-grey transition-transform" aria-hidden />
           Show the numbers
         </summary>
         <NumbersTable a={a} />

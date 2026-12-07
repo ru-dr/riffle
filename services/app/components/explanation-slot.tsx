@@ -1,5 +1,6 @@
 // Why this PR ranks where it does: the waterfall of every input, a plain-words summary (or the opt-in AI one) and the
 // top reasons. Renders `fallback` when there is no explanation (fail open).
+import { ArrowRight, ChevronRight, TrendingDown, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { AskAi } from "@/components/pr/ask-ai";
 import { AttributionWaterfall } from "@/components/pr/attribution";
@@ -52,7 +53,7 @@ export async function ExplanationSlot({
           <h3 className="text-[12px] font-medium uppercase tracking-wider text-grey">What moved the rank</h3>
           {a && (
             <p className="tabular text-[12px] text-grey">
-              typical PR <span className="text-nickel">{a.base.rank.toFixed(2)}</span> → this PR{" "}
+              typical PR <span className="text-nickel">{a.base.rank.toFixed(2)}</span> <ArrowRight className="inline size-3 align-[-2px]" aria-label="to" /> this PR{" "}
               <span className="font-semibold text-ink">{a.final.rank.toFixed(2)}</span>
             </p>
           )}
@@ -72,7 +73,7 @@ export async function ExplanationSlot({
         <details className="group border-t">
           <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[12px] font-medium uppercase tracking-wider text-grey hover:text-ink">
             All {a.n_features} inputs
-            <span className="text-[14px] transition-transform group-open:rotate-90" aria-hidden>›</span>
+            <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
           </summary>
           <div className="px-4 pb-4">
             <AttributionWaterfall a={a} />
@@ -179,9 +180,7 @@ function ReasonLine({ reason }: { reason: Reason }) {
         className={`mt-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-sm ${raises ? "bg-accent/10 text-accent" : "bg-alert-wash text-alert"}`}
         title={raises ? "Raised its rank" : "Lowered its rank"}
       >
-        <svg viewBox="0 0 10 10" className="h-2.5 w-2.5" aria-hidden>
-          {raises ? <path d="M5 1.5 9 7.5H1z" fill="currentColor" /> : <path d="M5 8.5 1 2.5h8z" fill="currentColor" />}
-        </svg>
+        {raises ? <TrendingUp className="size-3" aria-hidden /> : <TrendingDown className="size-3" aria-hidden />}
         <span className="sr-only">{raises ? "Raised its rank:" : "Lowered its rank:"}</span>
       </span>
       <span className="text-nickel">{reason.text}</span>

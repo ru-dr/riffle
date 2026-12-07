@@ -1,5 +1,6 @@
 // Files changed: one collapsible block per file, highlighted on the server. Large diffs are cut
 // (lib/diff.ts planDiff) and link to GitHub for the rest.
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { Card, Empty, LineDelta } from "@/components/ui";
 import { langFor, planDiff, type DiffLine, type PlannedFile } from "@/lib/diff";
 import { tokenize, type Token } from "@/lib/highlight";
@@ -74,11 +75,9 @@ function FileDiff({ p, tokens, prUrl, open }: { p: PlannedFile; tokens: Token[][
   return (
     <details open={open} className="group/file">
       <summary className="sticky top-[6.5rem] z-10 lg:top-0 flex cursor-pointer list-none items-center gap-2 bg-surface px-4 py-2.5 text-[13px] hover:bg-wash">
-        <svg viewBox="0 0 6 10" className="chev h-2.5 w-1.5 shrink-0 text-grey transition-transform" aria-hidden>
-          <path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
+        <ChevronRight className="chev size-3.5 shrink-0 text-grey transition-transform" aria-hidden />
         <span className="min-w-0 flex-1 truncate font-mono" title={f.filename}>
-          {f.previous_filename && f.status === "renamed" && <span className="text-grey">{f.previous_filename} → </span>}
+          {f.previous_filename && f.status === "renamed" && <span className="text-grey">{f.previous_filename} <ArrowRight className="inline size-3 align-[-2px]" aria-label="renamed to" /> </span>}
           {f.filename}
         </span>
         {st && <span className={`text-[12px] ${st.cls}`}>{st.label}</span>}

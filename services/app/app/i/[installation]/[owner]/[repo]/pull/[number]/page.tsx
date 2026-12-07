@@ -1,4 +1,5 @@
 // One PR: GitHub's data next to Riffle's rank, band, explanation and history. Each panel streams and fails soft.
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -166,7 +167,7 @@ function Header({
             {p && (
               <span className="flex min-w-0 max-w-full items-center gap-1 font-mono text-[12px]">
                 <span className="truncate rounded bg-wash px-1.5 py-0.5 text-nickel">{p.base.ref}</span>
-                <span aria-label="from">←</span>
+                <ArrowLeft className="size-3 shrink-0" aria-label="from" />
                 <span className="truncate rounded bg-wash px-1.5 py-0.5 text-nickel">{p.head.ref}</span>
               </span>
             )}
@@ -194,7 +195,7 @@ function Header({
           href={prUrl}
           className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border bg-surface px-3 py-1.5 text-sm font-medium text-ink hover:border-nickel"
         >
-          Open on GitHub <span aria-hidden>↗</span>
+          Open on GitHub <ArrowUpRight className="size-3.5" aria-hidden />
         </a>
       </div>
     </header>

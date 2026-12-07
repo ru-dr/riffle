@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Check, Settings } from "lucide-react";
 import { Lockup } from "./lockup";
 import { Menu } from "./menu";
 import { NavTabs } from "./nav-tabs";
@@ -9,7 +10,7 @@ import { setPlan } from "@/app/i/[installation]/plan-action";
 import type { Installation, Session } from "@/lib/session";
 
 /** One content width for the bar, the page and the footer, so their edges line up. */
-const FRAME = "mx-auto w-full max-w-[90rem] px-4 sm:px-6 lg:px-8";
+const FRAME = "mx-auto w-full max-w-[120rem] px-4 sm:px-6 lg:px-10";
 
 /** The page frame: one top bar (brand, sections, account), the page, and the footer. */
 export function Shell({
@@ -122,9 +123,7 @@ function AccountMenu({ session, current, plan }: { session: Session; current: In
               <Avatar src={i.avatar_url ?? null} size={18} />
               <span className="min-w-0 flex-1 truncate">{i.account_login}</span>
               {current.id === i.id ? (
-                <svg viewBox="0 0 12 12" className="h-3 w-3 text-accent" aria-label="current">
-                  <path d="M2 6.5l2.5 2.5L10 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                </svg>
+                <Check className="size-3.5 text-accent" aria-label="current" />
               ) : (
                 <span className="text-[11px] text-grey">{i.account_type === "User" ? "user" : "org"}</span>
               )}
@@ -155,6 +154,13 @@ function AccountMenu({ session, current, plan }: { session: Session; current: In
         </p>
       </div>
       <div className="border-t px-1 pt-1">
+        <Link
+          href={`/i/${current.id}/settings`}
+          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-nickel hover:bg-wash hover:text-ink"
+        >
+          <Settings className="size-3.5" aria-hidden />
+          Settings
+        </Link>
         <a href={`${BASE_PATH}/auth/refresh?next=/`} className="block rounded-md px-2 py-1.5 text-[13px] text-nickel hover:bg-wash hover:text-ink">
           Refresh accounts
         </a>

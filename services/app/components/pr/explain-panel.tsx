@@ -1,4 +1,5 @@
 // "Why it ranks here": this score's numbers, what moved it (ExplanationSlot) and the model.
+import { ChevronRight } from "lucide-react";
 import { ExplanationSlot } from "@/components/explanation-slot";
 import { Band, Card } from "@/components/ui";
 import { bandContext, n2, parseModelVersion, rankTerms, RECENT_DAYS, RECENT_LIMIT, REWORK_WEIGHT, riskTerms } from "@/lib/explain";
@@ -139,7 +140,7 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
         {formula && (
           <details className="group ml-auto">
             <summary className="cursor-pointer list-none text-nickel hover:text-ink">
-              How the rank is computed <span className="inline-block transition-transform group-open:rotate-90">›</span>
+              How the rank is computed <ChevronRight className="inline size-3.5 transition-transform group-open:rotate-90" aria-hidden />
             </summary>
             <p className="tabular mt-1.5 font-mono text-[11.5px] text-nickel">{formula}</p>
           </details>

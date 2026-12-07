@@ -1,4 +1,5 @@
 // What Riffle's services did with this PR's deliveries, from Loki. Fails soft.
+import { ChevronRight } from "lucide-react";
 import { Card, Empty } from "@/components/ui";
 import { ACTIVITY_DAYS, queryActivity, type StepKind } from "@/lib/activity";
 import { duration } from "@/lib/checks";
@@ -28,9 +29,7 @@ export async function ActivityPanel({ deliveryIds, prNumber }: { deliveryIds: st
             <li key={t.deliveryId}>
               <details open={n === 0}>
                 <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-[12px] text-grey hover:bg-wash">
-                  <svg viewBox="0 0 6 10" className="chev h-2.5 w-1.5 shrink-0 transition-transform" aria-hidden>
-                    <path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                  </svg>
+                  <ChevronRight className="chev size-3.5 shrink-0 transition-transform" aria-hidden />
                   <span className="min-w-0 flex-1 truncate font-mono" title="Delivery id">
                     {t.deliveryId}
                   </span>

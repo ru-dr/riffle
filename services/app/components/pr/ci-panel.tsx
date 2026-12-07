@@ -1,4 +1,5 @@
 // CI on the PR's head commit, Riffle's own check first; passed and skipped checks fold away.
+import { ChevronRight, CircleAlert, CircleCheck, CircleDot, CircleMinus, CircleX, LoaderCircle } from "lucide-react";
 import { Card, Empty } from "@/components/ui";
 import { CI_LABEL, ciItems, duration, summarise, type CiItem, type CiState } from "@/lib/checks";
 import { config } from "@/lib/github";
@@ -101,9 +102,7 @@ function Group({
   return (
     <details open={open} className={first ? "" : "border-t"}>
       <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2 text-[12.5px] text-nickel hover:bg-wash">
-        <svg viewBox="0 0 6 10" className="chev h-2.5 w-1.5 shrink-0 text-grey transition-transform" aria-hidden>
-          <path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
+        <ChevronRight className="chev size-3.5 shrink-0 text-grey transition-transform" aria-hidden />
         <StateIcon state={state} />
         {label}
       </summary>
@@ -147,46 +146,29 @@ export function StateIcon({ state }: { state: CiState | "warning" | "info" | "er
   switch (state) {
     case "success":
       return (
-        <svg viewBox="0 0 16 16" className={`${common} text-accent`} role="img" aria-label="Passed">
-          <circle cx="8" cy="8" r="7" fill="currentColor" opacity=".14" />
-          <path d="M4.8 8.2l2.1 2.1 4.3-4.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <CircleCheck className={`${common} text-accent`} role="img" aria-label="Passed" />
       );
     case "failure":
     case "error":
       return (
-        <svg viewBox="0 0 16 16" className={`${common} text-alert`} role="img" aria-label="Failed">
-          <circle cx="8" cy="8" r="7" fill="currentColor" opacity=".14" />
-          <path d="M5.5 5.5l5 5m0-5l-5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
+        <CircleX className={`${common} text-alert`} role="img" aria-label="Failed" />
       );
     case "pending":
       return (
-        <svg viewBox="0 0 16 16" className={`${common} text-warn`} role="img" aria-label="Running">
-          <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" opacity=".25" />
-          <path d="M8 2a6 6 0 016 6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="origin-center motion-safe:animate-spin" />
-        </svg>
+        <LoaderCircle className={`${common} text-warn motion-safe:animate-spin`} role="img" aria-label="Running" />
       );
     case "action_required":
     case "warning":
       return (
-        <svg viewBox="0 0 16 16" className={`${common} text-warn`} role="img" aria-label="Needs attention">
-          <circle cx="8" cy="8" r="7" fill="currentColor" opacity=".14" />
-          <path d="M8 4.5v4.2M8 11.2v.1" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-        </svg>
+        <CircleAlert className={`${common} text-warn`} role="img" aria-label="Needs attention" />
       );
     case "info":
       return (
-        <svg viewBox="0 0 16 16" className={`${common} text-accent`} role="img" aria-label="Done">
-          <circle cx="8" cy="8" r="3.5" fill="currentColor" />
-        </svg>
+        <CircleDot className={`${common} text-accent`} role="img" aria-label="Done" />
       );
     default:
       return (
-        <svg viewBox="0 0 16 16" className={`${common} text-grey`} role="img" aria-label={CI_LABEL[state as CiState] ?? state}>
-          <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M5.5 8h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
+        <CircleMinus className={`${common} text-grey`} role="img" aria-label={CI_LABEL[state as CiState] ?? state} />
       );
   }
 }

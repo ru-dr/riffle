@@ -1,6 +1,7 @@
 "use client";
 // The Settings page's form: one <form> posting to the saveSettings Server Action, so it works before hydration.
 // Controls are controlled only for the live preview, the unsaved-changes bar and "Restore defaults".
+import { Check, ChevronRight, CircleAlert, Minus, Plus, Search, X } from "lucide-react";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { SaveState } from "@/app/i/[installation]/settings/actions";
 import Link from "next/link";
@@ -270,7 +271,7 @@ export function SettingsForm(p: Props) {
             <legend className="sr-only">Settings</legend>
 
             {/* General */}
-            <Section id="general" title="General">
+            <Section id="general" title="General" description="How Riffle orders each repository's open pull requests.">
               <div className="px-4 py-4 sm:px-5">
                 <p id="mode-label" className="text-[13.5px] font-medium">
                   Ranking order
@@ -593,7 +594,7 @@ export function NumberBox({
       className={`flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border bg-bg transition-colors focus-within:border-transparent focus-within:shadow-[0_0_0_2px_var(--rf-focus)] hover:border-nickel ${error ? "border-alert" : ""}`}
     >
       <button type="button" tabIndex={-1} aria-hidden onClick={() => bump(-step)} className={`${btn} border-r`}>
-        <svg viewBox="0 0 10 10" className="h-2.5 w-2.5"><path d="M2 5h6" stroke="currentColor" strokeWidth="1.5" /></svg>
+        <Minus className="size-3" aria-hidden />
       </button>
       <input
         id={id}
@@ -613,7 +614,7 @@ export function NumberBox({
         {unit}
       </span>
       <button type="button" tabIndex={-1} aria-hidden onClick={() => bump(step)} className={`${btn} border-l`}>
-        <svg viewBox="0 0 10 10" className="h-2.5 w-2.5"><path d="M2 5h6M5 2v6" stroke="currentColor" strokeWidth="1.5" /></svg>
+        <Plus className="size-3" aria-hidden />
       </button>
     </div>
   );
@@ -805,10 +806,7 @@ function ReposSection({
         <>
           <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:px-4">
             <div className="relative min-w-0 flex-1 basis-48">
-              <svg viewBox="0 0 16 16" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-grey" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-                <circle cx="7" cy="7" r="4.5" />
-                <path d="M10.5 10.5L14 14" strokeLinecap="round" />
-              </svg>
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-grey" aria-hidden />
               <input
                 type="search"
                 value={q}
@@ -887,13 +885,11 @@ function Toast({ toast, onClose }: { toast: SaveState | null; onClose: () => voi
           className={`toast-in shadow-pop pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border border-l-2 bg-raised px-4 py-3 text-[13px] ${toast.status === "error" ? "border-l-alert" : "border-l-accent"}`}
         >
           <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-bg ${toast.status === "error" ? "bg-alert" : "bg-accent"}`} aria-hidden>
-            {toast.status === "error" ? "!" : "✓"}
+            {toast.status === "error" ? <CircleAlert className="size-3.5" aria-hidden /> : <Check className="size-3.5" aria-hidden />}
           </span>
           <p className="min-w-0 flex-1 leading-5 text-ink">{toast.message}</p>
           <button type="button" onClick={onClose} className="-m-1 rounded p-1 text-grey hover:text-ink" aria-label="Dismiss">
-            <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-              <path d="M2 2l8 8M10 2l-8 8" strokeLinecap="round" />
-            </svg>
+            <X className="size-3.5" aria-hidden />
           </button>
         </div>
       )}
@@ -907,8 +903,6 @@ function Spinner() {
 
 function Chevron() {
   return (
-    <svg viewBox="0 0 12 12" className="h-3 w-3 transition-transform group-open:rotate-90 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-      <path d="M4.5 2.5L8 6l-3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <ChevronRight className="size-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
   );
 }

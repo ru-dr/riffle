@@ -8,7 +8,6 @@ function sections(id: string, path: string) {
   return [
     { href: base, label: "Queue", current: path === base || /\/pull\/\d+$/.test(path) },
     { href: `${base}/repos`, label: "Repositories", current: path.startsWith(`${base}/repos`) },
-    { href: `${base}/settings`, label: "Settings", current: path.startsWith(`${base}/settings`) },
   ];
 }
 

@@ -1,5 +1,6 @@
 // The installation's repositories: ranking state, scoring, history backfill, and which model serves each and how it is doing.
 // Each read fails on its own: without the model or retrain data the list still shows.
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { RetrainButton, type RetrainControls } from "@/components/repos/retrain-button";
 import { Card, Empty, Notice, TAG, When } from "@/components/ui";
@@ -112,7 +113,7 @@ export default async function ReposPage({ params }: { params: Promise<{ installa
           href={settings}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-surface px-3 py-1.5 text-[13px] font-medium text-ink hover:border-nickel"
         >
-          Manage repositories on GitHub <span aria-hidden>↗</span>
+          Manage repositories on GitHub <ArrowUpRight className="size-3.5" aria-hidden />
         </a>
       </div>
 
