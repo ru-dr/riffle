@@ -2,10 +2,11 @@
 // Each read fails on its own: without the model or retrain data the list still shows.
 import { ArrowUpRight, Boxes, FolderGit2 } from "lucide-react";
 import Link from "next/link";
-import { RetrainButton, type RetrainControls } from "@/components/repos/retrain-button";
+import { RetrainButton, RetrainTag, type RetrainControls } from "@/components/repos/retrain-button";
 import { button, EmptyState, LINK, Notice, Tag, When, type Tone } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
 import { backfillLabel, type BackfillTone, type RepoBackfill } from "@/lib/backfill";
+import { modelShort } from "@/lib/explain";
 import { config } from "@/lib/github";
 import { fmt, nextRetrain, STATUS_TEXT, type HealthStatus, type RepoModelStatus } from "@/lib/model-settings";
 import { readModelPage, withManualRetrains, type GlobalModelStatus, type ModelPage } from "@/lib/model-status";
@@ -184,11 +185,11 @@ function RepoList({
   repoModels: boolean;
   now: Date;
 }) {
-  const action = (repo: string) =>
-    retrain ? <RetrainButton repo={repo} controls={retrain} admin={admin} repoModels={repoModels} /> : null;
+  const action = (repo: string, tag = true) =>
+    retrain ? <RetrainButton repo={repo} controls={retrain} admin={admin} repoModels={repoModels} tag={tag} /> : null;
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-lg border bg-surface min-[75rem]:block">
+      <div className="relative hidden overflow-x-auto rounded-lg border bg-surface min-[75rem]:block">
         <table className="w-full border-separate border-spacing-0 text-sm">
           <caption className="sr-only">Repositories, their ranking, model and history backfill</caption>
           <thead>
@@ -205,7 +206,7 @@ function RepoList({
                   <th scope="col" className={TH}>Last retrain</th>
                 </>
               )}
-              <th scope="col" className={TH} title="Mining of the repository's recent closed PRs">History</th>
+              <th scope="col" className={TH} title="History backfill (mining of recent closed PRs) and the latest retrain request">History</th>
               <th scope="col" className={`${TH} text-right`}>
                 <span className="sr-only">Actions</span>
               </th>
@@ -241,10 +242,13 @@ function RepoList({
                   </>
                 )}
                 <td className={TD}>
-                  <Backfill b={backfill} now={now} />
+                  <span className="flex items-center gap-1.5">
+                    <Backfill b={backfill} now={now} />
+                    {retrain && <RetrainTag repo={r.full_name} controls={retrain} admin={admin} repoModels={repoModels} />}
+                  </span>
                 </td>
                 <td className={`${TD} text-right`}>
-                  <div className="flex justify-end">{action(r.full_name)}</div>
+                  <div className="flex justify-end">{action(r.full_name, false)}</div>
                 </td>
               </tr>
             ))}
@@ -322,10 +326,10 @@ function RepoName({ id, r, capped }: { id: string; r: RepoSummary; capped?: bool
 
 function ModelCell({ m, repoModels }: { m: RepoModelStatus | undefined; repoModels: boolean }) {
   if (!m?.model_version) return <span className="text-grey">–</span>;
-  const v = m.model_version.split("/")[1];
+  const [who, v] = (modelShort(m.model_version) ?? "").split(" ");
   return (
-    <span className="text-nickel" title={!m.own_model && !repoModels ? "Own models come with the Pro plan" : `${m.own_model ? "Own" : "Global"} model v${v}`}>
-      {m.own_model ? "Own" : "Global"} <span className="text-grey">v{v}</span>
+    <span className="text-nickel" title={!m.own_model && !repoModels ? "Own models come with the Pro plan" : (m.model_version ?? undefined)}>
+      {who} {v && <span className="text-grey">{v}</span>}
     </span>
   );
 }
@@ -359,7 +363,7 @@ function RetrainCell({ m, next, compact }: { m: RepoModelStatus | undefined; nex
         )}
       </span>
       {hasNext && (
-        <span className="block text-xs text-grey">
+        <span className="block min-w-[9rem] max-w-[14rem] whitespace-normal text-xs text-grey">
           next: {next}
         </span>
       )}

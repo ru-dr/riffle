@@ -18,14 +18,37 @@ const RETRAIN_TONE: Record<"progress" | "done" | "alert" | "quiet", Tone> = {
   quiet: "muted",
 };
 
-export function RetrainButton({ repo, controls, admin, repoModels }: { repo: string; controls: RetrainControls; admin: boolean; repoModels: boolean }) {
+/** The latest retrain request's state ("trained v3", "failed"), as a tag; nothing when there is none. */
+export function RetrainTag({ repo, controls, admin, repoModels }: { repo: string; controls: RetrainControls; admin: boolean; repoModels: boolean }) {
+  const cell = retrainCell(controls.latest[repo], controls, { admin, repoModels });
+  return cell.text ? (
+    <Tag tone={RETRAIN_TONE[cell.tone]} title={cell.detail}>
+      {cell.text}
+    </Tag>
+  ) : null;
+}
+
+export function RetrainButton({
+  repo,
+  controls,
+  admin,
+  repoModels,
+  tag = true,
+}: {
+  repo: string;
+  controls: RetrainControls;
+  admin: boolean;
+  repoModels: boolean;
+  /** Show the state tag beside the button (cards); the table shows it in its own column. */
+  tag?: boolean;
+}) {
   const [pending, start] = useTransition();
   const [answer, setAnswer] = useState<RetrainState | null>(null);
   const cell = retrainCell(controls.latest[repo], controls, { admin, repoModels });
   return (
     <div className="flex min-w-0 flex-col items-start gap-1 sm:items-end">
       <div className="flex items-center justify-end gap-2">
-        {cell.text && (
+        {tag && cell.text && (
           <Tag tone={RETRAIN_TONE[cell.tone]} title={cell.detail}>
             {cell.text}
           </Tag>
