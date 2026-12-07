@@ -83,6 +83,46 @@ FEATURES = MINER_FEATURES + ENGINEERED
 CATEGORICAL = ("migration_reversibility", "ghsa_max_severity_introduced", "api_contract_change",
                "refactor_vs_behavior", "change_intent", "tests_added_for_behavior_change")
 
+# ---------------------------------------------------------------- input rules (bundle meta "inputs")
+# Sources that send data out of the installation. Live mining runs them only for accounts that opt in.
+LLM_INPUTS = ("refactor_vs_behavior", "change_intent", "unrelated_change_share", "tests_added_for_behavior_change",
+              "semantic_risk_1to5") + LLM_DETAIL
+OSV_INPUTS = ("osv_vulns_introduced", "osv_vulns_fixed", "ghsa_max_severity_introduced", "ghsa_malware_dep",
+              "vuln_has_fix_available", "osv_ghsa_disagreement")
+OSV_ZERO_WITHOUT_MANIFEST = ("osv_vulns_introduced", "osv_vulns_fixed", "vuln_has_fix_available",
+                             "osv_ghsa_disagreement")
+SEMGREP_INPUTS = ("semgrep_findings_new", "semgrep_high_conf_security_new", "semgrep_cwe_top25_new")
+VARIANTS = ("full", "gitonly")
+INPUT_RULES_VERSION = 1
+
+
+def input_rules(raw: pd.DataFrame, variant: str = "full", llm_reference: str | None = None) -> pd.DataFrame:
+    """The miner table as a model of this `variant` reads it. Columns are nulled, never dropped (width never
+    changes). Semgrep: always null (live mining never runs it). OSV: a blank on a PR that touches no dependency
+    manifest becomes 0 (no lookup applies); a manifest PR whose lookup failed stays null. gitonly: LLM and OSV columns null too.
+    llm_reference: LLM answers from any other `llm_model` count as missing."""
+    if variant not in VARIANTS:
+        raise ValueError(f"variant {variant!r}: want one of {VARIANTS}")
+    d = raw.copy()
+    for c in SEMGREP_INPUTS:
+        d[c] = np.nan
+    if "touches_dep_manifest" in d:
+        no_manifest = flag(d["touches_dep_manifest"]) == 0
+        for c in OSV_ZERO_WITHOUT_MANIFEST:                  # as floats: counts stay counts, yes/no 1/0
+            col = d[c] if c in d else pd.Series(np.nan, index=d.index)
+            num = (pd.to_numeric(col, errors="coerce") if c.startswith("osv_vulns")
+                   else pd.Series(flag(col), index=d.index))
+            d[c] = num.astype(float).where(~no_manifest | num.notna(), 0.0)    # a lockfile-only answer stays
+    if llm_reference and "llm_model" in d:
+        other = (d["llm_model"].notna() & (d["llm_model"].astype(str) != llm_reference)).to_numpy()
+        for c in LLM_INPUTS:
+            if c in d:
+                d[c] = d[c].where(~other)                    # NaN, the column's type otherwise kept
+    if variant == "gitonly":
+        for c in LLM_INPUTS + OSV_INPUTS:
+            d[c] = np.nan
+    return d
+
 # ---------------------------------------------------------------- point-in-time counting
 OFF = np.int64(1) << 36          # key * OFF + seconds: one sortable number per (key, time)
 NEVER = np.int64(2) ** 34        # a close time far in the future (about the year 2514)

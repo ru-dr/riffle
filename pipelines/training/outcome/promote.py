@@ -24,6 +24,7 @@ import lifecycle as L  # noqa: E402
 
 PREFIX = "riffle-outcome"
 GLOBAL_MODEL = os.environ.get("RIFFLE_GLOBAL_MODEL", "riffle-outcome-setup-g")
+GLOBAL_MODELS = (GLOBAL_MODEL, GLOBAL_MODEL + "-gitonly")     # the git-only global model is promoted the same way
 CHAMPION, PREVIOUS = "champion", "previous"
 KEEP = int(os.environ.get("RIFFLE_KEEP_VERSIONS", "5"))
 MAX_AGE_DAYS = float(os.environ.get("RIFFLE_MAX_VERSION_AGE_DAYS", "90"))
@@ -44,7 +45,7 @@ def global_policy() -> dict:
 def policy_of(client, name) -> dict:
     """promotion and auto_rollback for one model: its tenant's (the riffle_lifecycle tag) for a repo model, the
     platform's for the global one. A repo model without the tag gets the contract defaults."""
-    if name == GLOBAL_MODEL:
+    if name in GLOBAL_MODELS:
         return global_policy()
     try:
         raw = (client.get_registered_model(name).tags or {}).get(POLICY_TAG)
@@ -125,7 +126,7 @@ def alias_version(client, name, alias):
 def decide(client, name, versions) -> Plan:
     """What should happen to one model's versions: promotion of the candidate, then pruning."""
     plan = Plan(name)
-    is_global = name == GLOBAL_MODEL
+    is_global = name in GLOBAL_MODELS
     champ, prev = alias_version(client, name, CHAMPION), alias_version(client, name, PREVIOUS)
     # Asked by alias: a version search does not say which aliases a version has.
     aliased = {str(x.version) for x in (champ, prev) if x is not None} | \

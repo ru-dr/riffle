@@ -2,6 +2,7 @@
 
     python register_model.py
     python register_model.py --data <dataset.zip or .parquet> --note "..."
+    RIFFLE_VARIANT=gitonly python register_model.py       # registers riffle-outcome-setup-g-gitonly
 
 It never moves an alias: promote.py sets @champion. Uses $MLFLOW_TRACKING_URI, else a local SQLite store in mlruns/.
 """
@@ -21,6 +22,11 @@ import model_gates as G  # noqa: E402
 
 EXPERIMENT = "riffle-outcome"
 MODEL_NAME = "riffle-outcome-setup-g"
+GITONLY_SUFFIX = "-gitonly"           # the model without LLM, OSV and Semgrep inputs (outcome_features.input_rules)
+
+
+def default_name(env=os.environ) -> str:
+    return MODEL_NAME + (GITONLY_SUFFIX if env.get("RIFFLE_VARIANT") == "gitonly" else "")
 MODELS = ("seen_repos", "new_repos")
 
 
@@ -113,7 +119,8 @@ def register(args):
     client = MlflowClient()
     cur = G.load(str(args.eval))
     mets = metrics_of(cur)
-    champ = champion(client, MODEL_NAME)
+    name = args.name
+    champ = champion(client, name)
     if champ is not None and not args.force:
         tags = champ.tags or {}
         old_skill = float(tags.get("by_repo_skill", "nan"))
@@ -134,7 +141,7 @@ def register(args):
                 mlflow.log_artifacts(str(args.eval / split), artifact_path=f"eval/{split}")
         run_id, artifact_uri = run.info.run_id, run.info.artifact_uri
     try:
-        client.create_registered_model(MODEL_NAME, description="Riffle at-open outcome model (setup G): "
+        client.create_registered_model(name, description="Riffle at-open outcome model (setup G): "
                                        "seen_repos and new_repos bundles, 56-column scorer output")
     except Exception:  # noqa: BLE001  already exists
         pass
@@ -142,8 +149,8 @@ def register(args):
     # gates=passed goes on the version, which is where promote.py reads it (a run tag alone left the version held).
     tags = {k: f"{mets[k]:.6f}" for k in keep if k in mets}
     tags["gates"] = "passed"
-    mv = client.create_model_version(MODEL_NAME, source=f"{artifact_uri}/model", run_id=run_id, tags=tags)
-    print(f"registered {MODEL_NAME} version {mv.version} (run {run_id}) in {uri}; promote.py decides whether it "
+    mv = client.create_model_version(name, source=f"{artifact_uri}/model", run_id=run_id, tags=tags)
+    print(f"registered {name} version {mv.version} (run {run_id}) in {uri}; promote.py decides whether it "
           "becomes champion")
     return mv.version
 
@@ -157,6 +164,7 @@ def main(argv=None):
     ap.add_argument("--tracking-uri", help="MLflow tracking URI (default $MLFLOW_TRACKING_URI, else a local store)")
     ap.add_argument("--note", help="a short name for this run")
     ap.add_argument("--force", action="store_true", help="register even if worse than the champion")
+    ap.add_argument("--name", default=default_name(), help="registered model name (default: from RIFFLE_VARIANT)")
     args = ap.parse_args(argv)
     if args.data and not os.path.isfile(args.data):
         args.data = None

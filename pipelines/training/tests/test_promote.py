@@ -107,6 +107,14 @@ def test_a_global_version_waits_for_its_gates(reg):
     assert reg.aliases[(G, "champion")] == "1" and "promotion" not in reg.models[G]["2"].tags
 
 
+def test_the_git_only_global_model_is_promoted_as_the_global_one(reg):
+    gitonly = G + "-gitonly"
+    reg.add(gitonly, 1, {"new_repos_val_skill": "0.18"})          # no gates yet: held, as the global model
+    assert actions(P.run(reg, do_apply=True), gitonly) == [("hold", "1")]
+    reg.add(gitonly, 2, {"new_repos_val_skill": "0.19", "gates": "passed"})
+    assert ("promote", "2") in actions(P.run(reg, do_apply=True), gitonly)
+
+
 def test_a_repo_model_must_beat_the_global_model_on_the_same_rows(reg):
     reg.add(REPO, 1, {"seen_repos_val_skill": "0.25", "champion_on_the_same_rows_val_skill": "0.27"})
     P.run(reg, do_apply=True)
