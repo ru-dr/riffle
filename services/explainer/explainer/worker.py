@@ -67,10 +67,30 @@ def _summary(record: dict, cached: bool) -> dict:
             "at": at.isoformat() if hasattr(at, "isoformat") else at, "cached": cached}
 
 
+def _own_client(own, timeout: float):
+    from explainer import llm
+    return llm.OpenAICompatible(own.endpoint, [own.model], api_key=own.api_key, timeout=timeout)
+
+
 class Worker:
-    def __init__(self, store, llm, github=None, enabled: bool = False, limit: HourlyLimit | None = None):
+    def __init__(self, store, llm, github=None, enabled: bool = False, limit: HourlyLimit | None = None,
+                 own_client=_own_client, own_timeout: float = 30.0):
         self.store, self.llm, self.github, self.enabled = store, llm, github, enabled
         self.limit, self.locks = limit or HourlyLimit(60), KeyedLocks()
+        self.own_client, self.own_timeout = own_client, own_timeout
+
+    def _llm_for(self, tenant: str, ctx: dict):
+        """The account's own endpoint when it set one (Settings > AI enrichment), else this installation's model.
+        An own endpoint that cannot be used gives no summary: its diffs never go to another model instead."""
+        own_llm = getattr(self.store, "own_llm", None)
+        if own_llm is None:
+            return self.llm, False
+        try:
+            own = own_llm(tenant)
+        except Exception as e:  # noqa: BLE001
+            log.warning("own LLM endpoint unusable: no summary", extra={**ctx, "error": type(e).__name__})
+            return None, True
+        return (self.own_client(own, self.own_timeout), True) if own is not None else (self.llm, False)
 
     def explain(self, tenant: str, delivery: str, regenerate: bool = False) -> Outcome:
         if not self.enabled or self.llm is None:
@@ -93,7 +113,10 @@ class Worker:
                     facts = self.github.pr_facts(tenant, record["repo"], record["pr_number"])
                 except Exception:  # noqa: BLE001  the reasons alone are still worth phrasing
                     log.warning("PR title and diff not read: summarising the reasons only", exc_info=True, extra=ctx)
-            out = self.llm.summarise(record, facts)
+            client, own = self._llm_for(tenant, ctx)
+            if client is None:
+                return Outcome("no_summary")
+            out = client.summarise(record, facts)
             if out is None:
                 return Outcome("no_summary")
             at = self.store.save_summary(tenant, delivery, out.summary, out.checklist, out.model, overwrite=regenerate)
@@ -102,7 +125,7 @@ class Worker:
                 if stored and stored["llm_summary"] is not None:
                     return Outcome("cached", _summary(stored, cached=True))
                 return Outcome("no_summary")
-            log.info("summary written", extra={**ctx, "model": out.model, "regenerate": regenerate})
+            log.info("summary written", extra={**ctx, "model": out.model, "regenerate": regenerate, "own_endpoint": own})
             return Outcome("summarised", _summary(
                 {**record, "llm_summary": out.summary, "llm_checklist": out.checklist, "llm_model": out.model,
                  "llm_at": at}, cached=False))

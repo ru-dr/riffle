@@ -168,7 +168,8 @@ def build_worker(env=os.environ) -> worker.Worker:
         log.info("no GitHub App key: summaries use the reasons only, without the PR's title and diff")
     return worker.Worker(
         store=store.from_env(), llm=client,
-        github=gh, enabled=True, limit=worker.HourlyLimit(int(env.get("LLM_MAX_CALLS_PER_HOUR", "60"))))
+        github=gh, enabled=True, limit=worker.HourlyLimit(int(env.get("LLM_MAX_CALLS_PER_HOUR", "60"))),
+        own_timeout=float(env.get("LLM_TIMEOUT_SECONDS", "30")))
 
 
 def drain(message):

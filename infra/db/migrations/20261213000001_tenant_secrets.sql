@@ -2,7 +2,8 @@
 
 -- Credentials an account gives Riffle (the key of its own LLM endpoint), encrypted with KMS (TENANT_KEK_ID) and
 -- the tenant id and name as associated data. The dashboard encrypts and writes them and shows only whether one is
--- set; only the pr-miner's service account may decrypt (KMS IAM). Never logged, never shown back.
+-- set; only the pr-miner and the explainer (Ask AI on the same endpoint) may decrypt (KMS IAM). Never logged,
+-- never shown back.
 CREATE TABLE tenant_secrets (
   tenant_id  text NOT NULL REFERENCES tenants (tenant_id) ON DELETE CASCADE,
   name       text NOT NULL CHECK (name IN ('llm_api_key')),

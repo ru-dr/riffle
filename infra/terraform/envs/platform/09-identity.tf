@@ -31,6 +31,7 @@ module "identity" {
       subscribes  = ["explainer-score-results"]
       secrets     = ["llm-api-key", "github-app-private-key"]
       database    = true
+      tenant_kek  = true # decrypts an account's own LLM endpoint key (tenant_secrets) for its Ask AI
     }
     app-github = {
       namespace   = "riffle-serving"

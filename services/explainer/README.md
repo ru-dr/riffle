@@ -24,6 +24,15 @@ docker build -t riffle-explainer .    # image
 Any OpenAI-compatible API (a hosted gateway or a local server such as Ollama) works instead of Anthropic:
 `LLM_PROVIDER=openai_compatible LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=<a model it serves>`.
 
+## An account's own endpoint
+
+An account that chose its own OpenAI-compatible endpoint in Settings > AI enrichment (org_rules
+`model.enrichment`, `llm_provider: own`) gets its Ask AI summaries from that endpoint and model, with its key from
+`tenant_secrets` decrypted with KMS per request (the explainer's service account may decrypt the tenant KEK). Other
+accounts use the model set below. When an account chose its own endpoint but it cannot be used (no key stored, KMS
+refused), there is no summary: its diffs never go to another model instead. The deployment must still have the
+explainer turned on (`LLM_ENABLED=true` and a model below).
+
 ## Test
 
 ```bash
