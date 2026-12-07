@@ -91,6 +91,8 @@ def seed(admin, tenant, repo):
                              "VALUES (%s, %s, 'repo', '{}')", (tenant, repo))
     admin.execute("INSERT INTO repo_backfills (tenant_id, repo_id, full_name) VALUES (%s, 1, %s) "
                   "ON CONFLICT DO NOTHING", (tenant, repo))
+    admin.execute("INSERT INTO tenant_secrets (tenant_id, name, ciphertext, kek_name, updated_by) "
+                  "VALUES (%s, 'llm_api_key', '\\x00', 'k', 'me') ON CONFLICT DO NOTHING", (tenant,))
 
 
 def tenant_tables(admin):
