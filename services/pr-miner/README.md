@@ -3,6 +3,8 @@
 Turns each PR event into the row the model was trained on: a row of
 `contracts/mined_dataset.schema.json`, made by the repo miner's own code, published as a
 `PrFeatures` message (`contracts/pr_features.schema.json`) for the scorer. ADR 0027.
+By default no LLM is called and no diff leaves the installation; an account that opts in to external enrichment
+(see below) gets the batch miner's LLM flags and OSV lookups.
 
 ```
 pr-events ─► pr-miner ─► pr-features ─► scorer
@@ -22,13 +24,44 @@ Invariants:
   same `mine_pr()` batch runs use. Training and serving then agree by construction.
 - **`miner_version` is the miner's `version.py`.** It must be the version the model in service was
   trained with; the scorer marks a row from another MAJOR version `invalid_input`.
-- **The LLM is never called**, and no diff leaves the installation: only the row (numbers and flags)
-  is published. `disabled_sources` is always `["llm", "semgrep", "osv"]`.
+- **By default the LLM is never called**, and no diff leaves the installation: only the row (numbers and
+  flags) is published, and `disabled_sources` is `["llm", "semgrep", "osv"]`. An account that opted in to external
+  enrichment gets `["semgrep"]` (below).
 - **An open PR's outcome and label fields are null.** Unknown columns stay null, never 0.
 - **Idempotent on `delivery_id`.** The published message is kept under `CACHE_DIR/published/`; a
   redelivered event publishes the same message again and is not mined again. The scorer is
   idempotent on the same key.
 - **Fail open.** A PR that cannot be mined is logged and left unranked; it is never hidden.
+
+## External enrichment (opt-in per account)
+
+Off by default. An owner turns it on in the dashboard (Settings > External enrichment); it is stored in
+`tenant_settings.rules` as org_rules `model.enrichment`. Then each PR in the miner's LLM scope (outside contributors,
+non-trivial diffs, as in batch) has its diff sent to an LLM, with secrets redacted, and its dependency changes to
+OSV.dev. Semgrep never runs live. The message says `enrichment` and `llm_status` (`off`, `skipped`, `empty`, `ok`,
+`fail`). A failed or slow call never holds a PR back: its LLM columns stay null, `llm_status` is `fail`, and the
+scorer uses the git-only model (`riffle-outcome-setup-g-gitonly`) instead of the enriched one.
+
+| Setting | Meaning |
+| --- | --- |
+| `RIFFLE_DB_DSN` | Read each account's opt-in and stored key; unset: every account is off |
+| `HOSTED_LLM_BACKEND` | `gonka` (default; signed requests) or `api` (a broker with a plain key) |
+| `GONKA_PRIVATE_KEY`, `GONKA_ADDRESS` | Riffle's Gonka account (platform secret); `GONKA_SOURCE_URL`, `GONKA_ENDPOINT` optional |
+| `HOSTED_LLM_BASE_URL`, `HOSTED_LLM_API_KEY` | With `HOSTED_LLM_BACKEND=api`, e.g. `https://proxy.gonkabroker.com/v1` |
+| `HOSTED_LLM_MODEL` | Default `Qwen/Qwen3-235B-A22B-Instruct-2507-FP8` |
+
+An account's own endpoint key is stored in `tenant_secrets`, encrypted with KMS (`TENANT_KEK_ID`, the tenant id
+and name as associated data). The dashboard's service account needs only encrypt on that key, the pr-miner's only
+decrypt. Keys are never logged. Settings that cannot be read count as off.
+
+In the cluster (`infra/k8s/apps/staging/24-pr-miner.yaml`) the pr-miner logs in to Postgres as `riffle_app` to read the
+opt-in, and reads Riffle's Gonka account from the optional Secret `pr-miner-enrichment`. That Secret exists only
+once `riffle-staging-gonka-private-key` and `riffle-staging-gonka-address` have versions and
+`infra/k8s/platform/secrets/enrichment-secrets.yaml` is enabled; until then hosted enrichment stays off, and an
+account's own endpoint still works. The scorer's git-only model name is `MODEL_NAME_GITONLY`
+(`riffle-outcome-setup-g-gitonly`).
+
+## Example
 
 | Example | File |
 | --- | --- |

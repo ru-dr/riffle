@@ -42,6 +42,15 @@ Invariants:
   GitHub and cloud tokens, `password=`/`token=`/`api_key=` assignments) are redacted. If GitHub
   cannot be read, only the reasons are sent.
 
+## An account's own endpoint
+
+An account that chose its own OpenAI-compatible endpoint in Settings > AI enrichment (org_rules
+`model.enrichment`, `llm_provider: own`) gets its Ask AI summaries from that endpoint and model, with its key from
+`tenant_secrets` decrypted with KMS per request (the explainer's service account may decrypt the tenant KEK). Other
+accounts use the model set below. When an account chose its own endpoint but it cannot be used (no key stored, KMS
+refused), there is no summary: its diffs never go to another model instead. The deployment must still have the
+explainer turned on (`LLM_ENABLED=true` and a model below).
+
 ## `POST /explain`
 
 On the service port (8080, with `/healthz` and `/readyz`), inside the cluster only: the network

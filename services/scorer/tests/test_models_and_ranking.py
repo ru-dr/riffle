@@ -279,3 +279,13 @@ def test_repo_models_can_be_switched_off(reg, tmp_path):
     reg.add("riffle-outcome-acme-corp-payments", 3, layout=("seen_repos",))
     s, _ = store_for(reg, tmp_path, repo_template=None)
     assert s.for_repo("acme-corp/payments") is s.current
+
+
+def test_the_git_only_model_is_found_by_its_name(reg, tmp_path):
+    assert store_for(reg, tmp_path)[0].git_only() is None               # not registered: None, not an error
+    reg.add("riffle-outcome-setup-g-gitonly", 2)
+    s, _ = store_for(reg, tmp_path)
+    m = s.git_only()
+    assert m.source == "gitonly" and m.model_version == "riffle-outcome-setup-g-gitonly/2/new_repos"
+    assert s.for_repo("someone/else", m) is m                           # no repo model: the fallback given
+    assert store_for(reg, tmp_path, gitonly_name=None)[0].git_only() is None

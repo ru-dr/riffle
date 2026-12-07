@@ -35,7 +35,7 @@ def db():
 def test_a_scored_pr_is_stored_once_and_read_back(db, message, tiny_model_dir):
     loaded = models.Loaded("riffle-outcome-setup-g/7/new_repos", "7", predict.Variant(tiny_model_dir), "7.2.2")
     pub = FakePublisher()
-    one = type("M", (), {"current": loaded, "for_repo": lambda self, r: loaded})()
+    one = type("M", (), {"current": loaded, "for_repo": lambda self, r, g=None: loaded})()
     s = scoring.Scorer(models=one, history=FakeHistory(), store=db, publisher=pub, contracts=scoring.Contracts())
     assert s.handle(json.dumps(message).encode()) == "ranked"
     first = pub.sent[0][1]
@@ -50,7 +50,7 @@ def test_a_scored_pr_is_stored_once_and_read_back(db, message, tiny_model_dir):
 
 def test_unranked_rows_meet_the_tables_rule(db, message):
     msg = {**message, "delivery_id": "unranked-1"}
-    none = type("M", (), {"current": None, "for_repo": lambda self, r: None})()
+    none = type("M", (), {"current": None, "for_repo": lambda self, r, g=None: None})()
     s = scoring.Scorer(models=none, history=FakeHistory(), store=db, publisher=FakePublisher(),
                        contracts=scoring.Contracts())
     assert s.handle(json.dumps(msg).encode()) == "model_unavailable"
@@ -61,7 +61,7 @@ def test_a_ranked_score_gets_its_explanation_under_row_level_security(db, messag
     import psycopg
     from scorer import explain
     loaded = models.Loaded("riffle-outcome-setup-g/7/new_repos", "7", predict.Variant(tiny_model_dir), "7.2.2")
-    one = type("M", (), {"current": loaded, "for_repo": lambda self, r: loaded})()
+    one = type("M", (), {"current": loaded, "for_repo": lambda self, r, g=None: loaded})()
     msg = {**message, "delivery_id": "explained-1"}
     s = scoring.Scorer(models=one, history=FakeHistory(), store=db, publisher=FakePublisher(),
                        contracts=scoring.Contracts(), explainer=explain.Explainer(db))
@@ -145,7 +145,7 @@ def test_a_pr_is_scored_with_its_history_from_postgres(db, message, mined, tiny_
     from scorer import history
     loaded = models.Loaded("riffle-outcome-setup-g/7/new_repos", "7", predict.Variant(tiny_model_dir), "7.2.2")
     pub = FakePublisher()
-    one = type("M", (), {"current": loaded, "for_repo": lambda self, r: loaded})()
+    one = type("M", (), {"current": loaded, "for_repo": lambda self, r, g=None: loaded})()
     msg = {**message, "delivery_id": "with-history",
            "row": {**message["row"], "created_at": mined.isoformat()}}
     s = scoring.Scorer(models=one, history=history.HistoryStore(db), store=db, publisher=pub,

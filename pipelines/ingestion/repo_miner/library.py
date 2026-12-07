@@ -37,8 +37,15 @@ import setup_cache
 from features import history, llm_flags, merge_signals, repo_local
 from github_api import GitHubAPI
 
-# sources a live row never uses; their columns are null (contracts/pr_features.schema.json disabled_sources)
+# sources a live row leaves off by default; their columns are null (contracts/pr_features.schema.json
+# disabled_sources). "llm" and "osv" send data out of the installation, so they run only for an account that
+# opted in (`enrich`); Semgrep never runs live.
 DISABLED_SOURCES = ("llm", "semgrep", "osv")
+ENRICHMENT_SOURCES = ("llm", "osv")
+
+
+def disabled_sources(enrich=()) -> list[str]:
+    return [s for s in DISABLED_SOURCES if s not in enrich]
 
 
 class HeadUnavailable(LookupError):
@@ -65,15 +72,15 @@ class RepoSetup:
         return f"{self.owner}/{self.name}"
 
 
-def live_settings(settings: config.Settings | None = None) -> config.Settings:
-    """A copy of `settings` with what a live row leaves off: LLM, Semgrep, OSV (deps/CVE), SZZ, snapshot capture
-    and the merge-outcome labels (the PR is open). Review history only feeds the repo-wide columns a batch run
-    computes after all rows, so it is off too. Everything else (complexity, CI history, declared labels) stays
-    as the caller set it."""
+def live_settings(settings: config.Settings | None = None, enrich=()) -> config.Settings:
+    """A copy of `settings` with what a live row leaves off: LLM and OSV (deps/CVE) unless in `enrich`, Semgrep,
+    SZZ, snapshot capture and the merge-outcome labels (the PR is open). Review history only feeds the repo-wide
+    columns of later PRs, which live rows get from the backfill's history file, so it is off too. Everything
+    else (complexity, CI history, declared labels, the LLM scope and skip rules) stays as the caller set it."""
     st = copy.deepcopy(settings) if settings is not None else config.Settings()
-    st.enable_llm = False
+    st.enable_llm = st.enable_llm and "llm" in enrich
     st.enable_semgrep = False
-    st.enable_deps_cve = False
+    st.enable_deps_cve = st.enable_deps_cve and "osv" in enrich
     st.enable_szz = False
     st.enable_snapshots = False
     st.enable_merge_outcome = False
@@ -190,7 +197,8 @@ def mine_open_pr(setup: RepoSetup, pr: dict, token: str | None,
                  settings: config.Settings | None = None,
                  open_prs: list[dict] | None = None,
                  history_rows: list[dict] | None = None,
-                 history_with_unmerged: bool = True) -> dict | None:
+                 history_with_unmerged: bool = True,
+                 enrich=(), report: dict | None = None) -> dict | None:
     """The contracts/mined_dataset.schema.json row of one OPEN PR at its current head, or None when it has no
     diff. `pr` is the API PR object (fetch_pr); `token` (an installation token) is used for the PR's timeline
     and the author's account age, and may be None (those columns are then null). `open_prs` are the repo's
@@ -203,8 +211,12 @@ def mine_open_pr(setup: RepoSetup, pr: dict, token: str | None,
     they are null. `history_with_unmerged` says whether those rows include closed-unmerged PRs (batch runs with
     merge-outcome mining); when False the merge rates stay null, as in batch.
 
+    `enrich` ("llm", "osv") turns those sources on for an account that opted in, with batch's scope and skip
+    rules; it needs `settings` (setup.settings has them off). A failed LLM call never stops anything: its columns stay null, and report["llm_status"] says "fail"
+    (else off, skipped, empty or ok), so the scorer can use a model that does not read them.
+
     Raises HeadUnavailable when the head cannot be fetched, and gitio.GitError on a git failure."""
-    st = live_settings(settings) if settings is not None else setup.settings
+    st = live_settings(settings, enrich) if settings is not None else setup.settings
     st.ci_cache_dir = setup.state_dir
     repo = setup.repo
     target = _prepare_open(repo, pr, setup.default_branch)
@@ -230,7 +242,11 @@ def mine_open_pr(setup: RepoSetup, pr: dict, token: str | None,
     if row is None:
         return None
     fetched = row.pop("__llm__", None) or {"status": "off"}
-    row.update(llm_flags.resolve(fetched, st))
+    row.update(llm_flags.resolve(fetched, st))          # "fail" resolves to nulls, as "off" does
+    if fetched.get("model"):
+        row["llm_model"] = fetched["model"]             # the model that answered this row, as in batch
+    if report is not None:
+        report["llm_status"] = fetched.get("status", "off")
     row.pop(mr.CAPTURE, None)
     if history_rows is not None:
         _repo_wide(repo, row, history_rows, st, history_with_unmerged)

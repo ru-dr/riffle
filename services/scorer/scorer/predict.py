@@ -228,6 +228,9 @@ def predict(variant: Variant, history: pd.DataFrame, row: dict) -> Prediction:
     if len(history):
         history = history[history["pr_number"] != row["pr_number"]]      # an earlier row of this PR (reopened)
     table = pd.concat([history, pd.DataFrame([row])], ignore_index=True) if len(history) else pd.DataFrame([row])
+    inputs = variant.bundle["meta"].get("inputs")      # bundles trained with OF.input_rules say which
+    if inputs:
+        table = OF.input_rules(table, inputs.get("variant", "full"))
     d = OF.build_features(table)
     X = variant.bundle["encoder"].transform(d.iloc[[len(d) - 1]])
     P, R, B = predict_bundle(variant.bundle, X)

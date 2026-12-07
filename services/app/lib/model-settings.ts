@@ -7,7 +7,7 @@
 // bounds and defaults below restate them, and tests/model-settings.test.ts fails if they part. The
 // jobs that read these values lay them over the same defaults (pipelines/training/lifecycle.py).
 
-export const ORG_RULES_VERSION = "5.5";
+export const ORG_RULES_VERSION = "5.6";
 
 export type Schedule = "daily" | "weekly" | "monthly";
 export const SCHEDULES: Schedule[] = ["daily", "weekly", "monthly"];

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://riffle.dev/contracts/org_rules.schema.json",
   "title": "Riffle rules",
-  "x-riffle-version": "5.5",
+  "x-riffle-version": "5.6",
   "description": "How an organisation manages its code, as flat typed rules (kind + match + value). Orgs may write any number of rules, but the compiler always reduces them to the fixed column set in x-riffle-model-columns. Undeclared means null, never 0. Adding a column is a schema version bump, a retrain, and a decision record. Rules are read point-in-time from git history of the rules file, and the compiled hash is pinned into model_version. Read from the default branch only; an invalid file keeps the last valid compiled rules and posts a notice. Org file: riffle/rules.yml in the org's .github repo. Repo file: .github/riffle/rules.yml, appended after org rules and limited to that repo.",
   "type": "object",
   "additionalProperties": false,
@@ -513,6 +513,58 @@
                   "description": "none keeps the model's own calibration; isotonic or platt add a map per outcome, renormalised to sum to 1"
                 }
               }
+            }
+          }
+        },
+        "enrichment": {
+          "type": "object",
+          "additionalProperties": false,
+          "x-riffle-org-only": true,
+          "description": "External enrichment for live scoring: the miner's LLM flags (the PR's diff is sent to an LLM) and OSV lookups (dependency names and versions are sent to OSV.dev). Off by default: nothing leaves the installation. It decides which model serves (enriched or git-only), so it lives here. The key of an own endpoint is never stored here: it is kept encrypted in tenant_secrets",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "true sends each in-scope PR's diff to the LLM and its dependency changes to OSV.dev"
+            },
+            "llm_provider": {
+              "enum": [
+                "hosted",
+                "own"
+              ],
+              "default": "hosted",
+              "description": "hosted: Riffle's LLM (Gonka); own: the account's OpenAI-compatible endpoint and key"
+            },
+            "llm_endpoint": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uri",
+              "default": null,
+              "description": "own: the endpoint's base URL, e.g. https://api.example.com/v1"
+            },
+            "llm_model": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "own: the model name the endpoint expects"
+            },
+            "llm_timeout_seconds": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 600,
+              "default": 60,
+              "description": "Longest wait for one LLM answer; then the row is published without it"
+            },
+            "llm_max_concurrent": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16,
+              "default": 2,
+              "description": "Most LLM calls in flight for this account"
             }
           }
         }

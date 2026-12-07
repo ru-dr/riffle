@@ -4,7 +4,7 @@ import json
 import pytest
 
 from conftest import FakeApp, FakePublisher, commit, event, git, pr_object
-from pr_miner import mining
+from pr_miner import enrichment, mining
 from pr_miner.github_app import GitHubError
 from pr_miner.workspace import Workspace
 
@@ -44,6 +44,7 @@ def test_an_opened_pr_is_mined_and_published(tmp_path, origin):
     assert row["base_sha"] == origin["base"] and row["open_snapshot"] == "exact"
     assert row["NF"] == 1 and row["LA"] == 2
     assert msg["disabled_sources"] == ["llm", "semgrep", "osv"]
+    assert msg["enrichment"] is False and msg["llm_status"] == "off"
     # open: no outcome; the LLM is never called
     assert row["label_bad"] is None and row["merged_at"] is None and row["semantic_risk_1to5"] is None
     assert row["concurrent_open_prs_same_files"] == 0             # the open-PR list held only this PR
@@ -122,6 +123,9 @@ class FakeLibrary:
     def __init__(self, row):
         self.row = row
 
+    def disabled_sources(self, enrich=()):
+        return [x for x in self.DISABLED_SOURCES if x not in enrich]
+
     def prepare_repo(self, *a, **k):
         return object()
 
@@ -158,3 +162,97 @@ def test_history_rows_come_from_the_state_dir(tmp_path, origin):
         fh.write("{torn\n")
     assert m.history_rows(state, "acme/payments") == [{"repo": "acme/payments", "pr_number": 1}]
     assert m.history_rows(m.ws.state_dir("48213", "acme/other"), "acme/other") is None
+
+
+class OneTenant:
+    def __init__(self, e):
+        self.e = e
+
+    def get(self, tenant):
+        return self.e
+
+
+OWN = enrichment.Enrichment(enabled=True, provider="own", endpoint="https://llm.example/v1", model="m",
+                            api_key="sk-secret")
+
+
+def _llm(monkeypatch, answer):
+    from features import llm_flags
+    calls = []
+
+    def call(diff, st, system=None, prefix=""):
+        calls.append((st.llm_base_url, st.llm_api_key, st.llm_limiter_key, st.llm_timeout))
+        return {"semantic_risk_1to5": 4, "change_intent": "feat"} if answer else None
+    monkeypatch.setattr(llm_flags, "_call_llm", call)
+    return calls
+
+
+def test_an_opted_in_account_gets_the_llm_columns(tmp_path, origin, monkeypatch):
+    calls = _llm(monkeypatch, answer=True)
+    pub = FakePublisher()
+    m = _miner(tmp_path, origin, publisher=pub, enrichment=OneTenant(OWN))
+    assert m.handle(_data(event(origin))) == "published"
+    (msg, _), = pub.sent
+    assert m.contracts.problems(msg) == []
+    assert msg["enrichment"] is True and msg["llm_status"] == "ok" and msg["disabled_sources"] == ["semgrep"]
+    assert msg["row"]["semantic_risk_1to5"] == 4 and msg["row"]["change_intent"] == "feat"
+    assert calls == [("https://llm.example/v1", "sk-secret", "tenant:48213", 60.0)]
+
+
+def test_a_failed_llm_call_still_publishes_and_says_so(tmp_path, origin, monkeypatch):
+    _llm(monkeypatch, answer=False)
+    pub = FakePublisher()
+    m = _miner(tmp_path, origin, publisher=pub, enrichment=OneTenant(OWN))
+    assert m.handle(_data(event(origin))) == "published"
+    (msg, _), = pub.sent
+    assert m.contracts.problems(msg) == []
+    assert msg["enrichment"] is True and msg["llm_status"] == "fail"
+    assert msg["row"]["semantic_risk_1to5"] is None
+
+
+def test_an_account_not_opted_in_never_calls_out(tmp_path, origin, monkeypatch):
+    calls = _llm(monkeypatch, answer=True)
+    m = _miner(tmp_path, origin, enrichment=OneTenant(enrichment.OFF))
+    assert m.handle(_data(event(origin))) == "published"
+    assert calls == []
+
+
+def test_enrichment_settings_fail_closed():
+    assert enrichment.from_rules(None) is enrichment.OFF
+    assert enrichment.from_rules({"model": {"enrichment": {"enabled": "yes"}}}) is enrichment.OFF
+    e = enrichment.from_rules({"model": {"enrichment": {"enabled": True, "llm_timeout_seconds": 9999}}})
+    assert e.enabled and e.provider == "hosted" and e.timeout_s == 60
+
+    class Broken:
+        def rules(self, t):
+            raise RuntimeError("db down")
+    assert enrichment.Store(Broken()).get("1") is enrichment.OFF
+    assert enrichment.Store(None).get("1") is enrichment.OFF
+
+    class Db:
+        def rules(self, t):
+            return {"model": {"enrichment": {"enabled": True, "llm_provider": "own", "llm_endpoint": "https://x/v1",
+                                             "llm_model": "m"}}}
+
+        def secret(self, t, name):
+            return (b"cipher", "projects/p/locations/l/keyRings/r/cryptoKeys/k")
+
+    class Kms:
+        def decrypt(self, tenant, name, kek, ct):
+            assert (tenant, name, ct) == ("7", "llm_api_key", b"cipher")
+            return "sk-x"
+    got = enrichment.Store(Db(), Kms()).get("7")
+    assert got.api_key == "sk-x" and "sk-x" not in repr(got)
+    assert enrichment.secret_context("7", "llm_api_key") == b"riffle-tenant-secret:7:llm_api_key"
+
+
+def test_hosted_needs_the_platform_secret():
+    import config
+    hosted = enrichment.Enrichment(enabled=True)
+    assert enrichment.apply(config.Settings(), hosted, "1", env={}) == ()
+    st = config.Settings()
+    env = {"GONKA_PRIVATE_KEY": "1f" * 32, "GONKA_ADDRESS": "gonka1me"}
+    assert enrichment.apply(st, hosted, "1", env=env) == ("llm", "osv")
+    assert st.llm_backend == "gonka" and st.llm_model == enrichment.HOSTED_MODEL and st.llm_max_attempts == 2
+    own = enrichment.Enrichment(enabled=True, provider="own", endpoint="https://x/v1", model="m")
+    assert enrichment.apply(config.Settings(), own, "1", env=env) == ()     # no key stored

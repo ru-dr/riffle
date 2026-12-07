@@ -26,6 +26,7 @@ configMapGenerator:
       - ../../../db/migrations/20261213000001_repo_settings.sql
       - ../../../db/migrations/20261214000001_queue_changed_notify.sql
       - ../../../db/migrations/20261215000001_global_model_health.sql
+      - ../../../db/migrations/20261216000001_tenant_secrets.sql
   - name: db-grants
     files:
       - grants.sql

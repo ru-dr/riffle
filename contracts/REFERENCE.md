@@ -9,7 +9,7 @@ Generated from the schemas by `gen_reference.py`. Do not edit by hand.
 
 ## Rules (`org_rules.schema.json`)
 
-**Version:** 5.5
+**Version:** 5.6
 
 How an organisation manages its code, as flat typed rules (kind + match + value). Orgs may write any number of rules, but the compiler always reduces them to the fixed column set in x-riffle-model-columns. Undeclared means null, never 0. Adding a column is a schema version bump, a retrain, and a decision record. Rules are read point-in-time from git history of the rules file, and the compiled hash is pinned into model_version. Read from the default branch only; an invalid file keeps the last valid compiled rules and posts a notice. Org file: riffle/rules.yml in the org's .github repo. Repo file: .github/riffle/rules.yml, appended after org rules and limited to that repo.
 
@@ -383,6 +383,12 @@ Stacked PR tooling, so a stack is understood as related changes.
 | `model.lifecycle.auto_rollback.min_outcomes` | integer 30–100000 | `200` |  | Scored PRs with a known outcome needed before live skill is trusted; fewer is not enough data, never a pass or a fail |
 | `model.lifecycle.auto_rollback.max_skill_drop` | number 0–1 | `0.05` |  | Rolled back when live skill is below the version's validation skill by more than this |
 | `model.lifecycle.calibration.method` | `none`, `isotonic`, `platt` | `"none"` |  | none keeps the model's own calibration; isotonic or platt add a map per outcome, renormalised to sum to 1 |
+| `model.enrichment.enabled` | boolean | `false` | org only | true sends each in-scope PR's diff to the LLM and its dependency changes to OSV.dev |
+| `model.enrichment.llm_provider` | `hosted`, `own` | `"hosted"` | org only | hosted: Riffle's LLM (Gonka); own: the account's OpenAI-compatible endpoint and key |
+| `model.enrichment.llm_endpoint` | string or null (uri) | `null` | org only | own: the endpoint's base URL, e.g. https://api.example.com/v1 |
+| `model.enrichment.llm_model` | string or null | `null` | org only | own: the model name the endpoint expects |
+| `model.enrichment.llm_timeout_seconds` | integer 5–600 | `60` | org only | Longest wait for one LLM answer; then the row is published without it |
+| `model.enrichment.llm_max_concurrent` | integer 1–16 | `2` | org only | Most LLM calls in flight for this account |
 
 ### Declared model columns
 
@@ -1459,7 +1465,7 @@ What intake publishes on the pr-events topic (riffle-<environment>-pr-events in 
 
 ## PR features (`pr_features.schema.json`)
 
-**Version:** 1.0
+**Version:** 1.1
 
 What the pr-miner publishes on the pr-features topic (riffle-<environment>-pr-features in GCP) and the scorer consumes: one pull request as the repo miner describes it, so the model sees the same shape it was trained on (ADR 0027). row is a row of mined_dataset.schema.json, made by the miner's own code; while the PR is open its outcome and label fields are null. The ordering key is <tenant_id>/<repo>#<pr_number>.
 
@@ -1473,7 +1479,9 @@ What the pr-miner publishes on the pr-features topic (riffle-<environment>-pr-fe
 | `action` | `opened`, `synchronize`, `reopened`, `ready_for_review`, `edited`, `labeled`, `ci_completed` |  |  | What triggered the event. Covers every trigger rescore.on can enable; ci_completed is mapped from a completed check suite |
 | `miner_version` | string matching `^[0-9]+\.[0-9]+\.[0-9]+$` |  |  | pipelines/ingestion/repo_miner/version.py of the miner that made the row |
 | `mined_at` | string (date-time) |  |  | When the row was made, RFC 3339 in UTC |
-| `disabled_sources` | list of `llm`, `semgrep`, `osv` |  |  | Miner sources left off for live scoring, so their columns are null: the LLM is never on the scoring path; Semgrep and OSV are slow and mostly empty in training |
+| `disabled_sources` | list of `llm`, `semgrep`, `osv` |  |  | Miner sources left off for this row, so their columns are null. Semgrep is always off. llm and osv send data out of the installation, so they are off unless the account opted in to external enrichment (org_rules model.enrichment) |
+| `enrichment` | boolean | `false` |  | true when the account opted in to external enrichment and its LLM and OSV sources ran for this row. Absent or false: the scorer uses the git-only model, which does not read their columns |
+| `llm_status` | `off`, `skipped`, `empty`, `ok`, `fail` | `"off"` |  | The LLM flags for this row: off (not opted in or not configured), skipped (out of scope or a trivial diff, as in batch), empty (nothing to judge), ok, or fail (no answer; its columns are null and the scorer uses the git-only model) |
 | `row` | object |  |  | One row of contracts/mined_dataset.schema.json for this PR as it stands at head_sha. Outcome and label fields are null while the PR is open; the scorer adds the repo's earlier rows from the history store before scoring |
 
 ## Score log row (`score_log.schema.json`)

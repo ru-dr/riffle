@@ -24,6 +24,7 @@ variable "services" {
     buckets            = optional(map(string), {})  # bucket key => role, e.g. { models = "roles/storage.objectViewer" }
     secrets            = optional(list(string), []) # secret keys from the secrets module
     tenant_kek         = optional(bool, false)      # wrap and unwrap tenant data keys
+    tenant_kek_encrypt = optional(bool, false)      # encrypt only: store a secret an account gives Riffle
     database           = optional(bool, false)      # log in to Postgres as riffle_app (bound by row-level security)
     database_superuser = optional(bool, false)      # log in as cloudsqlsuperuser: the migration Job only
     project_roles      = optional(list(string), [])

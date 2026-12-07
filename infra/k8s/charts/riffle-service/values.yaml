@@ -25,6 +25,9 @@ runAsUser: ""
 # Read the Secret <name>-secrets (infra/k8s/platform/secrets) into the environment.
 secrets: false
 
+# Extra Secrets read into the environment only if they exist (envFrom, optional), e.g. an opt-in feature's keys.
+optionalSecrets: []
+
 # Extra environment variables, on top of riffle-platform-settings and the Secret.
 env: {}
 

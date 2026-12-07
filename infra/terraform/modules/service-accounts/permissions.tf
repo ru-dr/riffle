@@ -15,7 +15,8 @@ locals {
 
   secret = merge([for s, c in var.services : { for sec in c.secrets : "${s}/${sec}" => { service = s, secret = sec } }]...)
 
-  kms = { for s, c in var.services : s => c if c.tenant_kek }
+  kms         = { for s, c in var.services : s => c if c.tenant_kek }
+  kms_encrypt = { for s, c in var.services : s => c if c.tenant_kek_encrypt && !c.tenant_kek }
 
   # Logging in to Cloud SQL as an IAM user needs both: connect through the connector (client)
   # and log in with a Google identity (instanceUser).
@@ -72,6 +73,15 @@ resource "google_kms_crypto_key_iam_member" "tenant_kek" {
 
   crypto_key_id = var.tenant_kek_id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member        = local.member[each.key]
+}
+
+# Encrypt only (the dashboard stores an account's own LLM key in tenant_secrets; only the pr-miner decrypts it).
+resource "google_kms_crypto_key_iam_member" "tenant_kek_encrypt" {
+  for_each = local.kms_encrypt
+
+  crypto_key_id = var.tenant_kek_id
+  role          = "roles/cloudkms.cryptoKeyEncrypter"
   member        = local.member[each.key]
 }
 

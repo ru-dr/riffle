@@ -12,6 +12,7 @@ GRANT riffle_app TO "riffle-staging-app-dashboard@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-outcome-labeler@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-tenant-workflow@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-scorelog-writer@riffle-infra-platform.iam";
+GRANT riffle_app TO "riffle-staging-pr-miner@riffle-infra-platform.iam";  -- enrichment opt-in and tenant_secrets
 GRANT riffle_app TO "riffle-staging-retrain@riffle-infra-platform.iam";
 GRANT riffle_app TO "riffle-staging-trainer@riffle-infra-platform.iam";
 -- The daily model-health job (retrain) and the retrain job (trainer) visit every active tenant in turn (ADR 0037):
