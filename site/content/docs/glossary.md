@@ -9,7 +9,7 @@
 | **Mature label** | An outcome whose observation window has closed, so it can be learned from. See [Labels and maturity](/docs/concepts/labels) |
 | **Promotion** | Moving a newly trained model into serving after it beats its predecessor on the tenant's holdout. A served model that does worse on live outcomes than in validation is rolled back automatically (`model.lifecycle.auto_rollback` in the rules, ADR 0037) |
 | **Fallback** | Serving the global model alone when a repository layer is missing or underperforms |
-| **Drift** | How far a repository's recent pull requests have moved from the ones before them: the population stability index (PSI) of the predicted outcomes and of the model's most important inputs, the last 7 days against the 90 before (`monitoring.drift` in the settings). Checked daily with live calibration and skill; a drifted repository's own model can be retrained at once (ADR 0037) |
+| **Drift** | How far a repository's recent pull requests have moved from the ones before them: the population stability index (PSI) of the predicted outcomes and of the model's most important inputs, the last 7 days against the 90 before (`monitoring.drift` in the settings). Checked daily with live calibration and skill; a drifted repository's own model can be retrained at once (ADR 0037). The global model's drift is the same measure pooled over every tenant, and can retrain it (ADR 0047) |
 | **Delivery ID** | GitHub's `X-GitHub-Delivery` header — the idempotency key for a pull request's whole journey |
 | **Model version** | The pinned identity of everything that produced a score: model, layer, feature extractor and rules hash |
 | **Shadow mode** | Scoring and learning without posting anything, for evaluating Riffle before it touches a queue |

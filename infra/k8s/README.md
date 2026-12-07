@@ -178,7 +178,10 @@ more than the tenant's `auto_rollback` rule allows (ADR 0037).
 
 `model-health` (`platform/training/model-health.yaml`, daily 05:00 UTC, `retrain` account) runs
 `pipelines/training/outcome/health.py`: drift, live calibration and skill per tenant and repo into
-`model_health`, and the live numbers on the serving MLflow version for `promote-models`.
+`model_health`, and the live numbers on the serving MLflow version for `promote-models`. It also
+measures the global model's drift, pooled over every active tenant (each read under its own row-level
+security, only aggregates kept), into one `global_model_health` row a day, and marks a global retrain
+due when it drifts (ADR 0047; platform settings `RIFFLE_GLOBAL_DRIFT_*` and `RIFFLE_GLOBAL_RETRAIN_*`).
 `retrain-models` (`platform/training/retrain-models.yaml`, daily 07:00 UTC, `trainer` account,
 Kueue queue `training`, Spot) retrains the repo models it marked due; a day with nothing due ends
 in seconds. Both run, on the images tagged in `platform/training/kustomization.yaml`. `retrain-requests`
@@ -189,7 +192,11 @@ hourly, 50m CPU and 192 MiB on Spot, no Kueue, `trainer` account) checks whether
 then creates one Job from it, as `kubectl create job --from=cronjob/retrain-requests` does, unless one
 is still active; that Job keeps the queue label and goes through Kueue. Its Role allows only get on
 `cronjobs/retrain-requests` and list and create on Jobs in `riffle-ml`, bound to the `trainer` account;
-the dispatcher is the only `trainer` pod that mounts an API token. `retrain-dispatch` is suspended until
+the dispatcher is the only `trainer` pod that mounts an API token. With `RIFFLE_GLOBAL_RETRAIN_DISPATCH`
+set (staging only), it also creates one Job from `cronjob/global-training` when the newest
+`global_model_health` row is due and not yet dispatched and no `global-training` Job is active, and sets
+`dispatched_at` (ADR 0047); its Role then also allows get on `cronjobs/global-training`. Such a Job
+needs the data release below like the weekly one. `retrain-dispatch` is suspended until
 the trainer tag is an image with `riffle_trainer.dispatch`. The queue
 covers `ephemeral-storage` as well as CPU and memory: Autopilot adds that request to every
 container, and Kueue admits nothing that asks for a resource its queue does not cover.
@@ -217,7 +224,8 @@ To start one run by hand: `kubectl -n riffle-ml create job --from=cronjob/global
 as the `mlflow` account: runs deleted more than 30 days ago (promote-models deletes old versions and
 marks their runs deleted) lose their metadata and their files in the models bucket.
 
-Not here yet: the triggers on new labels or drift (their code does not exist yet).
+Not here yet: a trigger on new labels. Drift triggers repository retrains (ADR 0037) and global
+retrains (ADR 0047).
 
 ## Tenant workflow
 
