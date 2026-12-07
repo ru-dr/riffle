@@ -81,6 +81,6 @@ values.
 
 The explainer is optional and off by default. Without it, every ranked pull
 request still has its reasons from the scorer, and ranking is unaffected: the
-LLM is never on the scoring path. The secret `riffle-<env>-llm-api-key` must
+LLM is never on the correctness path. The secret `riffle-<env>-llm-api-key` must
 still exist; any text will do. See
 [LLM providers](/docs/integrations/llm-providers).

@@ -43,6 +43,13 @@ An account's own endpoint key is stored in `tenant_secrets`, encrypted with KMS 
 and name as associated data). The dashboard's service account needs only encrypt on that key, the pr-miner's only
 decrypt. Keys are never logged. Settings that cannot be read count as off.
 
+In the cluster (`infra/k8s/apps/24-pr-miner.yaml`) the pr-miner logs in to Postgres as `riffle_app` to read the
+opt-in, and reads Riffle's Gonka account from the optional Secret `pr-miner-enrichment`. That Secret exists only
+once `riffle-<env>-gonka-private-key` and `riffle-<env>-gonka-address` have versions and
+`infra/k8s/platform/secrets/enrichment-secrets.yaml` is enabled; until then hosted enrichment stays off, and an
+account's own endpoint still works. The scorer's git-only model name is `MODEL_NAME_GITONLY`
+(`riffle-outcome-setup-g-gitonly`).
+
 ## Test
 
 ```bash

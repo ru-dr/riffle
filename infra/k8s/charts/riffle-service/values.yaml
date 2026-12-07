@@ -13,6 +13,9 @@ runAsUser: ""
 
 secrets: false
 
+# Extra Secrets read into the environment only if they exist (envFrom, optional), e.g. an opt-in feature's keys.
+optionalSecrets: []
+
 env: {}
 
 port: 0

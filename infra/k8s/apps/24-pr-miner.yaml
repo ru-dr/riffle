@@ -22,6 +22,11 @@ spec:
           tag: __IMAGE_TAG__
         priorityClassName: riffle-workers
         secrets: true
+        # Riffle's Gonka account, for accounts that opted in to external enrichment with the hosted LLM. Absent until
+        # platform/secrets/enrichment-secrets.yaml is enabled: hosted enrichment then stays off (own endpoints still work).
+        optionalSecrets: [pr-miner-enrichment]
+        cloudSql:
+          enabled: true   # each account's enrichment opt-in (tenant_settings) and own endpoint key (tenant_secrets)
         port: 8080
         metricsPort: 9090
         probes:
@@ -34,6 +39,9 @@ spec:
           TENANT_MAX_IN_FLIGHT: '1'
           MINER_GIT_WORKERS: '2'
           OPEN_PR_LIMIT: '200'
+          # External enrichment: off for every account unless its owner opts in (services/pr-miner/README.md).
+          RIFFLE_DB_DSN: host=127.0.0.1 port=5432 dbname=riffle user=riffle-__ENVIRONMENT__-pr-miner@__GCP_PROJECT__.iam sslmode=disable
+          HOSTED_LLM_BACKEND: gonka
         resources:
           requests:
             cpu: 100m

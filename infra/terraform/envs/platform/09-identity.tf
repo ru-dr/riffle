@@ -44,6 +44,8 @@ module "identity" {
       description = "Ranked-queue web page for reviewers"
       secrets     = ["github-app-client-secret", "dashboard-session-key", "redis-auth"]
       database    = true
+      # stores an account's own LLM endpoint key in tenant_secrets (external enrichment); cannot decrypt it
+      tenant_kek_encrypt = true
     }
 
     pr-miner = {
@@ -52,8 +54,10 @@ module "identity" {
       subscribes  = ["pr-miner-pr-events"]
       publishes   = ["pr-features"]
       buckets     = { snapshots = "roles/storage.objectUser" } # repo copies and the history store
-      secrets     = ["github-app-private-key", "sentry-dsn"]   # reads the PR as the GitHub App; sentry-dsn for riffle-workers
-      tenant_kek  = true
+      # reads the PR as the GitHub App; sentry-dsn for riffle-workers; gonka-* for opted-in accounts' hosted LLM
+      secrets    = ["github-app-private-key", "sentry-dsn", "gonka-private-key", "gonka-address"]
+      tenant_kek = true # decrypts an account's own LLM endpoint key (tenant_secrets)
+      database   = true # reads each account's enrichment opt-in (tenant_settings) and tenant_secrets
     }
     outcome-labeler = {
       namespace   = "riffle-workers"

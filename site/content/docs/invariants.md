@@ -8,7 +8,7 @@ These are not preferences. Breaking one is a bug even if the tests pass.
 | 04 | Tenant fairness | One monorepo pushing 500 PRs an hour must not starve a small team |
 | 05 | Training backpressure | Bounded job pool; excess requests queue or defer, never run |
 | 06 | Fail open, not closed | If scoring fails, the PR still appears, unranked and flagged |
-| 07 | Explanation is optional | The explainer's failure degrades quality only; the LLM is never on the scoring path |
+| 07 | Explanation is optional | The explainer's failure degrades quality only; the LLM is never on the correctness path: a failed answer never blocks scoring |
 | 08 | Nothing leaves by default | Code, diffs and identities stay in the installation unless someone opts in |
 | 09 | Nothing is merged or hidden | Riffle never merges, auto-approves or hides a PR |
 

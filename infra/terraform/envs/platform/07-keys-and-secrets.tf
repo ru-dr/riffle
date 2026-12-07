@@ -61,6 +61,14 @@ module "secrets" {
       purpose = "LLM API key for the optional explainer (Anthropic or OpenAI-compatible); any value if unused"
       set_by  = "hand"
     }
+    "gonka-private-key" = {
+      purpose = "Riffle's Gonka account key, for the pr-miner's hosted LLM when an account opts in to external enrichment; leave without a version to keep hosted enrichment off"
+      set_by  = "hand"
+    }
+    "gonka-address" = {
+      purpose = "Riffle's Gonka account address (gonka1...), with gonka-private-key"
+      set_by  = "hand"
+    }
     "sentry-dsn" = {
       purpose = "Optional error tracking DSN (Sentry or self-hosted GlitchTip); leave without a version to keep it off"
       set_by  = "hand"

@@ -7,6 +7,7 @@ GRANT riffle_app TO "riffle-__ENVIRONMENT__-app-dashboard@__GCP_PROJECT__.iam";
 GRANT riffle_app TO "riffle-__ENVIRONMENT__-outcome-labeler@__GCP_PROJECT__.iam";
 GRANT riffle_app TO "riffle-__ENVIRONMENT__-tenant-workflow@__GCP_PROJECT__.iam";
 GRANT riffle_app TO "riffle-__ENVIRONMENT__-scorelog-writer@__GCP_PROJECT__.iam";
+GRANT riffle_app TO "riffle-__ENVIRONMENT__-pr-miner@__GCP_PROJECT__.iam";  -- enrichment opt-in and tenant_secrets
 GRANT riffle_app TO "riffle-__ENVIRONMENT__-retrain@__GCP_PROJECT__.iam";
 GRANT riffle_app TO "riffle-__ENVIRONMENT__-trainer@__GCP_PROJECT__.iam";
 GRANT riffle_lifecycle TO "riffle-__ENVIRONMENT__-retrain@__GCP_PROJECT__.iam";
