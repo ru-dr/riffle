@@ -11,6 +11,9 @@
 #   4. publish     copies the results (models, eval, notebook) to the models bucket, under
 #                  runs/<job name>/; only reached when every gate passed
 #
+# Also started off schedule: the hourly retrain-dispatch (retrain-dispatch.yaml, ADR 0047) creates a Job from this
+# CronJob when model-health marks the global model's drift retrain_due in global_model_health, even while suspended.
+#
 # SUSPENDED until a data release is in the snapshots bucket (README, "Training"). The image is
 # there (kustomization.yaml). Checked 2026-12-03: gs://riffle-infra-platform-staging-snapshots is
 # empty, so fetch-data would fail. Copy the merged miner dataset (merge_shards.py output) to
