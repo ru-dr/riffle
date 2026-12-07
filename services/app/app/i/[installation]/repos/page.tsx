@@ -198,7 +198,7 @@ function RepoRow({
   const h = m?.health;
   const version = m?.model_version?.split("/")[1];
   return (
-    <li className="grid gap-3 px-4 py-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:items-start lg:gap-6">
+    <li className="grid gap-3 px-4 py-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_9.5rem] lg:items-start lg:gap-6">
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2">
           <Link href={`/i/${id}?repo=${encodeURIComponent(r.full_name)}`} className="truncate font-medium hover:underline" title="Show its PRs in the queue">
@@ -230,7 +230,7 @@ function RepoRow({
       </div>
 
       {modelRead ? (
-        <dl className="tabular grid grid-cols-2 gap-x-4 gap-y-2 text-[12.5px] sm:grid-cols-4 lg:grid-cols-[auto_auto_auto_auto]">
+        <dl className="tabular grid grid-cols-2 gap-x-4 gap-y-2 text-[12.5px] sm:grid-cols-4 lg:grid-cols-[5.5rem_7rem_8rem_minmax(0,1fr)]">
           <Item label="Model">
             {!m?.model_version ? (
               <span className="text-grey">—</span>
@@ -274,7 +274,7 @@ function RepoRow({
         </p>
       )}
 
-      <div className="lg:pt-0.5">
+      <div className="lg:flex lg:justify-end lg:pt-0.5">
         {retrain && <RetrainButton repo={r.full_name} controls={retrain} admin={admin} repoModels={repoModels} />}
       </div>
     </li>

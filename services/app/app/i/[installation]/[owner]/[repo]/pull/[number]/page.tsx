@@ -6,12 +6,12 @@ import { ActivityPanel } from "@/components/pr/activity-panel";
 import { CiPanel } from "@/components/pr/ci-panel";
 import { DiffPanel } from "@/components/pr/diff-view";
 import { ExplainPanel } from "@/components/pr/explain-panel";
-import { Avatar, Band, Card, LineDelta, Notice, OutcomeBar, PanelSkeleton, ScoreChip, Unranked, When } from "@/components/ui";
+import { Avatar, Band, Card, LineDelta, Notice, OutcomeBar, PanelSkeleton, Unranked, When } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
 import { config } from "@/lib/github";
 import { getPull, type GhResult, type Pull } from "@/lib/pulls";
 import { prHistory } from "@/lib/queries";
-import { isRanked, pct, type RankBand, type Score } from "@/lib/ranking";
+import { isRanked, type RankBand, type Score } from "@/lib/ranking";
 
 type Params = { installation: string; owner: string; repo: string; number: string };
 
@@ -151,6 +151,10 @@ function Header({
                 : "Not ranked, so it stays in the queue without a band: review it as you normally would."}
             </span>
           </p>
+          <p className="mt-1.5 text-[12.5px] text-grey">
+            Ranked <When at={latest.scored_at} now={now} /> on <code className="font-mono">{latest.head_sha.slice(0, 7)}</code>
+            {p && p.head.sha !== latest.head_sha && <span className="text-warn"> · newer commits since</span>}
+          </p>
           <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-grey">
             {state && <span className={`rounded-full border px-2 py-0.5 text-[12px] font-medium capitalize ${stateStyle[state]}`}>{state}</span>}
             {p?.user && (
@@ -193,52 +197,7 @@ function Header({
           Open on GitHub <span aria-hidden>↗</span>
         </a>
       </div>
-      <dl className="grid grid-cols-2 gap-px overflow-visible rounded-b-lg border-t bg-stroke sm:grid-cols-3 xl:grid-cols-5 [&>div:first-child]:rounded-bl-lg [&>div:last-child]:rounded-br-lg">
-        <Tile label="Rank">
-          <ScoreChip score={latest.rank_score} clean={latest.p_lands_clean} rework={latest.p_lands_after_rework} mode={latest.rank_mode} size="lg" />
-        </Tile>
-        <ProbTile label="Lands clean" p={latest.p_lands_clean} fill="bg-clean" />
-        <ProbTile label="After rework" p={latest.p_lands_after_rework} fill="bg-rework" />
-        <ProbTile label="Goes nowhere" p={latest.p_goes_nowhere} fill="bg-nowhere" />
-        <Tile
-          label="Ranked"
-          hint={
-            <>
-              on <code className="font-mono">{latest.head_sha.slice(0, 7)}</code>
-              {p && p.head.sha !== latest.head_sha && <span className="text-warn"> · newer commits since</span>}
-            </>
-          }
-        >
-          <span className="text-[15px] font-medium">
-            <When at={latest.scored_at} now={now} />
-          </span>
-        </Tile>
-      </dl>
     </header>
-  );
-}
-
-function Tile({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5 bg-surface px-4 py-3">
-      <dt className="eyebrow text-grey">{label}</dt>
-      <dd className="flex min-h-8 items-center">{children}</dd>
-      {hint && <dd className="truncate text-[12px] text-grey">{hint}</dd>}
-    </div>
-  );
-}
-
-/** One outcome probability: the number, and a bar of it in the outcome's colour. */
-function ProbTile({ label, p, fill }: { label: string; p: number | null; fill: string }) {
-  return (
-    <Tile label={label}>
-      <span className="flex w-full flex-col gap-1.5">
-        <span className="tabular text-xl font-semibold">{pct(p)}</span>
-        <span className="block h-1 w-full rounded-full bg-wash" aria-hidden>
-          {p !== null && <span className={`block h-1 rounded-full ${fill}`} style={{ width: `${Math.round(p * 100)}%` }} />}
-        </span>
-      </span>
-    </Tile>
   );
 }
 

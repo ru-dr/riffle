@@ -80,11 +80,11 @@ export default async function QueuePage({
       </div>
 
       {s === "ready" && (
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-stroke md:grid-cols-3">
-          <Stat label="Open pull requests" value={total} />
+        <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border bg-stroke">
+          <Stat label="Open PRs" value={total} />
           <Stat label="Ranked" value={total - queue.unranked.length} hint={queue.unranked.length ? `${queue.unranked.length} shown unranked` : "All ranked"} />
           <Stat
-            label="Repositories ranked"
+            label="Repos ranked"
             value={ranked < info.repos ? `${ranked} / ${info.repos}` : info.repos}
             hint={ranked < info.repos ? `${PLAN_LABEL[info.plan.plan]} plan limit` : `${PLAN_LABEL[info.plan.plan]} plan`}
           />
@@ -312,10 +312,12 @@ function PrRow({ id, s, meta, position }: { id: string; s: Score; meta?: PrMeta;
             {meta?.draft && <span className="ml-2 rounded-full border px-1.5 py-px align-middle text-[11px] font-normal text-grey">Draft</span>}
           </Link>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-grey">
-            <span className="whitespace-nowrap text-nickel">
-              {s.repo}
-              <span className="text-grey">#{s.pr_number}</span>
-            </span>
+            {meta?.title && (
+              <span className="whitespace-nowrap text-nickel">
+                {s.repo}
+                <span className="text-grey">#{s.pr_number}</span>
+              </span>
+            )}
             {meta?.author && <span className="whitespace-nowrap">by {meta.author}</span>}
             {meta && (
               <span className="whitespace-nowrap">
@@ -356,7 +358,7 @@ function PrRow({ id, s, meta, position }: { id: string; s: Score; meta?: PrMeta;
               <Band band={s.rank_band} />
             </span>
             <div className="relative z-10 xl:flex">
-              <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-16 sm:w-24 xl:w-full" />
+              <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-16 sm:w-24 xl:w-28" />
             </div>
             <span className="relative z-10 xl:text-right">
               <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} mode={s.rank_mode} />
