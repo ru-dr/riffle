@@ -4,7 +4,7 @@ Postgres schema as plain SQL migrations, applied by [dbmate](https://github.com/
 `make up`, in the cluster by the `db-migrate` Job on every Argo CD sync.
 
 Tables: `tenants`, `repos`, `tenant_settings`, `mined_prs`, `tenant_keys`, `score_results`, `explanations`,
-`model_health`, `outcome_prs`, `repo_backfills`, `retrain_requests`, `repo_settings` (each `.github/riffle.yml`); the view `plan_entitlements` holds what each plan
+`model_health`, `outcome_prs`, `repo_backfills`, `retrain_requests`, `repo_settings` (each `.github/riffle.yml`), `tenant_secrets` (an account's own LLM key, KMS-encrypted); the view `plan_entitlements` holds what each plan
 (`free`, `pro`) gets. Set a plan by hand: `UPDATE tenants SET plan = 'pro' WHERE tenant_id = '<installation id>';`
 
 ## Rules
