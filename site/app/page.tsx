@@ -15,17 +15,9 @@ import {
   StatsBand,
 } from "@/components/home/sections";
 
-// Riffle's landing page, on voidzero.dev's layout system, rebuilt from their
-// markup.
-//
-// Structure matches theirs element for element where Riffle has something
-// true to put in the slot: every section is its own bordered .wrapper (the
+// Riffle's landing page. Every section is its own bordered .wrapper (the
 // vertical hairlines are those borders), empty ruled spacers separate the
 // blocks, and the dark product block and dark footer bracket the light ones.
-//
-// Slots with no honest equivalent are substituted, never faked: dataset
-// provenance where their customer logos sit, prior work where their
-// investors sit, the repository where their newsletter sits.
 
 
 const NAV = [
@@ -38,14 +30,13 @@ const NAV = [
 export default function Page() {
   return (
     <div data-riffle-light style={{ backgroundColor: T.beige, color: T.ink }}>
-      {/* Their header: logo and links grouped left with a 2.5rem gap, icon
+      {/* Header: logo and links grouped left with a 2.5rem gap, icon
           links right. Part of the wrapper, not a sticky bar — it scrolls away
           with the page. Links are sans at 16px in full ink, not mono grey. */}
       <SiteHeader links={NAV} animated />
 
-      {/* Hero: chip, headline, one line of lede, then the diagram. Their hero
-          has no buttons, so neither does this one — the CTA lives in the
-          dark blocks and the footer. */}
+      {/* Hero: chip, headline, one line of lede, then the diagram. No
+          buttons: the CTA lives in the dark blocks and the footer. */}
       <div className="rf-wrapper rf-hero flex flex-col items-center pt-6 pb-10">
         <div className="flex w-full flex-col items-center px-5 sm:w-[46rem] sm:px-0">
           <div

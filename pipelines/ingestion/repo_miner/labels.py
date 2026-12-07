@@ -381,33 +381,17 @@ def build_szz_index(repo: str, st: config.Settings,
                     relevant: set[str] | None = None) -> dict:
     """
     SZZ fix-tracing: {bug_introducing_sha: [(fix_sha, fix_time_iso), ...]}.
-    For every fix commit, blame the lines it modifies at the fix's parent to
-    find the commit that last touched them — that commit is bug-introducing.
-    Keeping the fix sha and time lets the label (a) exclude fixes made inside
-    the same PR and (b) record how long after merge the fix came. Cached per
-    repo. Each fix commit blames only its changed lines (-L), fix commits run
-    in a process pool (st.workers), and finished ones are checkpointed to
-    <cache>.partial.jsonl so a crash resumes. on_progress(done, total), if
-    given, is called as fix commits finish. Blame honors the run's
-    configure_blame() flags (-w/-M and optional ignore-revs), so formatting
-    sweeps and moves are less likely to be mis-blamed as bug-introducing.
-    Noisy by nature (~0.6 precision) — an additional, softer label.
+    For every fix commit, blame the lines it modifies at the fix's parent; the
+    commit that last touched them is bug-introducing. The fix sha and time let
+    the label exclude fixes inside the same PR and record the delay. Cached per
+    repo, checkpointed to <cache>.partial.jsonl, blamed in a process pool with
+    the run's configure_blame() flags. Noisy (~0.6 precision): a softer label.
+    A fix that only adds lines traces to nothing (an SZZ blind spot).
 
-    LIMITATION (unchanged): only deleted/modified lines are blamed, so a fix
-    that ONLY adds lines (e.g. a missing null-check) traces to nothing. This is
-    an inherent SZZ blind spot, documented for the label-coverage analysis.
-
-    relevant (commits; see szz_relevant_paths): when given, only files whose
-    history those commits touched are blamed. The index then holds every entry
-    for those commits exactly as a full build would, and may lack entries for
-    other commits, which no label reads. szz_delay only asks about the mined
-    PRs' commits, so passing them changes no label.
-
-    window (see szz_window): only fix commits dated inside it are blamed. The
-    labels come out identical (szz_delay can't count a fix outside it) for a
-    fraction of the blame work, since a mined PR set spans months, not the
-    repo's whole history. The cache records its window and is reused only when
-    it covers the one asked for; a cache from before windows covers everything.
+    relevant (see szz_relevant_paths) and window (see szz_window) narrow what
+    is blamed without changing any label: szz_delay only reads the mined PRs'
+    commits and fixes inside the window. The cache is reused only when its
+    window covers the one asked for; a cache without a window covers everything.
     """
     def _iso(d):
         return d.isoformat() if d else None

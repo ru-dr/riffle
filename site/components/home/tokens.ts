@@ -1,20 +1,10 @@
-// Palette taken from voidzero.dev's rendered surface (CSS Peeper export),
-// which corrects a mistake made from reading their stylesheet alone: the
-// page surface is #FBFAF7, a warm white, not the #f4f3ec that
-// --color-beige holds.
-//
-// Their two typefaces (APK Protocol, KH Teka Mono) are commercial, so the site
-// is set in Geist Sans and Geist Mono only.
-//
-// Their brand purple (#6C3BFF / #B39AFF) is deliberately not used. It is the
-// one token on their page that is theirs rather than structural, and Riffle
-// borrowing it would make this a costume instead of a layout. The shine and
-// the accents run in Riffle's own green instead.
+// The landing page palette. Set in Geist Sans and Geist Mono only; the shine
+// and the accents run in Riffle's own green.
 export const T = {
   paper: "#ffffff",
-  beige: "#ffffff", // page surface: plain white, as voidzero's is
+  beige: "#ffffff", // page surface: plain white
   ink: "#16171d",
-  inkDeep: "#14121a", // their near-black, for the darkest pills
+  inkDeep: "#14121a", // near-black, for the darkest pills
   grey: "#867e8e",
   stroke: "#e5e4e7",
   nickel: "#3b3440",
@@ -26,10 +16,8 @@ export const T = {
   accent: "#0f7a4f",
   accentSoft: "rgba(0,180,66,0.1)",
 
-  // The reference page alternates light and full-bleed dark blocks. Their
-  // dark is #14121a; Riffle's own warm near-black is used instead, so the
-  // two landing pages still read as the same product.
-  darkBg: "#16171d", // their charcoal, measured off the render
+  // Full-bleed dark blocks, in Riffle's own warm near-black.
+  darkBg: "#16171d",
   darkInk: "#fbfaf7",
   darkNickel: "rgba(251,250,247,0.66)",
   darkGrey: "rgba(251,250,247,0.42)",

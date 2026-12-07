@@ -106,9 +106,6 @@ def build_repo_index(repo: str, base: str, st: config.Settings,
     history for this one base (tests hold the two equal), except that a file's
     history is joined across the renames in it.
 
-    paths / old_paths: accepted for the walking version (see there); the shared
-    index answers any path on demand.
-
     ci_map: optional {commit_sha: 'failure'|'success'} from the historical CI
     pre-pass; when present, per-file and per-author post-merge CI-fail rates are
     accumulated point-in-time.
@@ -820,7 +817,7 @@ def forget_repo_history(repo: str) -> None:
 
 def per_file_features(repo: str, base: str, path: str, idx: dict,
                       st: config.Settings, old_path: str | None = None) -> dict:
-    """Source 2b/2c/2d/2e per-file features for one changed file, as of base.
+    """Per-file features for one changed file, as of base.
 
     `path` is the head-side name; `old_path` is its name at base when the PR
     renames it (gitio.rename_map). Everything read from the base side (history,
@@ -960,7 +957,7 @@ def _lizard_ccn_from_content(content: str, path: str) -> float | None:
 
 def author_features(author_email: str, touched_paths: list[str], idx: dict,
                     st: config.Settings, old_paths: dict[str, str] | None = None) -> dict:
-    """Source 2g author-behavior features, smoothed toward repo mean.
+    """Author-behavior features, smoothed toward repo mean.
     old_paths ({new: base-side name}, see gitio.rename_map) maps a renamed
     file to the name its history is under."""
     if old_paths:

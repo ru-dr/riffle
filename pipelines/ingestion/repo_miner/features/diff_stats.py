@@ -56,7 +56,7 @@ def compute(repo: str, base: str, head: str, st: config.Settings) -> dict:
         "ND": len(dirs),
         "NS": len(subsystems),
         "Entropy": round(_entropy(per_file_total), 4),
-        # diff shape (4a)
+        # diff shape
         "frac_generated_lines": round(gen_lines / total_lines, 4) if total_lines else 0.0,
         "frac_test_lines": round(test_lines / (la + ld), 4) if (la + ld) else 0.0,
         "lang_mix": len(langs),
@@ -77,7 +77,7 @@ def compute(repo: str, base: str, head: str, st: config.Settings) -> dict:
         elif code.startswith("R"):
             out["n_files_renamed"] += 1
 
-    # high-risk change kinds (4b) — any() across changed files
+    # high-risk change kinds — any() across changed files
     agg_flags = {k: False for k in config.PATH_RULES}
     for p in files:
         pf = config.path_flags(p)

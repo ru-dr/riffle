@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fadeIn, logoUrl } from "./logo";
 import { T } from "./tokens";
 
-// The corpus row, as the reference's logo carousel: repositories slide past a
+// The corpus row: repositories slide past a
 // pair of brackets, and whichever one sits between them is the only one at
 // full strength. The brackets measure the repository they frame and resize to
 // hug it, in step with the slide — names run from rails/rails to
@@ -145,7 +145,6 @@ export function CorpusCarousel() {
                 className="flex items-center gap-2.5 hover:underline hover:decoration-[#e5e4e7] hover:underline-offset-4"
               >
                 {src && (
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img src={src} alt="" width={20} height={20} loading="lazy" ref={fadeIn.ref} onLoad={fadeIn.onLoad} className={`${fadeIn.className} rounded-[4px]`} />
                 )}
                 <span className="font-mono text-[13px] whitespace-nowrap" style={{ color: T.ink }}>

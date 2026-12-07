@@ -63,14 +63,13 @@ export const SELECT =
   "h-control appearance-none truncate rounded-md border bg-bg bg-[length:14px] bg-[position:right_0.5rem_center] bg-no-repeat pl-2.5 pr-8 text-ui text-ink hover:border-nickel disabled:opacity-60 [background-image:var(--rf-chevron)]";
 export const FIELD = "h-control rounded-md border bg-bg px-2.5 text-ui text-ink placeholder:text-grey hover:border-nickel disabled:opacity-60";
 
-/** A segmented control: a recessed track whose chosen item is raised (aria-pressed, or aria-current on links). */
+export { Stepper, STEPPER_W } from "./stepper";
+
 /**
  * A segmented control: a track the height of every other control (h-control), holding h-6 segments; the chosen
  * one (aria-pressed, or aria-current on links) is washed with an inset ring. Add "inline-flex" for a row of
  * segments sized to their labels, or "grid grid-cols-N" for equal cells.
  */
-export { Stepper, STEPPER_W } from "./stepper";
-
 export const SEGMENTED = "h-control items-center gap-0.5 rounded-md border bg-bg p-[3px]";
 export const SEGMENT =
   "inline-flex h-6 items-center justify-center gap-1.5 whitespace-nowrap rounded-[5px] px-2.5 text-xs leading-none font-medium text-nickel transition-colors hover:bg-wash hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--color-stroke)] aria-[current=true]:bg-wash aria-[current=true]:text-ink aria-[current=true]:shadow-[inset_0_0_0_1px_var(--color-stroke)]";
@@ -320,7 +319,6 @@ export function artFor(key: string): string {
 /** An account's avatar: GitHub's picture, else (with artKey) a piece of the site art, else a blank disc. */
 export function AccountAvatar({ src, artKey, size = 20 }: { src?: string | null; artKey: string; size?: number }) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- a small avatar; no optimisation needed
     <img
       src={src || artFor(artKey)}
       alt=""
@@ -334,7 +332,6 @@ export function AccountAvatar({ src, artKey, size = 20 }: { src?: string | null;
 
 export function Avatar({ src, alt = "", size = 20 }: { src?: string | null; alt?: string; size?: number }) {
   return src ? (
-    // eslint-disable-next-line @next/next/no-img-element -- a small avatar from GitHub; no optimisation needed
     <img src={src} alt={alt} width={size} height={size} className="shrink-0 rounded-full bg-wash" style={{ width: size, height: size }} />
   ) : (
     <span className="inline-block shrink-0 rounded-full bg-wash" style={{ width: size, height: size }} aria-hidden />

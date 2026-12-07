@@ -428,12 +428,9 @@ class GitHubAPI:
         Drafts and PRs merged or closed too recently for mature labels
         (st.min_age_days) are left out and don't count toward the cap.
 
-        Also collects the lead-in: closed PRs created in the
-        st.lead_in_days before the kept block, as metadata only. They are not
-        mined; they give the first PRs in the block a history.
-
-        Returns the merged PRs (like merged_prs); the unmerged ones are left in
-        self.unmerged, the lead-in in self.lead_in, and the block's first
+        Returns the merged PRs; the unmerged ones are left in self.unmerged, the
+        lead-in (PRs created st.lead_in_days before the block, metadata only, so
+        its first PRs have a history) in self.lead_in, and the block's first
         creation time in self.block_start.
         """
         st = self.st
@@ -540,19 +537,15 @@ class GitHubAPI:
         """
         Return merged PRs, most-recently-MERGED first, honoring max_prs.
 
-        The list endpoint can't sort by merge date, so we fetch closed PRs in
-        creation order (chronological — unlike 'updated', which drags in old PRs
-        that got a recent comment), collect the merged ones, then sort by
-        merged_at. A small over-fetch beyond the cap covers created-vs-merged
-        reordering near the boundary.
+        The list endpoint can't sort by merge date, so closed PRs are fetched in
+        creation order, the merged ones sorted by merged_at, with a small
+        over-fetch for reordering near the cap.
 
-        Landed-commit fallback: some repos never use GitHub's merge button (merge
-        scripts, merge bots), so their PRs are only "closed". With
-        st.merge_signal = "auto" (default), if under half of the first page is
-        merged via GitHub, each closed-unmerged PR is passed to `resolver`, which
-        links it to the commit(s) that landed it and returns a PR dict with
-        merged_at / merge_commit_sha / base filled in (or None if unlinked).
-        "github" disables the fallback; "landed" always uses it.
+        Landed-commit fallback, for repos that merge outside GitHub's button: with
+        st.merge_signal "auto", when under half of the first page is merged via
+        GitHub, each closed-unmerged PR goes to `resolver`, which links it to the
+        commits that landed it (or returns None). "github" disables it; "landed"
+        always uses it.
         """
         cutoff = None
         if getattr(self.st, "min_age_days", 0):
@@ -1227,18 +1220,13 @@ class GitHubAPI:
         CI conclusion on a commit, split into gating ('required') vs auxiliary
         ('optional') checks. Returns {"required": c, "optional": c} where each c
         is 'failure' | 'success' | None (None = no verdict observed, NOT a pass).
-        Auxiliary checks (CodeQL, Scorecards, dependency-review, coverage bots,
-        etc.) are classified as optional so they don't corrupt the build-failure
-        label — only a real build/test failure should count as label_ci_fail.
+        Auxiliary checks (CodeQL, coverage bots, ...) are optional, so only a
+        real build/test failure counts as label_ci_fail. Reads both the Checks
+        API and the legacy commit-status API: a repo can gate on either.
 
-        Reads BOTH the Checks API (GitHub Actions etc., paginated) AND the legacy
-        commit-status API (Jenkins/Buildkite/CircleCI/Travis), merging them — a
-        repo can gate on either, and reading only one would miss failures.
-
-        events: count a GitHub Actions check run only when its workflow was started by
-        one of these events (the merge commit's real CI is its `push` runs; issue,
-        schedule and comment workflows are not). Check runs from other apps (CircleCI,
-        Buildkite) have no workflow event and are always counted. None counts everything.
+        events: count a GitHub Actions run only when its workflow was started by
+        one of these (the merge commit's real CI is its `push` runs). Runs from
+        other apps have no workflow event and always count. None counts everything.
         """
         req: list = []
         opt: list = []

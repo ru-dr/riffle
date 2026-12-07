@@ -424,7 +424,7 @@ def _rmtree(path: str) -> None:
     shutil.rmtree(path, onerror=onerror)
 
 
-# Blame-derived columns. A repo mined while blame was failing (before v1.6.0,
+# Blame-derived columns. A repo mined while blame was failing (as it did
 # for repos that ship .git-blame-ignore-revs) has these all empty or zero.
 _BLAME_COLS = ("max_file_top_author_share", "max_file_minor_contributor_count",
                "min_mod_line_age_days_min", "max_mod_lines_distinct_authors")

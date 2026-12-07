@@ -937,7 +937,7 @@ def blame_file(repo: str, sha: str, path: str) -> dict[int, BlameLine]:
     Porcelain blame of `path` as of `sha`. Returns {lineno: BlameLine}.
     Used for mod_line_age, distinct authors, self-authored share, line-level
     ownership, etc. Cached: the same (sha, path) is blamed by both the history
-    ownership features and the Source-3 line features within one PR, so we run
+    ownership features and the line features within one PR, so we run
     git blame once and share it. Callers must treat the returned dict as
     read-only (they do). Blame flags (-w/-M, optional ignore-revs) come from
     configure_blame() so moves/whitespace/known-noise commits don't skew
