@@ -14,6 +14,9 @@ Tables: `tenants`, `repos`, `tenant_settings`, `mined_prs`, `tenant_keys`, `scor
 - Services log in as members of `riffle_app` (never a superuser); lifecycle jobs also get `riffle_lifecycle`;
   people get `riffle_readonly` through `db_people` in Terraform.
 - `score_results` is append-only; `delivery_id` makes scoring idempotent. Null means "not ranked", never 0.
+- Writes that change an installation's open queue (a score, or `closed_at` set on `outcome_prs`/`mined_prs` for a PR
+  scored in the last 60 days) send `pg_notify('queue_changed', {tenant, repo, pr, kind})`: ids only, for the
+  dashboard's live queue. Rows without a tenant say nothing.
 
 ## Adding a migration
 
