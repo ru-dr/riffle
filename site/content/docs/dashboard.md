@@ -79,8 +79,9 @@ Pro in the dashboard's installation menu (marked "test only, no billing").
 | Suspended, unsuspended | The tenant's status follows |
 | Repositories added or removed | The `repos` rows follow |
 
-Deleting a tenant's data after the 30-day grace period is not built yet
-(ADR 0032).
+An uninstalled tenant's data is deleted 30 days after the uninstall by the
+daily `tenant-purge` job (ADR 0032, ADR 0049). See
+[Data handling](/docs/security/data-handling).
 
 ## Not built yet
 
