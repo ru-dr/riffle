@@ -134,3 +134,49 @@ def test_callback_nacks_on_a_bug(fake):
     m = Msg(RESULT)
     make_callback(Broken())(m)
     assert m.done == "nack"
+
+
+# ---- the tenant's mode (org_config mode, carried on the result by the scorer)
+
+@pytest.mark.parametrize("mode", ["shadow", "off"])
+@pytest.mark.parametrize("res", [RESULT, unranked("repo_disabled")], ids=["ranked", "unranked"])
+def test_shadow_and_off_post_nothing_to_github(poster, fake, validate, mode, res):
+    msg = {**res, "mode": mode}
+    assert not list(validate.iter_errors(msg))
+    assert poster.handle(json.dumps(msg).encode()) == mode
+    assert fake.calls == [] and runs(fake) == []                # no token, no check run, no comment
+
+
+def test_a_mode_off_result_posts_nothing_even_without_its_mode(poster, fake):
+    assert poster.handle(json.dumps(unranked("mode_off")).encode()) == "off"
+    assert poster.handle(json.dumps(unranked("mode_off", mode="active")).encode()) == "off"
+    assert fake.calls == []
+
+
+def test_active_posts_as_before(poster, fake):
+    assert poster.handle(json.dumps({**RESULT, "mode": "active"}).encode()) == "created"
+    [run] = runs(fake)
+    assert run["conclusion"] == "neutral" and run["output"]["title"] == "Review queue band: Review first"
+
+
+def test_a_result_without_a_mode_keeps_todays_behaviour(poster, fake):
+    """Older scorers, or settings the scorer could not read (it then publishes active): the check is posted."""
+    assert "mode" not in RESULT
+    assert poster.handle(json.dumps(RESULT).encode()) == "created"
+    assert len(runs(fake)) == 1
+
+
+def test_switching_to_shadow_leaves_an_earlier_check_untouched(poster, fake):
+    poster.handle(json.dumps(RESULT).encode())
+    calls = len(fake.calls)
+    newer = result(delivery_id="d2", rank_band="senior_recommended", scored_at="2026-11-27T13:00:00Z", mode="shadow")
+    assert poster.handle(json.dumps(newer).encode()) == "shadow"
+    assert len(fake.calls) == calls
+    [run] = runs(fake)
+    assert run["external_id"] == RESULT["delivery_id"]
+
+
+def test_callback_acks_a_silent_result(poster, fake):
+    m = Msg({**RESULT, "mode": "shadow"}, {"tenant_id": "48213"})
+    make_callback(poster)(m)
+    assert m.done == "ack" and fake.calls == []

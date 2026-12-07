@@ -17,6 +17,13 @@ The App needs the repository permissions **Checks: Read and write** and, for the
 Read and write**. Installations made before the comment must accept the new permission on GitHub; until then
 GitHub refuses the comment, which is logged once (checked again hourly) while the check run is still posted.
 
+**Shadow and off modes.** When the result's `mode` (the repo's org_config `mode`, set by the scorer from the
+dashboard settings and `.github/riffle.yml`) is `shadow` or `off`, or its `unranked_reason` is `mode_off`,
+nothing is posted to GitHub: no token, no check run and no PR comment, even when `pr_output.post_comment` is on.
+The message is acknowledged and counted with result `shadow` or `off`. A check run or comment posted earlier, in
+active mode, is left as it is. A result without `mode` (an older scorer, or settings the scorer could not read,
+which it publishes as `active`) is posted as before.
+
 ## Run locally
 
 ```bash

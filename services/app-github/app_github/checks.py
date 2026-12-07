@@ -1,6 +1,7 @@
 """One ScoreResult to one neutral check run named "Riffle" on the PR's head commit, showing the band only.
 
 Idempotent per commit: an existing run is updated, and an older result than the one shown is skipped.
+In shadow or off mode (the tenant's org_config mode, carried on the result by the scorer) nothing is posted.
 """
 from __future__ import annotations
 
@@ -33,6 +34,9 @@ UNRANKED_TEXT = {
     "plan_limit": "Riffle's free plan ranks up to 5 repositories; this one is outside that limit.",
     "repo_disabled": "Ranking is turned off for this repository in Riffle's settings.",
 }
+# org_config mode values that post nothing to GitHub (mode_off results are never posted, so have no text above).
+# A result without a mode (an older scorer) is active.
+SILENT_MODES = {"shadow", "off"}
 FOOTER = ("Riffle only orders the review queue. This check is always neutral: it never blocks, approves or merges "
           "a pull request.")
 
@@ -94,6 +98,16 @@ def render(result: dict) -> dict:
     return {"title": title, "summary": "\n".join(lines)}
 
 
+def silent_mode(result: dict) -> str | None:
+    """shadow or off when the tenant's mode says to post nothing to GitHub, else None (post as usual).
+
+    Only an explicit shadow or off silences the App; a missing or unknown mode keeps today's behaviour."""
+    if result.get("unranked_reason") == "mode_off":
+        return "off"
+    mode = result.get("mode")
+    return mode if mode in SILENT_MODES else None
+
+
 class Poster:
     def __init__(self, github: GitHubApp, validate=None, commenter=None, dashboard_url: str | None = None):
         self.github, self.validate, self.commenter, self.dashboard_url = github, validate, commenter, dashboard_url
@@ -122,6 +136,11 @@ class Poster:
                 log.error("breaks score_result contract: dropped",
                           extra={**ctx, "error": f"{'/'.join(map(str, errors[0].path))}: {errors[0].message}"})
                 return "invalid"
+        silent = silent_mode(result)
+        if silent is not None:
+            log.info(f"{silent} mode: nothing posted to GitHub", extra={**ctx, "rank_band": result["rank_band"],
+                                                                         "unranked_reason": result["unranked_reason"]})
+            return silent
         try:
             with self._lock((result["tenant_id"], result["repo"], result["head_sha"])):
                 outcome = self._post(result)
