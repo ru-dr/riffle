@@ -1,7 +1,7 @@
 // The Settings page's Model section: org_rules model.lifecycle and org_config monitoring.drift. Pure, shared
 // with the browser; tests/model-settings.test.ts checks the bounds and defaults against the contracts.
 
-export const ORG_RULES_VERSION = "5.5";
+export const ORG_RULES_VERSION = "5.6";
 
 export type Schedule = "daily" | "weekly" | "monthly";
 export const SCHEDULES: Schedule[] = ["daily", "weekly", "monthly"];

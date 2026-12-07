@@ -1,4 +1,5 @@
 // The installation's settings. Everyone who can see it sees them; only the account owner or an org owner may save.
+import { ExternalEnrichment } from "@/components/settings/external-enrichment";
 import { SettingsForm } from "@/components/settings/settings-form";
 import { ago, Notice } from "@/components/ui";
 import { readConfigFiles, type ConfigFile } from "@/lib/config-files";
@@ -6,8 +7,10 @@ import { requireInstallation } from "@/lib/auth";
 import { config } from "@/lib/github";
 import { PLAN_LABEL, tenantPlan, type Plan } from "@/lib/queries";
 import { readModelPage, type ModelPage } from "@/lib/model-status";
+import { readEnrichment, type EnrichmentPage } from "@/lib/enrichment-store";
 import { canAdminister, readSettingsPage, type AdminCheck, type SettingsPage as Data } from "@/lib/settings";
 import { saveSettings } from "./actions";
+import { saveEnrichment } from "./enrichment-action";
 
 export const metadata = { title: "Settings" };
 
@@ -20,8 +23,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
   let check: AdminCheck;
   let model: ModelPage | null;
   let files: ConfigFile[];
+  let enrichment: EnrichmentPage | null;
   try {
-    [data, plan, check, model, files] = await Promise.all([
+    [data, plan, check, model, files, enrichment] = await Promise.all([
       readSettingsPage(id),
       tenantPlan(id),
       canAdminister(c, session, installation),
@@ -34,6 +38,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
       readConfigFiles(id).catch((e) => {
         console.error(JSON.stringify({ level: "error", msg: "riffle.yml files read failed", tenant_id: id, error: String(e) }));
         return [] as ConfigFile[];
+      }),
+      // External enrichment fails on its own too: without it the section is not shown and nothing changes.
+      readEnrichment(id).catch((e) => {
+        console.error(JSON.stringify({ level: "error", msg: "enrichment read failed", tenant_id: id, error: String(e) }));
+        return null;
       }),
     ]);
   } catch (e) {
@@ -87,6 +96,17 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
         readOnlyNote={readOnlyNote}
         reposUrl={`/i/${id}/repos`}
         model={model ? { settings: model.settings } : null}
+        enrichment={
+          enrichment && (
+            <ExternalEnrichment
+              initial={enrichment.enrichment}
+              keySet={enrichment.keySet}
+              canStoreKeys={enrichment.canStoreKeys}
+              canEdit={canEdit}
+              action={saveEnrichment.bind(null, id)}
+            />
+          )
+        }
       />
     </div>
   );

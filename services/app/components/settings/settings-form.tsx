@@ -7,6 +7,7 @@ import { button, LINK, SEGMENT, SEGMENTED, Stepper, Tag } from "@/components/ui"
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { SaveState } from "@/app/i/[installation]/settings/actions";
 import Link from "next/link";
+import { ENRICHMENT_SECTION } from "./external-enrichment";
 import { MODEL_DEFAULTS, type ModelErrors, type ModelSettings } from "@/lib/model-settings";
 import {
   ModelSettingsSections,
@@ -67,6 +68,8 @@ interface Props {
   /** The Repositories page: GitHub access, model health and "Retrain now" live there. */
   reposUrl: string;
   model: ModelInfo | null;
+  /** AI enrichment (#260): its own section with its own save, placed after AI review; absent when it cannot be read. */
+  enrichment?: React.ReactNode;
 }
 
 interface Values {
@@ -160,10 +163,12 @@ const SECTIONS = [
   { id: "bands", title: "Bands" },
   { id: "repositories", title: "Repositories" },
   { id: "ai-review", title: "AI review" },
+  { id: ENRICHMENT_SECTION.id, title: ENRICHMENT_SECTION.title },
   { id: "on-github", title: "On GitHub" },
   { id: "model", title: "Model lifecycle" },
 ] as const;
 const IDS = SECTIONS.map((s) => s.id);
+const IDS_WITHOUT_ENRICHMENT = IDS.filter((id) => id !== ENRICHMENT_SECTION.id);
 /** Anchors inside the collapsed model lifecycle disclosure; following one opens it. */
 const MODEL_ANCHORS = ["#model", "#retraining", "#promotion", "#drift"];
 const RANKING_FIELDS = new Set(["riffle_mode", "mode", "senior_top", "review_top", "min_scored", "repos", "pr_comment"]);
@@ -270,7 +275,7 @@ export function SettingsForm(p: Props) {
     (!v.model || sameModelValues(v.model, toModelValues(MODEL_DEFAULTS)));
   const setModel = <K extends keyof ModelValues>(k: K, val: ModelValues[K]) =>
     setV((x) => (x.model ? { ...x, model: { ...x.model, [k]: val } } : x));
-  const active = useScrollSpy(IDS);
+  const active = useScrollSpy(p.enrichment ? IDS : IDS_WITHOUT_ENRICHMENT);
   const modelError = Object.keys(errors).some((k) => !RANKING_FIELDS.has(k));
   // After a refused save: the sections the server's errors belong to (until the values change).
   const serverErrors = state.status === "error" && !dirty ? Object.keys(state.errors ?? {}) : [];
@@ -326,7 +331,7 @@ export function SettingsForm(p: Props) {
       <div className="grid items-start gap-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-12">
         <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto lg:sticky lg:top-20 lg:mx-0 lg:overflow-visible">
           <ul className="flex gap-1 px-1 lg:flex-col lg:px-0">
-            {SECTIONS.map((s) => (
+            {SECTIONS.filter((s) => p.enrichment || s.id !== ENRICHMENT_SECTION.id).map((s) => (
               <li key={s.id}>
                 <a
                   href={`#${s.id}`}
@@ -482,6 +487,7 @@ export function SettingsForm(p: Props) {
                 <Switch id="ai_review" name="ai_review" checked={v.aiReview} onChange={(x) => set("aiReview", x)} describedBy="ai_review-hint" />
               </Row>
             </Section>
+            {p.enrichment}
 
             {/* On GitHub */}
             <Section id="on-github" status={statusOf("on-github")} title="On GitHub" description="The Riffle check run is posted, always neutral, unless the mode is Shadow or Off. The comment is optional.">
