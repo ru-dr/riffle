@@ -3,7 +3,6 @@
 // dependency changes to OSV.dev. Saved on its own (its own Server Action), never with the page's form, but built
 // from the same rows, controls and Saved / Fix the errors pattern as every other section.
 import { useState, useTransition } from "react";
-import { KeyRound } from "lucide-react";
 import type { EnrichmentState } from "@/app/i/[installation]/settings/enrichment-action";
 import { ENRICHMENT_BOUNDS, type Enrichment, type EnrichmentInput, type Provider } from "@/lib/enrichment";
 import { BlockRow, Row, Section, Stepper, Switch, type SectionStatus } from "@/components/form";
@@ -105,12 +104,7 @@ export function ExternalEnrichment(p: ExternalEnrichmentProps) {
       </BlockRow>
       {v.provider === "own" && (
         <>
-          <BlockRow
-            id="enrich_endpoint"
-            label="Endpoint"
-            help="The base URL, e.g. https://api.example.com/v1."
-            error={e.endpoint}
-          >
+          <BlockRow id="enrich_endpoint" label="Endpoint" help="The base URL, e.g. https://api.example.com/v1.">
             <input
               id="enrich_endpoint"
               type="url"
@@ -122,8 +116,9 @@ export function ExternalEnrichment(p: ExternalEnrichmentProps) {
               aria-describedby={e.endpoint ? "enrich_endpoint-error" : undefined}
               className={`${TEXT} sm:max-w-md ${e.endpoint ? "border-alert" : ""}`}
             />
+            {e.endpoint && <FieldNote id="enrich_endpoint-error">{e.endpoint}</FieldNote>}
           </BlockRow>
-          <BlockRow id="enrich_model" label="Model" help="The model name your endpoint expects." error={e.model}>
+          <BlockRow id="enrich_model" label="Model" help="The model name your endpoint expects.">
             <input
               id="enrich_model"
               value={v.model}
@@ -133,6 +128,7 @@ export function ExternalEnrichment(p: ExternalEnrichmentProps) {
               aria-describedby={e.model ? "enrich_model-error" : undefined}
               className={`${TEXT} sm:max-w-md ${e.model ? "border-alert" : ""}`}
             />
+            {e.model && <FieldNote id="enrich_model-error">{e.model}</FieldNote>}
           </BlockRow>
           <BlockRow
             id="enrich_key"
@@ -144,7 +140,6 @@ export function ExternalEnrichment(p: ExternalEnrichmentProps) {
                   ? "Stored encrypted and never shown. Type a new one to replace it."
                   : "Stored encrypted and never shown again."
             }
-            error={e.api_key}
           >
             <div className="flex flex-wrap items-center gap-2 sm:max-w-md">
               <input
@@ -153,7 +148,7 @@ export function ExternalEnrichment(p: ExternalEnrichmentProps) {
                 autoComplete="off"
                 value={v.apiKey}
                 onChange={(x) => set("apiKey", x.target.value)}
-                placeholder={keyStored ? "A key is stored" : "sk-…"}
+                placeholder={keyStored ? "Type a new key to replace it" : "sk-…"}
                 disabled={!p.canStoreKeys}
                 aria-labelledby="enrich_key-label"
                 aria-invalid={!!e.api_key}
@@ -162,9 +157,7 @@ export function ExternalEnrichment(p: ExternalEnrichmentProps) {
               />
               {keyStored && (
                 <>
-                  <Tag tone="accent">
-                    <KeyRound className="size-3" aria-hidden /> Key stored
-                  </Tag>
+                  <Tag tone="accent">Key stored</Tag>
                   <button type="button" onClick={() => set("removeKey", true)} className={button("ghost", "md")}>
                     Remove
                   </button>
@@ -176,6 +169,7 @@ export function ExternalEnrichment(p: ExternalEnrichmentProps) {
                 </button>
               )}
             </div>
+            {e.api_key && <FieldNote id="enrich_key-error">{e.api_key}</FieldNote>}
           </BlockRow>
         </>
       )}
@@ -232,5 +226,14 @@ export function ExternalEnrichment(p: ExternalEnrichmentProps) {
         </div>
       )}
     </Section>
+  );
+}
+
+/** An error under a full-width field, aligned with it (FieldError aligns right, under the value column). */
+function FieldNote({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <p id={id} className="mt-2 text-ui text-alert">
+      {children}
+    </p>
   );
 }

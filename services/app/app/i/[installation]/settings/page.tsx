@@ -99,6 +99,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
         enrichment={
           enrichment && (
             <ExternalEnrichment
+              key="enrichment"
               initial={enrichment.enrichment}
               keySet={enrichment.keySet}
               canStoreKeys={enrichment.canStoreKeys}
