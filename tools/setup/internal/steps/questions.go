@@ -225,6 +225,14 @@ func CloudQuestions() []QuestionSection {
 				Optional: true, When: openai},
 			{Key: "LLM_API_KEY", Title: "API key", Kind: core.Secret, Validate: VSecret, When: llm},
 		}},
+		{Title: "First model (optional)", Fields: []core.Field{
+			{Key: "DATASET_FILE", Title: "Data release to train the first global model from (dataset_merged.parquet or the miner's release .zip; empty: no model yet)",
+				Help: "Until a model is registered every PR is shown unranked. With a file, setup uploads it as the data release, " +
+					"trains and promotes the global model (about an hour on Spot capacity) and turns on the weekly retraining. " +
+					"It is the repo miner's dataset table (build_dataset.py --out, or merge_shards.py's *_merged.parquet), " +
+					"mined with a GITHUB_TOKEN so it has the outcome labels; the snapshot and commit-feature files are not needed.",
+				Kind: core.Text, Validate: optional(VDataset), Optional: true},
+		}},
 		// setup.sh never asks IMAGE_TAG up front (the images step does, when the run is pinned); it is only checked
 		// here when an answers file already sets it.
 		{Title: "Images", Fields: []core.Field{
@@ -286,6 +294,11 @@ func normalizeAnswers(a core.Answers) {
 			if abs, err := filepath.Abs(p); err == nil {
 				a.Set("GITHUB_APP_PRIVATE_KEY_FILE", abs)
 			}
+		}
+	}
+	if p := a.Get("DATASET_FILE"); p != "" {
+		if abs, err := filepath.Abs(p); err == nil {
+			a.Set("DATASET_FILE", abs)
 		}
 	}
 	if a.Get("LLM_ENABLED") == "yes" && a.Get("LLM_PROVIDER") != "openai_compatible" {

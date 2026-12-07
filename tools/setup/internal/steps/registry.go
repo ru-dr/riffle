@@ -22,6 +22,7 @@ func Cloud() []core.Step {
 		{ID: "push", Title: "Push the manifests to your fork", Run: Push},
 		{ID: "credentials", Title: "Cluster credentials", Run: Credentials},
 		{ID: "argocd", Title: "Argo CD: Terraform", Estimate: "about 10 minutes", Run: ArgoCD},
+		{ID: "first-model", Title: "First global model", Estimate: "about an hour, with a dataset", Run: FirstModel},
 		{ID: "verify", Title: "Health check", Run: Verify},
 	}
 }

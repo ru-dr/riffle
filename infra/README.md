@@ -146,6 +146,10 @@ unranked (`model_unavailable`). Either register a model by hand (see `services/s
 mined dataset to `gs://<project>-<env>-snapshots/releases/dataset_merged.parquet` and set `suspend: false` in
 `k8s/platform/training/global-training.yaml` for the weekly training run.
 
+`./setup.sh cloud` does the second for you when you give it the dataset (the `DATASET_FILE` question): it uploads
+the file, unsuspends the CronJob, runs one training Job from it right away and then one from `promote-models`, so
+the model serves without waiting for Sunday and 06:00 UTC.
+
 ## Optional explainer (AI summary)
 
 The explainer never sits on the scoring path. To turn it on, set `LLM_ENABLED=true` in `config.env` and put the

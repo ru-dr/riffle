@@ -56,8 +56,24 @@ func Secrets(ctx context.Context, c *core.Ctx) error {
 				v = "unused"
 			}
 			value = []byte(v)
+		case "sentry-dsn":
+			// Optional error tracking stays off while the secret has no version (an empty one is refused).
+			v := c.A.Get("SENTRY_DSN")
+			if v == "" {
+				c.UI.OK(id + " left without a value: error tracking stays off (infra/README.md, \"Error tracking\")")
+				continue
+			}
+			value = []byte(v)
 		default:
-			return fmt.Errorf("Terraform lists a hand-filled secret this setup does not know: %s. Add it with: gcloud secrets versions add %s --data-file=<file>", id, id)
+			// A secret added to Terraform after this setup was written: fine once it has a value.
+			if !c.DryRun {
+				if _, err := c.R.Read(ctx, "gcloud", "secrets", "versions", "describe", "latest", "--secret", id, "--project", c.A.Get("GCP_PROJECT")); err == nil {
+					c.UI.OK(id + " already has a value")
+					continue
+				}
+			}
+			c.UI.Warn(fmt.Sprintf("Terraform lists a hand-filled secret this setup does not know: %s. If the services need it, add it with: gcloud secrets versions add %s --data-file=<file>", id, id))
+			continue
 		}
 		if err := putSecret(ctx, c, id, value); err != nil {
 			return err

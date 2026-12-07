@@ -10,6 +10,7 @@ spec:
   schedule: "0 2 * * 0" # Sundays 02:00 UTC
   timeZone: Etc/UTC
   # Unsuspend once a data release is at gs://$BUCKET_SNAPSHOTS/releases/dataset_merged.parquet.
+  # ./setup.sh cloud does both when given a dataset (DATASET_FILE), and trains the first model right away.
   suspend: true
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
@@ -45,6 +46,9 @@ spec:
           priorityClassName: riffle-batch
           restartPolicy: Never
           terminationGracePeriodSeconds: 25 # Autopilot's limit for Spot pods
+          # Training runs in a regular container, not an init container: Kueue's waitForPodsReady (on by default,
+          # 30 min) evicts and requeues a Job whose pod is not Ready in time, and a pod in its init containers never
+          # is. Only the short download stays an init container; train then publish run as steps through /steps.
           initContainers:
             - name: fetch-data
               image: gcr.io/google.com/cloudsdktool/google-cloud-cli:594.0.1-slim
@@ -59,40 +63,56 @@ spec:
                 - { name: data, mountPath: /data }
               resources:
                 requests: { cpu: 250m, memory: 256Mi }
+          containers:
+            # Step 1: train, then register the models in MLflow; its exit code goes to /steps/train.exit for publish.
+            # /steps/alive is a heartbeat, so publish notices a train container that was killed (OOM) mid-run.
             - name: train
               image: outcome-training # set to the Artifact Registry image in kustomization.yaml
+              command: [sh, -c]
+              args:
+                - |
+                  (while :; do date +%s > /steps/alive.tmp && mv /steps/alive.tmp /steps/alive; sleep 20; done) &
+                  run-outcome-training
+                  rc=$?
+                  if [ "$rc" -eq 0 ]; then
+                    python register_model.py --models /out/models --eval /out/eval \
+                      --tracking-uri "$MLFLOW_TRACKING_URI" --note "weekly $JOB_NAME" \
+                      || echo "not registered (see above)"
+                  fi
+                  echo "$rc" > /steps/train.exit
+                  exit "$rc"
               env:
                 - { name: RIFFLE_DATA, value: /data/dataset.parquet }
                 - { name: OUT, value: /out }
-              volumeMounts:
-                - { name: data, mountPath: /data, readOnly: true }
-                - { name: out, mountPath: /out }
-              resources:
-                requests: { cpu: "8", memory: 32Gi } # about 30 min on 16 cores (pipelines/training/outcome/README.md)
-            - name: register
-              image: outcome-training
-              command: [sh, -c]
-              args:
-                - >-
-                  python register_model.py --models /out/models --eval /out/eval
-                  --tracking-uri "$MLFLOW_TRACKING_URI" --note "weekly $JOB_NAME"
-                  || echo "not registered (see above)"
-              env:
                 - { name: MLFLOW_TRACKING_URI, value: "http://mlflow.riffle-ml.svc:5000" }
                 - { name: HOME, value: /tmp }
                 - name: JOB_NAME
                   valueFrom:
                     fieldRef: { fieldPath: "metadata.labels['batch.kubernetes.io/job-name']" }
               volumeMounts:
-                - { name: out, mountPath: /out, readOnly: true }
+                - { name: data, mountPath: /data, readOnly: true }
+                - { name: out, mountPath: /out }
+                - { name: steps, mountPath: /steps }
               resources:
-                requests: { cpu: 250m, memory: 512Mi }
-          containers:
+                requests: { cpu: "8", memory: 32Gi } # about 30 min on 16 cores (pipelines/training/outcome/README.md)
+            # Step 2: wait for train, then copy the results to the models bucket (only when training succeeded).
             - name: publish
               image: gcr.io/google.com/cloudsdktool/google-cloud-cli:594.0.1-slim
               command: [sh, -c]
               args:
-                - gcloud storage cp -r /out "gs://$BUCKET_MODELS/runs/$JOB_NAME/"
+                - |
+                  while [ ! -f /steps/train.exit ]; do
+                    sleep 20
+                    if [ -f /steps/alive ] && [ $(( $(date +%s) - $(cat /steps/alive) )) -gt 300 ]; then
+                      echo "train stopped without finishing; nothing to publish"
+                      exit 1
+                    fi
+                  done
+                  if [ "$(cat /steps/train.exit)" != 0 ]; then
+                    echo "training failed; nothing to publish"
+                    exit 0
+                  fi
+                  gcloud storage cp -r /out "gs://$BUCKET_MODELS/runs/$JOB_NAME/"
               envFrom:
                 - configMapRef: { name: riffle-platform-settings }
               env:
@@ -101,10 +121,13 @@ spec:
                     fieldRef: { fieldPath: "metadata.labels['batch.kubernetes.io/job-name']" }
               volumeMounts:
                 - { name: out, mountPath: /out, readOnly: true }
+                - { name: steps, mountPath: /steps, readOnly: true }
               resources:
                 requests: { cpu: 250m, memory: 256Mi }
           volumes:
             - name: data
               emptyDir: {}
             - name: out
+              emptyDir: {}
+            - name: steps
               emptyDir: {}

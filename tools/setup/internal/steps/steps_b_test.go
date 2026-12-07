@@ -61,7 +61,7 @@ func TestTFApplyDryRun(t *testing.T) {
 		"terraform -chdir=infra/terraform/envs/bootstrap init -input=false -backend-config=backend.hcl",
 		"terraform -chdir=infra/terraform/envs/bootstrap plan -input=false -out=tfplan",
 		"terraform -chdir=infra/terraform/envs/bootstrap show -json tfplan",
-		"terraform -chdir=infra/terraform/envs/bootstrap apply -input=false tfplan")
+		"terraform -chdir=infra/terraform/envs/bootstrap apply -input=false -parallelism=4 tfplan")
 	if len(ui.asked) != 1 || ui.asked[0] != "Apply this plan to acme-riffle?" {
 		t.Errorf("asked %q", ui.asked)
 	}
@@ -97,15 +97,6 @@ func TestSecretsDryRunHidesValues(t *testing.T) {
 	}
 }
 
-func TestSecretsUnknownID(t *testing.T) {
-	c, _ := ctxB(t, false, nil)
-	c.TF["platform"] = map[string]any{"secrets_to_fill_by_hand": []any{"riffle-prod-something-else"}}
-	err := Secrets(context.Background(), c)
-	if err == nil || !strings.Contains(err.Error(), "does not know: riffle-prod-something-else") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 func TestWebhookDryRun(t *testing.T) {
 	c, ui := ctxB(t, true, core.Answers{"PUBLIC_HOST": "riffle.example.com", "GITHUB_APP_ID": "42"})
 	if err := Webhook(context.Background(), c); err != nil {
@@ -126,6 +117,8 @@ func TestRepoVarsDryRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCmds(t, ui.cmds,
+		"gh api repos/acme/riffle/actions/permissions --jq .enabled   # turned on when off",
+		"gh api repos/acme/riffle/actions/workflows/images.yml --jq .state   # enabled when not active",
 		"gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --repo acme/riffle --body projects/1/wip",
 		"gh variable set GCP_CI_IMAGES_SERVICE_ACCOUNT --repo acme/riffle --body ci@x.iam",
 		"gh variable set GCP_IMAGE_REGISTRY --repo acme/riffle --body us-docker.pkg.dev/acme/riffle")
@@ -150,6 +143,8 @@ func TestImages(t *testing.T) {
 			t.Fatal(err)
 		}
 		wantCmds(t, ui.cmds,
+			"gh api repos/acme/riffle/actions/permissions --jq .enabled   # turned on when off",
+			"gh api repos/acme/riffle/actions/workflows/images.yml --jq .state   # enabled when not active",
 			"gh workflow run images.yml --repo acme/riffle --ref main",
 			"gh run list --repo acme/riffle --workflow images.yml --event workflow_dispatch --branch main --limit 1 --json databaseId,headSha",
 			"gh run view <run id> --repo acme/riffle --json status,conclusion",

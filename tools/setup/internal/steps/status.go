@@ -16,14 +16,14 @@ var answerKeys = []string{"GCP_PROJECT", "GCP_REGION", "ENVIRONMENT", "STATE_BUC
 	"ALERT_EMAILS", "GITHUB_REPO", "ARGO_REVISION", "PUBLIC_HOST", "GITHUB_APP_MODE", "GITHUB_APP_OWNER", "GITHUB_APP_NAME",
 	"MANIFEST_PORT", "GITHUB_APP_ID", "GITHUB_APP_SLUG", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET",
 	"GITHUB_APP_PRIVATE_KEY_FILE", "GITHUB_APP_HTML_URL", "LLM_ENABLED", "LLM_PROVIDER", "LLM_MODEL", "LLM_BASE_URL",
-	"LLM_FALLBACK_MODELS", "LLM_API_KEY", "IMAGE_TAG", "IMAGES_RUN_ID"}
+	"LLM_FALLBACK_MODELS", "LLM_API_KEY", "IMAGE_TAG", "IMAGES_RUN_ID", "DATASET_FILE", "FIRST_MODEL_JOB"}
 
 // answerLines are the saved answers as shown to the user: secrets hidden, bookkeeping keys left out.
 func answerLines(a core.Answers) []string {
 	var lines []string
 	for _, k := range answerKeys {
 		v := a.Get(k)
-		if v == "" || k == "IMAGES_RUN_ID" || k == "GITHUB_APP_HTML_URL" {
+		if v == "" || k == "IMAGES_RUN_ID" || k == "FIRST_MODEL_JOB" || k == "GITHUB_APP_HTML_URL" {
 			continue
 		}
 		if core.SecretKeys[k] {

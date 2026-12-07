@@ -116,7 +116,7 @@ func cGitRepo(t *testing.T) string {
 	}
 	root := t.TempDir()
 	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"remote", "add", "origin", "https://github.com/ru-dr/riffle.git"},
-		{"remote", "add", "fork", "git@github.com:acme/riffle.git"}} {
+		{"remote", "add", "fork", "git@github.com:acme/riffle.git"}, {"config", "user.name", "T"}, {"config", "user.email", "t@example.com"}} {
 		if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
@@ -228,7 +228,7 @@ func TestStatusAndDestroy(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := u.all()
-	for _, want := range []string{"[ok] [1/16] Tools and sign-in", "[  ] [6/16] Platform: Terraform (about 25 minutes)",
+	for _, want := range []string{"[ok] [1/17] Tools and sign-in", "[  ] [6/17] Platform: Terraform (about 25 minutes)",
 		"GITHUB_CLIENT_SECRET         (set, hidden)", "Dashboard  http://34.1.2.3/app", "App        https://github.com/apps/acme-riffle",
 		"Local steps"} {
 		if !strings.Contains(out, want) {

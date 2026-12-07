@@ -1,7 +1,11 @@
 package steps
 
 import (
+	"bytes"
 	"context"
+	"os"
+	"path/filepath"
+	"regexp"
 
 	"github.com/ru-dr/riffle/tools/setup/internal/core"
 )
@@ -19,7 +23,35 @@ func Manifests(ctx context.Context, c *core.Ctx) error {
 	if err := c.R.WriteFile("infra/config.env", configEnv(c.A, registry, addrs.AppBaseURL), 0o644); err != nil {
 		return err
 	}
-	return c.R.Run(ctx, "infra/configure.sh")
+	if err := c.R.Run(ctx, "infra/configure.sh"); err != nil {
+		return err
+	}
+	if c.A.Get("DATASET_FILE") == "" {
+		return nil
+	}
+	return unsuspendGlobalTraining(c)
+}
+
+const globalTrainingYAML = "infra/k8s/platform/training/global-training.yaml"
+
+var suspendRE = regexp.MustCompile(`(?m)^  suspend: true(\r?)$`)
+
+// unsuspendGlobalTraining turns on the weekly global training in the manifest (the push step commits it): it is
+// suspended until a data release exists, and the first-model step uploads one. Already on is fine.
+func unsuspendGlobalTraining(c *core.Ctx) error {
+	c.UI.Command("set suspend: false in " + globalTrainingYAML + "   # weekly global training on")
+	if c.DryRun {
+		return nil
+	}
+	p := filepath.Join(c.Root, globalTrainingYAML)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return err
+	}
+	if out := suspendRE.ReplaceAll(b, []byte("  suspend: false$1")); !bytes.Equal(out, b) {
+		return os.WriteFile(p, out, 0o644)
+	}
+	return nil
 }
 
 // configEnv is infra/config.env exactly as setup.sh's step_manifests writes it.

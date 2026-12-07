@@ -54,6 +54,22 @@ func (r *Runner) Run(ctx context.Context, name string, args ...string) error {
 	return nil
 }
 
+// RunTee is Run that also returns the command's output (stdout and stderr), so a step can tell why it failed.
+func (r *Runner) RunTee(ctx context.Context, name string, args ...string) (string, error) {
+	r.UI.Command(quote(append([]string{name}, args...)))
+	if r.DryRun {
+		return "", nil
+	}
+	c := r.cmd(ctx, name, args...)
+	var buf bytes.Buffer
+	w := io.MultiWriter(r.UI.Log(), &buf)
+	c.Stdout, c.Stderr = w, w
+	if err := c.Run(); err != nil {
+		return buf.String(), fmt.Errorf("%s: %w", quote(append([]string{name}, args...)), err)
+	}
+	return buf.String(), nil
+}
+
 // RunStdin is Run with stdin (e.g. a secret piped to `gcloud secrets versions add --data-file=-`).
 // The secret never appears in the shown command.
 func (r *Runner) RunStdin(ctx context.Context, stdin io.Reader, name string, args ...string) error {

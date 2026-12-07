@@ -42,7 +42,8 @@ func Push(ctx context.Context, c *core.Ctx) error {
 			return fmt.Errorf("stopped; commit and push infra/k8s yourself, then run ./setup.sh cloud --from credentials")
 		}
 		msg := fmt.Sprintf("infra: configure Riffle for %s (%s)", c.A.Get("GCP_PROJECT"), c.A.Get("ENVIRONMENT"))
-		if err := c.R.Run(ctx, "git", "commit", "-m", msg, "--", "infra/k8s"); err != nil {
+		commit := append(commitIdentity(ctx, c, repo), "commit", "-m", msg, "--", "infra/k8s")
+		if err := c.R.Run(ctx, "git", commit...); err != nil {
 			return err
 		}
 	}
@@ -63,6 +64,37 @@ func Push(ctx context.Context, c *core.Ctx) error {
 		c.UI.Info("    kubectl -n argocd label secret riffle-repo argocd.argoproj.io/secret-type=repository")
 	}
 	return nil
+}
+
+// commitIdentity returns `-c user.name=… -c user.email=…` for the commit when git has no identity configured
+// (a fresh machine: `git commit` then fails with exit 128), or nothing. The fallback is the GitHub account gh
+// is signed in as, with its noreply address, else the fork's owner; nothing is written to the git config.
+func commitIdentity(ctx context.Context, c *core.Ctx, repo string) []string {
+	name, _ := c.R.Read(ctx, "git", "config", "user.name")
+	email, _ := c.R.Read(ctx, "git", "config", "user.email")
+	if name != "" && email != "" {
+		return nil
+	}
+	owner, _, _ := strings.Cut(repo, "/")
+	ghName, ghEmail := owner, owner+"@users.noreply.github.com"
+	if !c.DryRun && ghReady(ctx, c) {
+		if s, err := c.R.Read(ctx, "gh", "api", "user", "--jq", `"\(.id) \(.login) \(.name // "")"`); err == nil {
+			if f := strings.SplitN(s, " ", 3); len(f) >= 2 && f[0] != "" && f[1] != "" {
+				ghName, ghEmail = f[1], f[0]+"+"+f[1]+"@users.noreply.github.com"
+				if len(f) == 3 && strings.TrimSpace(f[2]) != "" {
+					ghName = strings.TrimSpace(f[2])
+				}
+			}
+		}
+	}
+	if name == "" {
+		name = ghName
+	}
+	if email == "" {
+		email = ghEmail
+	}
+	c.UI.Warn(fmt.Sprintf("git has no user.name or user.email; this commit is by %s <%s> (set your own with git config --global user.name / user.email)", name, email))
+	return []string{"-c", "user.name=" + name, "-c", "user.email=" + email}
 }
 
 // findRemote returns the git remote whose URL points at github.com/<repo>, or "".

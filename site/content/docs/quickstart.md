@@ -49,6 +49,11 @@ in arrival order. Either copy the mined data release to
 unsuspend the weekly `global-training` CronJob, or register a model by hand
 as `services/scorer/README.md` describes.
 
+The wizard does the first for you: give it the dataset when it asks for one
+(`DATASET_FILE` in an answers file). It uploads the file, trains the global
+model right away (about an hour), promotes it to `@champion` and turns on
+the weekly retraining.
+
 ## Develop locally
 
 To work on Riffle itself rather than run it, the repository has a local

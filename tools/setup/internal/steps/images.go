@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -13,8 +16,64 @@ import (
 
 var imageTagRE = regexp.MustCompile(`^sha-[0-9a-f]{12}$`)
 
-// imagesPoll is how long Images waits between looks for the new run (a variable so tests can shorten it).
-var imagesPoll = 3 * time.Second
+// runLineRE is one `gh run list` line: the run id and the 40-character head SHA.
+var runLineRE = regexp.MustCompile(`^([0-9]+) ([0-9a-f]{40})$`)
+
+// imagesPoll is how long Images waits between looks for the new run (a variable so tests can shorten it);
+// imagesPolls is how many looks: GitHub can take a minute or more to list a dispatched run.
+var (
+	imagesPoll  = 3 * time.Second
+	imagesPolls = 40
+)
+
+// imageEntryRE is one matrix entry of the images workflow, `- image: <name>`.
+var imageEntryRE = regexp.MustCompile(`(?m)^\s*-\s*image:\s*([A-Za-z0-9._-]+)\s*$`)
+
+// imageNames lists the images the images workflow builds, from its matrix.
+func imageNames(root string) ([]string, error) {
+	b, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "images.yml"))
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, m := range imageEntryRE.FindAllStringSubmatch(string(b), -1) {
+		names = append(names, m[1])
+	}
+	if len(names) == 0 {
+		return nil, errors.New("no `- image:` entries in .github/workflows/images.yml")
+	}
+	return names, nil
+}
+
+// imagesInRegistry reports whether every image the workflow builds is in Artifact Registry with this tag.
+// It is false in dry run and whenever a lookup fails, so the caller builds or reports the failure as before.
+func imagesInRegistry(ctx context.Context, c *core.Ctx, tag string) bool {
+	if c.DryRun || !imageTagRE.MatchString(tag) {
+		return false
+	}
+	reg, err := c.TFString(ctx, "platform", "image_registry")
+	if err != nil {
+		return false
+	}
+	names, err := imageNames(c.Root)
+	if err != nil {
+		return false
+	}
+	for _, n := range names {
+		if _, err := c.R.Read(ctx, "gcloud", "artifacts", "docker", "images", "describe", reg+"/"+n+":"+tag, "--format=value(image_summary.digest)"); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// firstN is s cut to at most n bytes.
+func firstN(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
 
 // Images runs the images workflow on the fork's ARGO_REVISION, waits for it and records IMAGE_TAG.
 // An IMAGE_TAG already in the answers (with no run in flight) means the images are built: nothing to do.
@@ -44,6 +103,21 @@ func Images(ctx context.Context, c *core.Ctx) error {
 	}
 	list := []string{"run", "list", "--repo", repo, "--workflow", "images.yml", "--event", "workflow_dispatch", "--branch", rev, "--limit", "1"}
 	if c.A.Get("IMAGES_RUN_ID") == "" {
+		// Tags are immutable in Artifact Registry, so a second build of the same commit cannot push: use what is there.
+		if !c.DryRun {
+			sha, err := c.R.Read(ctx, "gh", "api", "repos/"+repo+"/commits/"+url.PathEscape(rev), "--jq", ".sha")
+			if tag := "sha-" + firstN(sha, 12); err == nil && imageTagRE.MatchString(tag) && imagesInRegistry(ctx, c, tag) {
+				c.A.Set("IMAGE_TAG", tag)
+				if err := storeAnswers(c); err != nil {
+					return err
+				}
+				c.UI.OK("the images of " + rev + " are already in Artifact Registry with tag " + tag + "; no build")
+				return nil
+			}
+		}
+		if err := ensureActions(ctx, c); err != nil {
+			return err
+		}
 		ok, err := c.UI.Confirm(fmt.Sprintf("Run the images workflow on %s (%s)? It builds and pushes 10 images.", repo, rev))
 		if err != nil {
 			return err
@@ -64,11 +138,12 @@ func Images(ctx context.Context, c *core.Ctx) error {
 			c.UI.Command("gh " + strings.Join(list, " ") + " --json databaseId,headSha")
 			c.A.Set("IMAGE_TAG", "sha-<12 characters of "+rev+">")
 		} else {
-			run := ""
-			for i := 0; i < 10; i++ {
-				s, err := c.R.Read(ctx, "gh", append(list, "--json", "databaseId,headSha", "--jq", `.[0] | "\(.databaseId) \(.headSha)"`)...)
-				if id, _, _ := strings.Cut(s, " "); err == nil && s != "" && id != before {
-					run = s
+			id, sha := "", ""
+			for i := 0; i < imagesPolls && id == ""; i++ {
+				// Right after the dispatch the list can still be empty; `// empty` keeps that from reading as a run.
+				s, err := c.R.Read(ctx, "gh", append(list, "--json", "databaseId,headSha", "--jq", `.[0] // empty | "\(.databaseId) \(.headSha)"`)...)
+				if m := runLineRE.FindStringSubmatch(s); err == nil && m != nil && m[1] != before {
+					id, sha = m[1], m[2]
 					break
 				}
 				select {
@@ -77,12 +152,8 @@ func Images(ctx context.Context, c *core.Ctx) error {
 				case <-time.After(imagesPoll):
 				}
 			}
-			if run == "" {
-				return errors.New("finding the images workflow run")
-			}
-			id, sha, _ := strings.Cut(run, " ")
-			if len(sha) < 12 {
-				return fmt.Errorf("images run %s: unexpected head SHA %q", id, sha)
+			if id == "" {
+				return fmt.Errorf("the images workflow run did not show up in %s; see https://github.com/%s/actions/workflows/images.yml", time.Duration(imagesPolls)*imagesPoll, repo)
 			}
 			c.A.Set("IMAGES_RUN_ID", id)
 			c.A.Set("IMAGE_TAG", "sha-"+sha[:12])
@@ -108,6 +179,8 @@ func Images(ctx context.Context, c *core.Ctx) error {
 	}
 	switch {
 	case status == "completed success":
+	case strings.HasPrefix(status, "completed") && imagesInRegistry(ctx, c, c.A.Get("IMAGE_TAG")):
+		c.UI.Warn(fmt.Sprintf("images run %s ended %q, but every image with tag %s is in Artifact Registry; using them", runID, status, c.A.Get("IMAGE_TAG")))
 	case strings.HasPrefix(status, "completed"):
 		c.A.Set("IMAGES_RUN_ID", "")
 		c.A.Set("IMAGE_TAG", "")
@@ -126,7 +199,10 @@ func Images(ctx context.Context, c *core.Ctx) error {
 			}
 		}
 		if err := c.R.Run(ctx, "gh", "run", "watch", runID, "--repo", repo, "--exit-status", "--interval", "30"); err != nil {
-			return err
+			if !imagesInRegistry(ctx, c, c.A.Get("IMAGE_TAG")) {
+				return err
+			}
+			c.UI.Warn(fmt.Sprintf("images run %s did not succeed, but every image with tag %s is in Artifact Registry; using them", runID, c.A.Get("IMAGE_TAG")))
 		}
 	}
 	c.A.Set("IMAGES_RUN_ID", "")

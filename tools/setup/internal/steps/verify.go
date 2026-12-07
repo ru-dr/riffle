@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -157,6 +158,11 @@ func cloudSummary(c *core.Ctx, addrs cloudAddrs) {
 		settings = "https://github.com/organizations/" + o + "/settings/apps/" + slug
 	}
 	install := "https://github.com/apps/" + slug + "/installations/new"
+	model := "  2. Register a first model; until then every PR is shown unranked (README.md, 'Model training')."
+	if a.Get("DATASET_FILE") != "" {
+		model = "  2. Global model: trained from " + filepath.Base(a.Get("DATASET_FILE")) + " by the first-model step (its result is above); " +
+			"global-training retrains it every Sunday."
+	}
 	c.UI.OK(fmt.Sprintf("Riffle is deployed to %s (%s, %s)", a.Get("GCP_PROJECT"), a.Get("ENVIRONMENT"), a.Get("GCP_REGION")))
 	for _, l := range []string{
 		"Dashboard       " + addrs.AppBaseURL,
@@ -171,7 +177,7 @@ func cloudSummary(c *core.Ctx, addrs cloudAddrs) {
 		"",
 		"Next steps",
 		"  1. Install the App on the repositories to rank: " + install,
-		"  2. Register a first model; until then every PR is shown unranked (README.md, 'Model training').",
+		model,
 		"  3. Sign in to the dashboard at " + addrs.AppBaseURL + " and pick per-repository settings.",
 	} {
 		c.UI.Info(l)
