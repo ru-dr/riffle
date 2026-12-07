@@ -46,29 +46,8 @@ export const SECTIONS: DocSection[] = [
       { slug: "concepts/labels", title: "Labels and maturity", description: "What counts as a bad change, and when an outcome is old enough to learn from.", file: "labels.md" },
       { slug: "concepts/invariants", title: "Invariants", description: "Nine rules that outrank the tests, and where each is held.", file: "invariants.md" },
       { slug: "concepts/explanations", title: "Explanations", description: "SHAP reasons for every ranked PR, and an optional AI summary written only when asked.", file: "explanations.md" },
-      {
-        slug: "concepts/holdout-and-lift",
-        title: "Holdout and lift",
-        description: "How Riffle measures whether it is helping.",
-        status: "draft",
-        outline: [
-          "The unranked FIFO holdout and its default share",
-          "Lift against FIFO, and recall at the top 20% of effort",
-          "Limiting feedback-loop bias",
-          "Reading per-tenant quality over time",
-        ],
-      },
-      {
-        slug: "concepts/shadow-mode",
-        title: "Shadow mode",
-        description: "Score and learn without posting anything.",
-        status: "draft",
-        outline: [
-          "What shadow mode does and does not do",
-          "Evaluating Riffle on a repository before it touches the queue",
-          "Moving from shadow to active",
-        ],
-      },
+      { slug: "concepts/holdout-and-lift", title: "Holdout and lift", description: "How Riffle is measured against FIFO today, and the live holdout the settings reserve.", status: "planned", file: "holdout-and-lift.md" },
+      { slug: "concepts/shadow-mode", title: "Shadow mode", description: "Score and learn without posting anything: declared, and being built.", status: "planned", file: "shadow-mode.md" },
     ],
   },
   {
@@ -77,43 +56,9 @@ export const SECTIONS: DocSection[] = [
     blurb: "Organisation defaults and per-repository overrides, as versioned YAML.",
     pages: [
       { slug: "configuration/overview", title: "Overview", description: "Where the files live, how they merge, and how versions are checked.", file: "configuration.md" },
-      {
-        slug: "configuration/rules",
-        title: "Rules",
-        description: "Declare how your organisation manages its code, as typed rules the model reads.",
-        status: "draft",
-        outline: [
-          "Rule shape: kind, match, value",
-          "Rule kinds: path tiers, path classes, sensitivity, and more",
-          "Priority and conflict resolution",
-          "How rules compile into fixed model columns",
-          "Rules are hashed into model_version",
-        ],
-      },
-      {
-        slug: "configuration/reviewer-routing",
-        title: "Reviewer routing",
-        description: "Suggest or assign reviewers by path, team and availability.",
-        status: "draft",
-        outline: [
-          "Suggest versus assign",
-          "Using CODEOWNERS",
-          "Senior reviewers and path groups",
-          "Open-review limits and availability",
-        ],
-      },
-      {
-        slug: "configuration/pull-request-output",
-        title: "Pull request output",
-        description: "What Riffle posts on a pull request, and the commands it answers to.",
-        status: "draft",
-        outline: [
-          "Check runs, comments and labels",
-          "Label prefixes",
-          "Commands reviewers can post",
-          "Quiet authors and skipped pull requests",
-        ],
-      },
+      { slug: "configuration/rules", title: "Rules", description: "Declare how your organisation manages its code, as typed rules the model reads.", status: "planned", file: "rules.md" },
+      { slug: "configuration/reviewer-routing", title: "Reviewer routing", description: "Suggest or request reviewers by path, team and availability.", status: "planned", file: "reviewer-routing.md" },
+      { slug: "configuration/pull-request-output", title: "Pull request output", description: "What Riffle shows on a pull request: one neutral check run with the band.", file: "pull-request-output.md" },
       { slug: "configuration/reference", title: "Reference", description: "Every rule kind, setting and default, generated from the schemas.", status: "generated", source: "../contracts/REFERENCE.md" },
     ],
   },
@@ -139,17 +84,7 @@ export const SECTIONS: DocSection[] = [
     pages: [
       { slug: "integrations/github", title: "GitHub App", description: "Events, permissions and the neutral check run.", file: "github.md" },
       { slug: "integrations/llm-providers", title: "LLM providers", description: "Which models can write the optional AI summary, and what they are sent.", file: "llm-providers.md" },
-      {
-        slug: "integrations/notifications",
-        title: "Notifications",
-        description: "Where Riffle tells people about ranked pull requests.",
-        status: "draft",
-        outline: [
-          "Channels",
-          "What triggers a notification",
-          "Quiet hours and availability",
-        ],
-      },
+      { slug: "integrations/notifications", title: "Notifications", description: "Operator alerts through Cloud Monitoring (email, Slack, PagerDuty, webhook), and where pull requests are shown.", file: "notifications.md" },
     ],
   },
   {
@@ -157,18 +92,7 @@ export const SECTIONS: DocSection[] = [
     title: "API",
     blurb: "The two HTTP endpoints Riffle exposes.",
     pages: [
-      {
-        slug: "api/outcomes",
-        title: "Outcomes API",
-        description: "Send outcomes from your own systems with POST /v1/outcomes.",
-        status: "draft",
-        outline: [
-          "Request shape (outcome_import schema)",
-          "Authentication",
-          "Idempotency and retries",
-          "How imported outcomes become labels",
-        ],
-      },
+      { slug: "api/outcomes", title: "Outcomes API", description: "Send outcomes from your own systems with POST /v1/outcomes.", status: "planned", file: "outcomes-api.md" },
       { slug: "api/explain", title: "Explain API", description: "The explainer's internal endpoint, POST /explain, called by the dashboard.", file: "explain-api.md" },
     ],
   },
@@ -177,29 +101,8 @@ export const SECTIONS: DocSection[] = [
     title: "Security",
     blurb: "What Riffle stores, what never leaves, and how to report a problem.",
     pages: [
-      {
-        slug: "security/data-handling",
-        title: "Data handling",
-        description: "What is stored, for how long, and what never leaves your installation.",
-        status: "draft",
-        outline: [
-          "Stored data and retention",
-          "Diff storage (off by default)",
-          "Outcome sharing (off by default)",
-          "Deleting a tenant's data",
-        ],
-      },
-      {
-        slug: "security/reporting",
-        title: "Reporting a vulnerability",
-        description: "How to report a security issue.",
-        status: "draft",
-        outline: [
-          "Contact and scope",
-          "Response process",
-          "Disclosure",
-        ],
-      },
+      { slug: "security/data-handling", title: "Data handling", description: "What is stored, for how long, and what never leaves your installation.", file: "data-handling.md" },
+      { slug: "security/reporting", title: "Reporting a vulnerability", description: "How to report a security issue, and the channel that still needs to be set up.", status: "planned", file: "vulnerabilities.md" },
     ],
   },
   {
@@ -209,17 +112,7 @@ export const SECTIONS: DocSection[] = [
     pages: [
       { slug: "operations/self-hosting", title: "Self-hosting", description: "How an installation is set up, what runs where, and the values you choose.", file: "self-hosting.md" },
       { slug: "operations/observability", title: "Observability", description: "The metrics, logs and dashboards that tell you Riffle is healthy.", file: "observability.md" },
-      {
-        slug: "operations/upgrading",
-        title: "Upgrading",
-        description: "Moving between versions without losing scores or history.",
-        status: "draft",
-        outline: [
-          "Release cadence and versioning",
-          "Config schema migrations",
-          "Model version changes and retraining",
-        ],
-      },
+      { slug: "operations/upgrading", title: "Upgrading", description: "Moving between versions without losing scores or history.", file: "upgrading.md" },
       { slug: "operations/troubleshooting", title: "Troubleshooting", description: "Symptoms, causes and fixes for common problems.", file: "troubleshooting.md" },
     ],
   },
@@ -232,27 +125,8 @@ export const SECTIONS: DocSection[] = [
       { slug: "reference/dataset-plan", title: "Dataset plan: 100 repositories", description: "The next model's corpus: 100 repositories, 2,919,190 pull requests measured, and how they split.", status: "proposed", file: "dataset-plan.md" },
       { slug: "reference/sources", title: "Sources", description: "Every figure, dataset and paper these docs rely on, and what each is used for.", file: "sources.md" },
       { slug: "reference/diagrams", title: "Writing diagrams", description: "Draw a diagram in Mermaid; the site renders it in its own theme.", file: "diagrams.md" },
-      {
-        slug: "reference/changelog",
-        title: "Changelog",
-        description: "What changed in each release.",
-        status: "draft",
-        outline: [
-          "Release notes by version",
-          "Breaking changes and migrations",
-        ],
-      },
-      {
-        slug: "reference/roadmap",
-        title: "Roadmap",
-        description: "What is being built next.",
-        status: "draft",
-        outline: [
-          "Current milestone",
-          "Next milestones",
-          "Open design decisions",
-        ],
-      }],
+      { slug: "reference/changelog", title: "Changelog", description: "What changed on main, by month, with each pull request.", file: "changelog.md" },
+      { slug: "reference/roadmap", title: "Roadmap", description: "What is being built next.", file: "roadmap.md" }],
   },
 ];
 

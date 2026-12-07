@@ -118,7 +118,7 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
         fallback={
           ranked ? (
             <div className="border-t px-4 py-3.5 text-ui text-grey">
-              {s.explanation ?? "Rank drivers were not recorded for this ranking. They appear after the next push or /riffle rescore."}
+              {s.explanation ?? "Rank drivers were not recorded for this ranking. They appear after the next push."}
             </div>
           ) : null
         }

@@ -38,7 +38,7 @@ uploads the dataset and runs the first training and promotion.
 | Item | State | Source |
 | --- | --- | --- |
 | Drift for the global model, pooled over tenants, with a retrain when it drifts (ADR 0047). Global automatic rollback stays off | Draft | [#263](https://github.com/ru-dr/riffle/pull/263) |
-| The live pr-miner producing the batch miner's rows, with LLM and vulnerability lookups opt-in per account and off by default; a git-only model for rows that are not enriched (`org_rules` 5.6, `pr_features` 1.1) | Draft, not to be merged as is | [#260](https://github.com/ru-dr/riffle/pull/260) |
+| The live pr-miner producing the batch miner's rows, with LLM and vulnerability lookups opt-in per account and off by default; a git-only model for rows that are not enriched (`org_rules` 5.6, `pr_features` 1.1) | Draft | [#260](https://github.com/ru-dr/riffle/pull/260) |
 | A CronJob to train the git-only model | Planned; waits for #256 | [#260](https://github.com/ru-dr/riffle/pull/260) |
 | Notifications | Specified, not built (`x-riffle-phase: later`) | `contracts/org_config.schema.json`, `notifications` |
 | Test reports as a rule source, and test classes | Specified, not built (`x-riffle-phase: later`) | `contracts/org_rules.schema.json` |

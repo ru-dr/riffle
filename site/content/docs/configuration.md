@@ -58,6 +58,11 @@ branch. The App needs the repository permission **Contents: read**, and the org
 file is read only if the installation covers the `.github` repository. Rules
 files are not read yet.
 
+> **What is read today.** On `main`, the settings that take effect are the ones
+> saved on the dashboard's Settings page. Reading `.github/riffle.yml` is being
+> added in [#259](https://github.com/ru-dr/riffle/pull/259), and no service
+> compiles the rules files yet (see [Rules](/docs/configuration/rules)).
+
 ## An organisation file
 
 ```yaml

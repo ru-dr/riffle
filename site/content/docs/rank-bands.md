@@ -8,9 +8,10 @@ same thing in a quiet repository as in a busy one.
 | `review_first` | Top 20% | Read before the rest of the queue |
 | `standard` | Everything else | Normal review, in the usual order |
 
-A further 5% of pull requests are left **unranked**, in plain FIFO order, as a
-holdout. It is how Riffle measures its own lift against the queue you would
-have had without it, and it limits feedback-loop bias.
+The settings reserve a further share of pull requests (`rank_bands.holdout_fraction`)
+to be left **unranked**, in plain FIFO order, as a live holdout for measuring lift
+and limiting feedback-loop bias. The scorer does not apply it yet; today lift is
+measured offline. See [Holdout and lift](/docs/concepts/holdout-and-lift).
 
 ## Percentile or absolute
 
