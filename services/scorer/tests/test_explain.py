@@ -24,8 +24,8 @@ class Models:
     def __init__(self, current):
         self.current = current
 
-    def for_repo(self, repo):
-        return self.current
+    def for_repo(self, repo, fallback=None):
+        return fallback or self.current
 
 
 def make(fakes, current, explainer):

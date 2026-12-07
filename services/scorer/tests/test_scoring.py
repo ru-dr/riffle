@@ -16,11 +16,14 @@ def loaded(tiny_model_dir):
 
 
 class Models:
-    def __init__(self, current, repo_model=None):
-        self.current, self.repo_model = current, repo_model
+    def __init__(self, current, repo_model=None, gitonly=None):
+        self.current, self.repo_model, self.gitonly = current, repo_model, gitonly
 
-    def for_repo(self, repo):
-        return self.repo_model or self.current
+    def for_repo(self, repo, fallback=None):
+        return self.repo_model or fallback or self.current
+
+    def git_only(self):
+        return self.gitonly
 
 
 def make(fakes, current, **kw):
@@ -228,3 +231,45 @@ def test_a_plan_is_cached_per_tenant():
     t[0] = 61
     ps.get("48213")
     assert s.calls == 2
+
+
+# ---- the git-only model: rows mined without external enrichment, or whose LLM call failed
+
+GITONLY_VERSION = "riffle-outcome-setup-g-gitonly/2/new_repos"
+
+
+def gitonly_scorer(fakes, loaded, gitonly):
+    return scoring.Scorer(models=Models(loaded, gitonly=gitonly), history=fakes["history"], store=fakes["store"],
+                          publisher=fakes["publisher"], contracts=scoring.Contracts())
+
+
+@pytest.mark.parametrize("extra, expected", [
+    ({}, GITONLY_VERSION),                                              # an older pr-miner: unknown, git-only
+    ({"enrichment": False, "llm_status": "off"}, GITONLY_VERSION),
+    ({"enrichment": True, "llm_status": "fail"}, GITONLY_VERSION),
+    ({"enrichment": True, "llm_status": "ok"}, "riffle-outcome-setup-g/7/new_repos"),
+    ({"enrichment": True, "llm_status": "skipped"}, "riffle-outcome-setup-g/7/new_repos"),
+])
+def test_the_variant_follows_enrichment_and_llm_status(fakes, loaded, message, extra, expected):
+    gitonly = models.Loaded(model_version=GITONLY_VERSION, version="2", variant=loaded.variant,
+                            miner_version=None, source="gitonly")
+    assert gitonly_scorer(fakes, loaded, gitonly).handle(json.dumps({**message, **extra}).encode()) == "ranked"
+    result, _ = check_published(fakes["publisher"], message["delivery_id"])
+    assert result["model_version"] == expected
+
+
+def test_without_a_git_only_model_the_global_one_scores(fakes, loaded, message):
+    msg = {**message, "enrichment": True, "llm_status": "fail"}
+    assert gitonly_scorer(fakes, loaded, None).handle(json.dumps(msg).encode()) == "ranked"
+    assert check_published(fakes["publisher"], message["delivery_id"])[0]["model_version"] == loaded.model_version
+
+
+def test_a_bundle_trained_with_input_rules_reads_its_inputs_that_way(loaded, message, history):
+    v = predict.Variant.__new__(predict.Variant)
+    v.features = loaded.variant.features
+    v.bundle = {**loaded.variant.bundle, "meta": {**loaded.variant.bundle["meta"], "inputs": {"variant": "gitonly"}}}
+    row = {**message["row"], "semantic_risk_1to5": 5, "change_intent": "fix", "semgrep_findings_new": 3}
+    assert predict.predict(loaded.variant, history, row).features["c_llm_ran"] == 1
+    ruled = predict.predict(v, history, row).features
+    assert ruled["c_llm_ran"] == 0
+    assert all(ruled[c] is None for c in ("semantic_risk_1to5", "semgrep_findings_new") if c in v.features)

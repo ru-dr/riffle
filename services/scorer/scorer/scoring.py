@@ -61,6 +61,11 @@ def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def needs_git_only(msg: dict) -> bool:
+    """The row was mined without external enrichment (or before the miner said), or its LLM call failed."""
+    return msg.get("enrichment") is not True or msg.get("llm_status") == "fail"
+
+
 def same_major(a: str | None, b: str | None) -> bool:
     """A miner MAJOR version changes the columns or their meaning."""
     return a is None or b is None or a.split(".")[0] == b.split(".")[0]
@@ -128,10 +133,14 @@ class Scorer:
         plan = self.plans.get(msg["tenant_id"]) if self.plans is not None else None
         if plan is not None and not plan.ranks(msg["repo"]):
             return unranked(record, "plan_limit")
+        glob = self.models.current
+        if needs_git_only(msg):
+            # no enrichment, or the LLM failed on this PR: its blank LLM columns must not read as "LLM said nothing"
+            glob = getattr(self.models, "git_only", lambda: None)() or glob
         if plan is None or plan.repo_model:
-            model = self.models.for_repo(msg["repo"])  # the repo's own model, else the global one
+            model = self.models.for_repo(msg["repo"], glob)    # the repo's own model, else the global one
         else:
-            model = self.models.current                # free plan: the global model only
+            model = glob                                       # free plan: the global model only
         if model is None:
             return unranked(record, "model_unavailable")
         record["model_version"] = model.model_version
