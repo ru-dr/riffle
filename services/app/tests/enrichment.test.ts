@@ -63,6 +63,13 @@ describe("the form", () => {
     expect(parseEnrichment(input({ removeKey: true }), true).ok).toBe(false);
   });
 
+  test("an own endpoint must be complete with enrichment off too: Ask AI uses it", () => {
+    const r = parseEnrichment(input({ enabled: false, endpoint: "", model: "" }), false);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["api_key", "endpoint", "model"]);
+    expect(parseEnrichment(input({ enabled: false, provider: "hosted", endpoint: "", model: "" }), false).ok).toBe(true);
+  });
+
   test("hosted needs nothing; bounds are checked", () => {
     expect(parseEnrichment(input({ provider: "hosted", endpoint: "", model: "" }), false).ok).toBe(true);
     expect(parseEnrichment(input({ provider: "hosted", timeoutSeconds: "1" }), false).ok).toBe(false);

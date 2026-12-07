@@ -106,7 +106,8 @@ export function parseEnrichment(
   }
   if (model && model.length > 200) errors.model = "Enter a model name of at most 200 characters.";
   if (apiKey && (apiKey.length < 8 || apiKey.length > 1000 || /\s/.test(apiKey))) errors.api_key = "That does not look like an API key.";
-  if (provider === "own" && i.enabled) {
+  // Own endpoint: complete even with enrichment off, because Ask AI on PR pages uses it too (services/explainer).
+  if (provider === "own") {
     if (!endpoint) errors.endpoint ??= "Your endpoint's base URL is needed.";
     if (!model) errors.model ??= "The model name your endpoint expects is needed.";
     if (!apiKey && (!keySet || i.removeKey)) errors.api_key ??= "Enter your endpoint's API key.";
