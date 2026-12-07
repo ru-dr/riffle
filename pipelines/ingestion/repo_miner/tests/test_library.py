@@ -217,11 +217,82 @@ def test_prepare_again_reads_only_new_commits(open_pr_repo, tmp_path):
 
 
 def test_live_settings_leave_the_slow_and_outside_sources_off(tmp_path):
-    st = library.live_settings(_settings(tmp_path, enable_llm=True, enable_semgrep=True, enable_deps_cve=True,
-                                         enable_szz=True))
+    on = dict(enable_llm=True, enable_semgrep=True, enable_deps_cve=True, enable_szz=True)
+    st = library.live_settings(_settings(tmp_path, **on))
     assert not (st.enable_llm or st.enable_semgrep or st.enable_deps_cve or st.enable_szz
                 or st.enable_snapshots or st.enable_merge_outcome)
     assert library.DISABLED_SOURCES == ("llm", "semgrep", "osv")
+    opted = library.live_settings(_settings(tmp_path, **on), enrich=("llm", "osv"))
+    assert opted.enable_llm and opted.enable_deps_cve and not opted.enable_semgrep
+    assert library.disabled_sources(("llm", "osv")) == ["semgrep"]
+
+
+def _fake_llm(monkeypatch, answer=True):
+    """The API backend with a fake model: a fixed answer that depends on the diff, or no answer at all."""
+    def call(diff, st, system=None, prefix=""):
+        llm_flags._note_model(st.llm_model, "fake-model-1")
+        if not answer:
+            return None
+        return {**{k: (v[0] if isinstance(v, list) else False if v == "bool" else 0)
+                   for k, v in llm_flags.FLAG_SCHEMA.items()},
+                "semantic_risk_1to5": len(diff) % 5 + 1, "change_intent": "feat"}
+    monkeypatch.setattr(llm_flags, "_call_llm", call)
+
+
+_LLM = dict(enable_llm=True, llm_backend="api", llm_api_key="test", llm_model="fake", llm_scope="all",
+            llm_row_retries=0)
+
+
+def test_an_opted_in_live_row_has_the_batch_rows_llm_columns(history_repo, tmp_path, monkeypatch):
+    """Parity with the LLM on: the same scope and skip rules, the same answer columns and llm_model."""
+    _fake_llm(monkeypatch)
+    out = tmp_path / "o.jsonl"
+    batch = mine_repo.mine_repo(str(history_repo), "ex", "hist", _settings(tmp_path, **_LLM), out_path=str(out))
+    history_rows = mine_repo.read_checkpoint(str(out) + ".partial.jsonl")
+    assert any(b["semantic_risk_1to5"] is not None for b in batch)
+    setup = library.prepare_repo(str(history_repo), "ex", "hist", _settings(tmp_path, **_LLM),
+                                 state_dir=str(tmp_path / "state"))
+    for b in batch:
+        pr = _as_open(b, b["created_at"])
+        pr["title"] = gitio._run(str(history_repo), "show", "-s", "--format=%s", b["head_sha"]).strip()
+        report = {}
+        lib = library.mine_open_pr(setup, pr, token=None, settings=_settings(tmp_path, **_LLM), open_prs=[],
+                                   history_rows=history_rows, enrich=("llm",), report=report)
+        diff = {k: (b[k], lib[k]) for k in b if k not in _NOT_FEATURES and b[k] != lib[k]}
+        assert diff == {}, f"PR #{b['pr_number']}: features differ: {diff}"
+        assert report["llm_status"] == ("ok" if b["semantic_risk_1to5"] is not None else "skipped")
+        assert lib["llm_model"] == b["llm_model"] == "fake-model-1"
+
+
+def test_a_failed_live_llm_call_leaves_nulls_and_says_so(open_pr_repo, tmp_path, monkeypatch):
+    """Batch stops the repo on a failure; live never does: the row is made, its LLM columns null, status fail."""
+    _fake_llm(monkeypatch, answer=False)
+    r, _fork, head, tip, _other = open_pr_repo
+    setup = library.prepare_repo(str(r), "ex", "open", _settings(tmp_path), state_dir=str(tmp_path / "st"))
+    report = {}
+    row = library.mine_open_pr(setup, _open_pr(7, head, tip, "2025-01-03T00:00:00Z"), token=None,
+                               settings=_settings(tmp_path, **_LLM), enrich=("llm",), report=report)
+    assert report["llm_status"] == "fail"
+    assert row is not None and all(row[c] is None for c in llm_flags.FLAG_SCHEMA)
+    off = {}
+    library.mine_open_pr(setup, _open_pr(7, head, tip, "2025-01-03T00:00:00Z"), token=None,
+                         settings=_settings(tmp_path, **_LLM), report=off)
+    assert off["llm_status"] == "off"                       # not opted in: never called
+
+
+def test_gonka_signature_verifies_with_low_s():
+    pytest.importorskip("cryptography")
+    import base64
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+    from features import gonka
+    key = "1f" * 32
+    sig = base64.b64decode(gonka.sign(key, b'{"a":1}', 1700000000000000000, "gonka1provider"))
+    r, s = int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")
+    assert len(sig) == 64 and s <= gonka._N // 2
+    gonka._key(key).public_key().verify(encode_dss_signature(r, s), b'{"a":1}1700000000000000000gonka1provider',
+                                        ec.ECDSA(hashes.SHA256()))
 
 
 def test_an_open_pr_row_validates_against_the_dataset_contract(open_pr_repo, tmp_path):

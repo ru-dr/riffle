@@ -97,7 +97,7 @@ def fetch(repo: str, base: str, head: str, st: config.Settings,
     "raw": dict|None}; pass the result to resolve() in PR order. `skip` is the
     reason the caller left this row out of the LLM (scope, trivial diff).
     """
-    if not st.enable_llm or (st.llm_backend == "api" and not st.llm_api_key):
+    if not st.enable_llm or _unconfigured(st):
         return {"status": "off", "raw": None, "secs": 0.0}
     if skip:
         return {"status": "skipped", "raw": None, "secs": 0.0, "reason": skip}
@@ -457,10 +457,19 @@ def usage_summary(u: dict | None = None) -> str:
             f"{u['cache_write']:,} cache write) · {u['output']:,} out{cost}")
 
 
+_LIMITERS: dict = {}
+
+
 def _limiter(st: config.Settings) -> threading.Semaphore:
-    """Caps concurrent LLM calls (Settings.llm_concurrency) across workers."""
+    """Caps concurrent LLM calls (Settings.llm_concurrency) across workers; one cap per
+    llm_limiter_key when set (the live miner's per-tenant cap)."""
     global _LIMITER
     with _LIMITER_LOCK:
+        if st.llm_limiter_key:
+            k = (st.llm_limiter_key, max(1, st.llm_concurrency))
+            if k not in _LIMITERS:
+                _LIMITERS[k] = threading.BoundedSemaphore(k[1])
+            return _LIMITERS[k]
         if _LIMITER is None:
             _LIMITER = threading.BoundedSemaphore(max(1, st.llm_concurrency))
     return _LIMITER
@@ -564,19 +573,37 @@ def _validate(raw: dict, diff: str) -> dict:
 
 
 _CLIENT_CACHE: dict = {}
+_CLIENT_LOCK = threading.Lock()
+
+
+def _unconfigured(st: config.Settings) -> bool:
+    if st.llm_backend == "gonka":
+        return not (st.gonka_private_key and st.gonka_address)
+    return st.llm_backend == "api" and not st.llm_api_key
 
 
 def _get_client(st: config.Settings):
     """Lazily build (and cache) an OpenAI SDK client pointed at the configured
-    endpoint. Returns None if the openai package isn't installed."""
+    endpoint (signed per request for Gonka). Returns None if the openai package
+    isn't installed. The SDK's own retries are off: _call_llm retries."""
     try:
         from openai import OpenAI
     except Exception:
         return None
-    key = (st.llm_base_url, st.llm_api_key)
-    if key not in _CLIENT_CACHE:
-        _CLIENT_CACHE[key] = OpenAI(api_key=st.llm_api_key, base_url=st.llm_base_url)
-    return _CLIENT_CACHE[key]
+    if st.llm_backend == "gonka":
+        key = ("gonka", st.gonka_address, st.gonka_private_key, st.gonka_endpoint, st.llm_timeout)
+    else:
+        key = (st.llm_base_url, st.llm_api_key, st.llm_timeout)
+    with _CLIENT_LOCK:
+        if key not in _CLIENT_CACHE:
+            if st.llm_backend == "gonka":
+                from features import gonka
+                _CLIENT_CACHE[key] = gonka.client(st.gonka_private_key, st.gonka_address, st.gonka_source_url,
+                                                  st.gonka_endpoint, timeout=st.llm_timeout)
+            else:
+                _CLIENT_CACHE[key] = OpenAI(api_key=st.llm_api_key, base_url=st.llm_base_url,
+                                            timeout=st.llm_timeout, max_retries=0)
+        return _CLIENT_CACHE[key]
 
 
 def _schema_prompt() -> str:
@@ -653,11 +680,16 @@ def _call_llm(diff: str, st: config.Settings, system: str | None = None,
     sent — newer Claude models reject it, and the task is deterministic enough by
     construction (schema-constrained, evidence-only prompt).
     """
-    client = _get_client(st)
+    try:
+        client = _get_client(st)
+    except Exception as e:                               # noqa: BLE001  e.g. no Gonka participant reachable
+        print(f"[llm] no client ({type(e).__name__}); flags for this PR left missing", file=sys.stderr)
+        return None
     if client is None:
         return None
     last = None
-    for attempt in range(_LLM_MAX_ATTEMPTS):
+    attempts = max(1, st.llm_max_attempts)
+    for attempt in range(attempts):
         try:
             resp = client.chat.completions.create(
                 model=st.llm_model,
@@ -683,11 +715,11 @@ def _call_llm(diff: str, st: config.Settings, system: str | None = None,
                 print(f"[llm] permanent error ({status or type(e).__name__}); "
                       "leaving flags missing for this PR", file=sys.stderr)
                 return None
-            if attempt == _LLM_MAX_ATTEMPTS - 1:
+            if attempt == attempts - 1:
                 break
             wait = _err_retry_after(e) or min(60, 2 ** attempt)
             time.sleep(wait)
-    print(f"[llm] transient failures persisted after {_LLM_MAX_ATTEMPTS} attempts "
+    print(f"[llm] transient failures persisted after {attempts} attempts "
           f"({type(last).__name__}); flags for this PR left missing", file=sys.stderr)
     return None
 
@@ -787,8 +819,9 @@ def unavailable_reason(st: config.Settings) -> str | None:
     """Why the configured LLM backend can't run here, or None if it can."""
     if st.llm_backend == "claude_cli":
         return None if shutil.which("claude") else "`claude` (Claude Code) not on PATH"
-    if not st.llm_api_key:
-        return "LLM_BACKEND=api but LLM_API_KEY is not set"
+    if _unconfigured(st):
+        return (f"LLM_BACKEND={st.llm_backend} but GONKA_PRIVATE_KEY or GONKA_ADDRESS is not set"
+                if st.llm_backend == "gonka" else "LLM_BACKEND=api but LLM_API_KEY is not set")
     if _get_client(st) is None:
         return "the openai package is not installed"
     return None
@@ -798,7 +831,7 @@ def ask_json(system: str, schema: dict, text: str, st: config.Settings) -> dict 
     """One schema-constrained call on the configured backend, for callers
     other than the diff flags (the close-reason classifier). Shares the
     concurrency limiter and usage counters. None when the LLM is off or fails."""
-    if not st.enable_llm or (st.llm_backend == "api" and not st.llm_api_key):
+    if not st.enable_llm or _unconfigured(st):
         return None
     if st.llm_backend == "claude_cli":
         return _call_with_quota(

@@ -1395,7 +1395,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--llm-diff-context", type=int, default=None,
                     help="context lines around each change in the diff sent to the LLM (default 1); "
                          "reaches the miner as LLM_DIFF_CONTEXT")
-    ap.add_argument("--llm-backend", choices=["claude_cli", "api"], default=None,
+    ap.add_argument("--llm-backend", choices=["claude_cli", "api", "gonka"], default=None,
                     help="LLM backend for the flags (default: LLM_BACKEND, else claude_cli); reaches the "
                          "miner as LLM_BACKEND")
     ap.add_argument("--max-files-deep", type=int, default=None, metavar="N",

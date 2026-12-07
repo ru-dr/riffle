@@ -245,13 +245,20 @@ class Settings:
     # LLM backend: "claude_cli" (headless `claude -p`, uses your Claude Code
     # login — no API key) or "api" (OpenAI-compatible endpoint + LLM_API_KEY)
     llm_backend: str = field(default_factory=lambda: os.getenv("LLM_BACKEND", "claude_cli"))
-    llm_api_key: str | None = field(default_factory=lambda: os.getenv("LLM_API_KEY"))
+    llm_api_key: str | None = field(default_factory=lambda: os.getenv("LLM_API_KEY"), repr=False)
     llm_model: str = field(default_factory=lambda: os.getenv(
         "LLM_MODEL",
         "sonnet" if os.getenv("LLM_BACKEND", "claude_cli") == "claude_cli" else "claude-sonnet-5"))
     llm_base_url: str = field(
         default_factory=lambda: os.getenv("LLM_BASE_URL", "https://api.anthropic.com/v1/"))
     llm_timeout: float = field(default_factory=lambda: float(os.getenv("LLM_TIMEOUT", "180")))
+    llm_max_attempts: int = 6              # tries per API call (transient errors only)
+    llm_limiter_key: str | None = None     # set: its own llm_concurrency cap (the live miner: one per tenant)
+    # LLM_BACKEND=gonka: requests signed with the account key (features/gonka.py)
+    gonka_private_key: str | None = field(default_factory=lambda: os.getenv("GONKA_PRIVATE_KEY"), repr=False)
+    gonka_address: str | None = field(default_factory=lambda: os.getenv("GONKA_ADDRESS"))
+    gonka_source_url: str = field(default_factory=lambda: os.getenv("GONKA_SOURCE_URL", "http://node2.gonka.ai:8000"))
+    gonka_endpoint: str | None = field(default_factory=lambda: os.getenv("GONKA_ENDPOINT"))  # "<url>/v1;<address>"
     # set by the miner when an LLM failure stops the repo (exit code 3, the batch aborts)
     llm_breaker_tripped: bool = False      # set by the miner when the breaker trips
     llm_concurrency: int = field(default_factory=lambda: int(os.getenv("LLM_CONCURRENCY", "4")))
