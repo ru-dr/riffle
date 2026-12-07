@@ -3,7 +3,8 @@
 Optional, off by default. On a dashboard "Ask AI" click, `POST /explain` reads the reasons the scorer stored for a
 score, optionally the PR's title and a capped, redacted diff, and asks an LLM for a short summary and review
 checklist, saved to `explanations.llm_*`. It is never on the scoring path: a failure only means no summary, and a
-summary that cites a number not in its input is not stored. Requests are refused unless the installation opted in
+summary that cites a number not in its input, or gives a verdict on the PR ("safe to merge", "low risk", "harmless",
+"approve"), is not stored. The prompt gives the PR's band (`score_results.rank_band`), and the summary opens with it. Requests are refused unless the installation opted in
 (`tenants.ai_review`).
 
 ## Run locally
