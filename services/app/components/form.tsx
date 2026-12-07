@@ -1,8 +1,23 @@
 // Form primitives shared by every settings section and filter bar. One look per control:
 // a setting row is a fixed grid (label and help | optional slider | value), and every value control
 // (stepper, switch) sits in one right-hand column of the same width, so they line up down a section.
-import { Minus, Plus, Search, X } from "lucide-react";
-import { FIELD, FIELD_SM } from "./ui";
+import { Check, Minus, Plus, Search, X } from "lucide-react";
+import { FIELD, FIELD_SM, Tag } from "./ui";
+
+export type SectionStatus = "saved" | "error" | null;
+
+/** A section's result after a save: "Saved" when its changes were stored, a tag when it holds an error. */
+export function StatusNote({ status }: { status?: SectionStatus }) {
+  if (status === "saved")
+    return (
+      <span className="toast-in inline-flex items-center gap-1 text-ui font-medium text-accent" role="status">
+        <Check className="size-3.5" aria-hidden />
+        Saved
+      </span>
+    );
+  if (status === "error") return <Tag tone="alert">Fix the errors below</Tag>;
+  return null;
+}
 
 /** A settings section: a title and one line above a bordered list of rows. */
 export function Section({
@@ -10,20 +25,24 @@ export function Section({
   title,
   description,
   aside,
+  status,
   children,
 }: {
   id: string;
   title: string;
   description?: string;
   aside?: React.ReactNode;
+  /** Shown beside the title after a save. */
+  status?: SectionStatus;
   children: React.ReactNode;
 }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20">
       <div className="mb-3 flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <h2 id={`${id}-title`} className="text-title font-semibold">
+          <h2 id={`${id}-title`} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-title font-semibold">
             {title}
+            <StatusNote status={status} />
           </h2>
           {description && <p className="mt-0.5 text-ui text-grey">{description}</p>}
         </div>

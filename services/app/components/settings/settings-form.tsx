@@ -2,7 +2,7 @@
 // The Settings page's form: one <form> posting to the saveSettings Server Action, so it works before hydration.
 // Controls are controlled only for the live preview, the unsaved-changes bar and "Restore defaults".
 import { Check, ChevronRight, CircleAlert, FolderGit2, X } from "lucide-react";
-import { BlockRow, Dot, FieldError, RadioCard, RangeSlider, Row, SearchField, Section, Stepper, Switch } from "@/components/form";
+import { BlockRow, Dot, FieldError, RadioCard, RangeSlider, Row, SearchField, Section, StatusNote, Stepper, Switch, type SectionStatus } from "@/components/form";
 import { button, LINK, SEGMENT, SEGMENTED, Tag } from "@/components/ui";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { SaveState } from "@/app/i/[installation]/settings/actions";
@@ -138,6 +138,23 @@ const IDS = SECTIONS.map((s) => s.id);
 const MODEL_ANCHORS = ["#model", "#retraining", "#promotion", "#drift"];
 const RANKING_FIELDS = new Set(["mode", "senior_top", "review_top", "min_scored", "repos"]);
 
+/** Which section each saved value belongs to, to say "Saved" on the sections a save changed. */
+const SECTION_CHANGED: Record<string, (a: Values, b: Values) => boolean> = {
+  general: (a, b) => a.mode !== b.mode,
+  bands: (a, b) => a.senior !== b.senior || a.review !== b.review || a.minScored !== b.minScored,
+  repositories: (a, b) => a.on.size !== b.on.size || [...a.on].some((x) => !b.on.has(x)),
+  "ai-review": (a, b) => a.aiReview !== b.aiReview,
+  model: (a, b) => !!a.model && !!b.model && !sameModelValues(a.model, b.model),
+};
+/** Which section each error key belongs to; model keys are the rest. */
+const SECTION_OF_ERROR: Record<string, string> = {
+  mode: "general",
+  senior_top: "bands",
+  review_top: "bands",
+  min_scored: "bands",
+  repos: "repositories",
+};
+
 export function SettingsForm(p: Props) {
   const initialOn = useMemo(() => new Set(p.repos.filter((r) => r.enabled).map((r) => r.repo_id)), [p.repos]);
   const [baseline, setBaseline] = useState<Values>(() =>
@@ -149,6 +166,9 @@ export function SettingsForm(p: Props) {
   const [savedLabel, setSavedLabel] = useState(p.savedLabel);
   const [savedMode, setSavedMode] = useState(p.savedMode);
   const lastAt = useRef(0);
+  /** The sections the save in flight changes, recorded at submit. */
+  const submitted = useRef<string[]>([]);
+  const [saved, setSaved] = useState<string[]>([]);
   const modelRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
@@ -156,6 +176,7 @@ export function SettingsForm(p: Props) {
     lastAt.current = state.at;
     setToast(state);
     if (state.status === "saved") {
+      setSaved(submitted.current);
       setBaseline(v);
       setSavedLabel("Saved just now");
       setSavedMode(v.mode);
@@ -163,6 +184,13 @@ export function SettingsForm(p: Props) {
     // Only a new answer from the server moves the baseline; v is read as it was when it came.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
+
+  // "Saved" fades after a while, or as soon as that section changes again.
+  useEffect(() => {
+    if (!saved.length) return;
+    const t = setTimeout(() => setSaved([]), 8000);
+    return () => clearTimeout(t);
+  }, [saved]);
 
   useEffect(() => {
     if (!toast) return;
@@ -207,6 +235,15 @@ export function SettingsForm(p: Props) {
     setV((x) => (x.model ? { ...x, model: { ...x.model, [k]: val } } : x));
   const active = useScrollSpy(IDS);
   const modelError = Object.keys(errors).some((k) => !RANKING_FIELDS.has(k));
+  // After a refused save: the sections the server's errors belong to (until the values change).
+  const serverErrors = state.status === "error" && !dirty ? Object.keys(state.errors ?? {}) : [];
+  const errorSections = new Set(serverErrors.map((k) => SECTION_OF_ERROR[k] ?? (RANKING_FIELDS.has(k) ? "" : "model")));
+  const statusOf = (id: string): SectionStatus =>
+    errorSections.has(id)
+      ? "error"
+      : saved.includes(id) && !SECTION_CHANGED[id]?.(v, baseline)
+        ? "saved"
+        : null;
 
   // Keep the disclosure open while it holds an error, and when a link points into it.
   useEffect(() => {
@@ -267,13 +304,20 @@ export function SettingsForm(p: Props) {
           </ul>
         </nav>
 
-        <form action={formAction} className="min-w-0 space-y-10" noValidate>
+        <form
+          action={formAction}
+          onSubmit={() => {
+            submitted.current = Object.keys(SECTION_CHANGED).filter((id) => SECTION_CHANGED[id](v, baseline));
+          }}
+          className="min-w-0 space-y-10"
+          noValidate
+        >
           {p.readOnlyNote}
           <fieldset disabled={!p.canEdit || pending} className="grid min-w-0 items-start gap-10 2xl:grid-cols-2 2xl:gap-x-10">
             <legend className="sr-only">Settings</legend>
 
             {/* General */}
-            <Section id="general" title="General" description="How Riffle orders each repository's open pull requests.">
+            <Section id="general" status={statusOf("general")} title="General" description="How Riffle orders each repository's open pull requests.">
               <BlockRow id="mode" label="Ranking order" help="Which PRs rise to the top of the queue.">
                 <div role="radiogroup" aria-labelledby="mode-label" className="grid gap-2 sm:grid-cols-2">
                   {RANKING_MODES.map((m) => (
@@ -313,7 +357,7 @@ export function SettingsForm(p: Props) {
             </Section>
 
             {/* Bands */}
-            <Section id="bands" title="Bands" description={`Each PR is placed among its repo's PRs scored in the last ${RECENT_DAYS} days.`}>
+            <Section id="bands" status={statusOf("bands")} title="Bands" description={`Each PR is placed among its repo's PRs scored in the last ${RECENT_DAYS} days.`}>
               <Row
                 label={<BandLabel dot="bg-alert">Senior review</BandLabel>}
                 htmlFor="senior_top_pct"
@@ -354,11 +398,11 @@ export function SettingsForm(p: Props) {
 
             {/* Repositories */}
             <div className="min-w-0 2xl:col-start-2 2xl:row-span-3 2xl:row-start-1">
-              <ReposSection repos={p.repos} on={v.on} setOn={(on) => set("on", on)} plan={p.plan} error={errors.repos} reposUrl={p.reposUrl} />
+              <ReposSection status={statusOf("repositories")} repos={p.repos} on={v.on} setOn={(on) => set("on", on)} plan={p.plan} error={errors.repos} reposUrl={p.reposUrl} />
             </div>
 
             {/* AI review */}
-            <Section id="ai-review" title="AI review" description="An optional written summary on PR pages. The ranking never uses it.">
+            <Section id="ai-review" status={statusOf("ai-review")} title="AI review" description="An optional written summary on PR pages. The ranking never uses it.">
               <Row label="Ask AI button on PR pages" htmlFor="ai_review" help="Off by default. An explanation is generated only when someone clicks; free test models may log prompts.">
                 <Switch id="ai_review" name="ai_review" checked={v.aiReview} onChange={(x) => set("aiReview", x)} describedBy="ai_review-hint" />
               </Row>
@@ -369,7 +413,7 @@ export function SettingsForm(p: Props) {
               <summary className="flex cursor-pointer select-none items-center gap-2 rounded-md text-title font-semibold">
                 <Chevron />
                 Advanced: model lifecycle
-                {modelError && <Tag tone="alert">has errors</Tag>}
+                {modelError ? <Tag tone="alert">has errors</Tag> : <StatusNote status={statusOf("model")} />}
               </summary>
               <p className="mt-1 text-ui text-grey">
                 Retraining, promotion, rollback and drift. Each repo&apos;s model and its health are on the{" "}
@@ -519,6 +563,7 @@ function Count({ dot, n, label }: { dot: string; n: number; label: string }) {
 }
 
 function ReposSection({
+  status,
   repos,
   on,
   setOn,
@@ -526,6 +571,7 @@ function ReposSection({
   error,
   reposUrl,
 }: {
+  status: SectionStatus;
   repos: PreviewRepo[];
   on: Set<number>;
   setOn: (on: Set<number>) => void;
@@ -550,6 +596,7 @@ function ReposSection({
   return (
     <Section
       id="repositories"
+      status={status}
       title="Repositories"
       description="A repo turned off is still listed in the queue, without a rank or band."
       aside={
