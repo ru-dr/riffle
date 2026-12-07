@@ -2,19 +2,18 @@
 // Same language as the contribution rows above it; the full numbers are in a table.
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { INPUT_LIST, InputRow } from "@/components/pr/input-row";
 import { GROUP_SHORT, OUTCOME_LABEL, OUTCOMES, signed, waterfall, type Attribution, type Point } from "@/lib/attribution";
 
 const pp = (v: number) => `${signed(v * 100, 1)} pp`;
 const pct = (v: number) => `${(Math.min(1, Math.max(0, v)) * 100).toFixed(2)}%`;
-
-const GRID = "grid grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(8rem,1.4fr)_3.5rem] items-center gap-3";
 
 /** A thin segment on the shared 0..1 rank axis, from one running total to the next. */
 function Segment({ from, to, muted }: { from: number; to: number; muted?: boolean }) {
   const up = to >= from;
   const lo = Math.min(from, to);
   return (
-    <span className="relative h-2" aria-hidden>
+    <span className="relative block h-2" aria-hidden>
       <span
         className={`absolute inset-y-0 rounded-sm ${up ? "bg-clean" : "bg-alert"} ${muted ? "opacity-40" : ""}`}
         style={{ left: pct(lo), width: `max(1px, ${pct(Math.abs(to - from))})` }}
@@ -34,45 +33,45 @@ export function AttributionWaterfall({ a }: { a: Attribution }) {
         <span className={`tabular font-mono ${moved >= 0 ? "text-clean" : "text-alert"}`}>{signed(moved, 2)}</span>).
       </p>
 
-      <ul className="mt-2.5 divide-y divide-stroke/60" aria-label="The rank built up from a typical PR's, largest inputs first">
-        <li className={`${GRID} py-1.5 text-xs text-grey`}>
-          <span>A typical PR</span>
-          <span />
-          <span className="relative flex h-2 justify-between font-mono text-2xs leading-none" aria-hidden>
-            <span>0</span>
-            <span>1</span>
-          </span>
-          <span className="tabular text-right font-mono">{w.start.toFixed(3)}</span>
-        </li>
+      <ul className={`mt-2.5 ${INPUT_LIST}`} aria-label="The rank built up from a typical PR's, largest inputs first">
+        <InputRow
+          className="text-xs text-grey"
+          name="A typical PR"
+          bar={
+            <span className="flex h-2 justify-between font-mono text-2xs leading-none" aria-hidden>
+              <span>0</span>
+              <span>1</span>
+            </span>
+          }
+          number={w.start.toFixed(3)}
+        />
         {w.steps.map((s) => {
           const muted = s.group === null;
           const up = s.rank >= 0;
           return (
-            <li key={s.key} className={`${GRID} py-1.5 text-ui`}>
-              <span
-                className={`truncate ${muted ? "text-grey" : "text-ink"}`}
-                title={s.group ? `${s.label} (${GROUP_SHORT[s.group]})` : s.label}
-              >
-                {s.label}
-              </span>
-              <span className="tabular truncate font-mono text-xs text-nickel" title={s.display || undefined}>
-                {s.display}
-              </span>
-              <Segment from={s.from} to={s.to} muted={muted} />
-              <span className={`tabular text-right font-mono text-xs ${up ? "text-clean" : "text-alert"} ${muted ? "opacity-60" : ""}`}>
-                {signed(s.rank)}
-              </span>
-            </li>
+            <InputRow
+              key={s.key}
+              name={
+                <span className={muted ? "text-grey" : "text-ink"} title={s.group ? `${s.label} (${GROUP_SHORT[s.group]})` : undefined}>
+                  {s.label}
+                </span>
+              }
+              value={s.display || undefined}
+              bar={<Segment from={s.from} to={s.to} muted={muted} />}
+              number={<span className={`${up ? "text-clean" : "text-alert"} ${muted ? "opacity-60" : ""}`}>{signed(s.rank)}</span>}
+            />
           );
         })}
-        <li className={`${GRID} py-1.5 text-ui font-medium text-ink`}>
-          <span>Rank</span>
-          <span />
-          <span className="relative h-2" aria-hidden>
-            <span className="absolute -inset-y-[3px] w-px bg-ink" style={{ left: pct(w.end) }} />
-          </span>
-          <span className="tabular text-right font-mono text-xs">{w.end.toFixed(2)}</span>
-        </li>
+        <InputRow
+          className="font-medium text-ink"
+          name="Rank"
+          bar={
+            <span className="relative block h-2" aria-hidden>
+              <span className="absolute -inset-y-[3px] w-px bg-ink" style={{ left: pct(w.end) }} />
+            </span>
+          }
+          number={w.end.toFixed(3)}
+        />
       </ul>
 
       <p className="mt-2 text-xs leading-5 text-grey">

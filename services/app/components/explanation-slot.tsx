@@ -5,6 +5,7 @@ import { Tag } from "@/components/ui";
 import type { ReactNode } from "react";
 import { AskAi } from "@/components/pr/ask-ai";
 import { AttributionWaterfall } from "@/components/pr/attribution";
+import { INPUT_LIST, InputRow } from "@/components/pr/input-row";
 import { getSession } from "@/lib/auth";
 import { plainSentence } from "@/lib/attribution";
 import { explanationFor, findExplanation, type Explanation, type Reason } from "@/lib/explanations";
@@ -93,29 +94,29 @@ function Drivers({ a }: { a: NonNullable<Explanation["attribution"]> }) {
   const Row = ({ label, value, rank, muted }: { label: string; value?: string; rank: number; muted?: boolean }) => {
     const up = rank >= 0;
     return (
-      <li className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(8rem,1.4fr)_3.5rem] items-center gap-3 py-1.5 text-ui">
-        <span className={`truncate ${muted ? "text-grey" : "text-ink"}`} title={label}>
-          {label}
-        </span>
-        <span className="tabular truncate font-mono text-xs text-nickel" title={value}>
-          {value ?? ""}
-        </span>
-        <span className="relative h-2" aria-hidden>
-          <span className="absolute -inset-y-[3px] left-1/2 w-px bg-stroke" />
-          <span
-            className={`absolute inset-y-0 rounded-sm ${up ? "left-1/2 bg-clean" : "right-1/2 bg-alert"} ${muted ? "opacity-40" : ""}`}
-            style={{ width: `${(Math.abs(rank) / max) * 50}%` }}
-          />
-        </span>
-        <span className={`tabular text-right font-mono text-xs ${up ? "text-clean" : "text-alert"} ${muted ? "opacity-60" : ""}`}>
-          {up ? "+" : "−"}
-          {Math.abs(rank).toFixed(3)}
-        </span>
-      </li>
+      <InputRow
+        name={<span className={muted ? "text-grey" : "text-ink"}>{label}</span>}
+        value={value}
+        bar={
+          <span className="relative block h-2" aria-hidden>
+            <span className="absolute -inset-y-[3px] left-1/2 w-px bg-stroke" />
+            <span
+              className={`absolute inset-y-0 rounded-sm ${up ? "left-1/2 bg-clean" : "right-1/2 bg-alert"} ${muted ? "opacity-40" : ""}`}
+              style={{ width: `${(Math.abs(rank) / max) * 50}%` }}
+            />
+          </span>
+        }
+        number={
+          <span className={`${up ? "text-clean" : "text-alert"} ${muted ? "opacity-60" : ""}`}>
+            {up ? "+" : "−"}
+            {Math.abs(rank).toFixed(3)}
+          </span>
+        }
+      />
     );
   };
   return (
-    <ul className="divide-y divide-stroke/60" aria-label="Inputs that moved the rank, largest first">
+    <ul className={INPUT_LIST} aria-label="Inputs that moved the rank, largest first">
       {rows.map((f) => (
         <Row key={f.feature} label={f.label} value={f.display} rank={f.rank} />
       ))}
