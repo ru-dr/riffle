@@ -1,5 +1,14 @@
-Plan for expanding Riffle's training dataset from 50 to 100 public GitHub
-repositories.
+Plan for a training dataset of 100 public GitHub repositories, in two lists
+of 50.
+
+This is not what the model trains on today. The current release, dataset-v0.2,
+has 182,503 pull requests: release v0.1 (23 repositories, 192,998 pull
+requests) minus 10,495 rows whose revert and hotfix labels were wrong
+(`pipelines/training/outcome/experiments/dataset_compare_v02.md` on the dev
+branch). All 23 are from one domain, `web-ts`
+(`pipelines/training/outcome/WRITEUP.md` on the dev branch), whose candidate
+list is `pipelines/ingestion/repo_miner/repos_web_ts.txt` on the dev branch.
+The repositories below are a proposal.
 
 > **Proposed.** The corpus and split are proposed. Pull request counts for
 > repositories 1–50 were measured from each repository's Pull Requests tab
@@ -13,11 +22,11 @@ repositories.
 
 | Scope | Repositories | Total PRs | Approx. commits | Status |
 | --- | ---: | ---: | ---: | --- |
-| Current 50 | 50 | 1,899,996 | ~3,482,259 | rust and envoy PRs pending |
-| New 50 | 50 | 1,019,194 | ~1,526,983 | All measured |
+| First 50 | 50 | 1,899,996 | ~3,482,259 | rust and envoy PRs pending |
+| Second 50 | 50 | 1,019,194 | ~1,526,983 | All measured |
 | **All 100** | **100** | **2,919,190** | **~5,009,242** | 98 repositories measured |
 
-## Current 50 repositories (v1)
+## Repositories 1–50 (proposed)
 
 ### Systems, languages, and developer tools
 
@@ -99,7 +108,7 @@ repositories.
 | 50 | [bitcoin/bitcoin](https://github.com/bitcoin/bitcoin) | 388 | 24,739 | 25,127 | ~46,000 | Train | Merged by maintainer script |
 | | **Subtotal** | | | **505,272** | **~709,609** | | |
 
-## New 50 repositories (v2)
+## Repositories 51–100 (proposed)
 
 ### Languages and compilers
 
@@ -202,8 +211,8 @@ repositories.
 | Data engineering and ML infrastructure | 8 | 174,680 | ~161,191 | Measured PRs |
 | Developer tools, package managers, and editors | 7 | 83,853 | ~99,800 | Measured PRs |
 | Embedded, games, fintech, CMS, and social | 9 | 217,733 | ~228,000 | Measured PRs |
-| **Current 50** | 50 | **1,899,996** | **~3,482,259** | rust and envoy PRs pending |
-| **New 50** | 50 | **1,019,194** | **~1,526,983** | All measured |
+| **First 50** | 50 | **1,899,996** | **~3,482,259** | rust and envoy PRs pending |
+| **Second 50** | 50 | **1,019,194** | **~1,526,983** | All measured |
 | **All 100** | 100 | **2,919,190** | **~5,009,242** | 98 repositories measured |
 
 ## Dataset estimates

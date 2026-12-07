@@ -25,8 +25,8 @@ graph LR
 | 2 | `pr-miner` | Mines the PR at its head commit with the repo miner's own code, publishes the row as `PrFeatures` | Seconds to minutes; retried |
 | 3 | `scorer` | Adds the repository's history, scores with its own model or the global one, ranks, stores and publishes a `ScoreResult` | Never lost |
 | 4 | `scorer`, then `explainer` | After the score is out: the top SHAP reasons in plain words; an AI summary only when someone clicks "Ask AI" on the PR page of an installation that opted in | May fail; the rank stands |
-| 5 | `app-github` | Posts the band as a neutral check run named Riffle, and optionally a band-only PR comment | Catches up on redelivery |
-| 6 | Dashboard | Places the PR in the queue with its band, reasons and history | The only place reasons are shown |
+| 5 | `app-github` | Posts the band as a neutral check run named Riffle, and optionally a band-only PR comment; nothing in shadow or off mode | Catches up on redelivery |
+| 6 | Dashboard | Places the PR in the queue with its band, reasons and history; an open queue shows that it changed | The only place reasons are shown |
 
 Later, when the PR closes and as commits land on the default branch, the
 [outcome labeller](/docs/architecture/outcome-labeler) records what happened,

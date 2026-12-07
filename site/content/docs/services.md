@@ -10,7 +10,7 @@ separate processes, and why no service reaches into another's storage.
 | `scorelog-writer` | Python | The score log, encrypted per tenant | Yes: rows wait in the queue |
 | `outcome-labeler` | Python | What happened to each PR, as labels in `mined_prs` | Yes: labels arrive later |
 | `explainer` | Python | Optional AI summary of a score's reasons, on demand | Yes: degrades quality only |
-| `app-github` | Python | The band as a neutral check run on the PR | Yes: checks catch up on redelivery |
+| `app-github` | Python | The band as a neutral check run on the PR, and the optional band comment | Yes: checks catch up on redelivery |
 | `app` | TypeScript | The dashboard and the installation worker | No |
 | `trainer` | Python | Repo models on request and on schedule | Yes: the current model keeps serving |
 
@@ -23,8 +23,9 @@ The operator's view of all of them, with runbooks, is the
 The webhook front door. It verifies the GitHub signature, claims the
 delivery in Redis, publishes a message, and returns inside ten seconds. No
 database writes, no feature extraction, no outbound calls to GitHub. It
-publishes three kinds of message: `PrEvent` on `pr-events` (a PR opened or
-pushed to), `OutcomeEvent` on `outcome-events` (a PR closed or reopened, a
+publishes three kinds of message: `PrEvent` on `pr-events` (a PR opened, pushed
+to, reopened, marked ready for review, edited or labelled, or a check suite
+completed on its commit), `OutcomeEvent` on `outcome-events` (a PR closed or reopened, a
 push or CI run on the default branch) and `InstallationEvent` on
 `installation-events`. If Redis is down it publishes anyway: a duplicate is
 caught by the scorer, a lost PR is not.
@@ -45,6 +46,10 @@ stores the result in `score_results`, publishes `ScoreResult` and `ScoreLog`,
 then writes the score's top SHAP reasons and an attribution to
 `explanations`. The model is pinned per request and swapped whole. If scoring
 fails, the pull request is still stored and shown, unranked with a reason.
+Each repository's settings (the dashboard's, merged with the organisation's
+and the repository's `.github/riffle.yml`) decide the ranking order, the band
+shares and the mode: in `off` mode a PR is stored unranked with `mode_off`
+before any model runs, and the mode travels on the `ScoreResult`.
 
 ## scorelog-writer
 
@@ -71,14 +76,17 @@ short summary and review checklist. See [Explanations](/docs/concepts/explanatio
 Posts one check run named Riffle on each PR's head commit, always neutral,
 showing the band only (ADR 0020). An unranked PR gets a neutral check that
 says why. Optionally (off by default) it also keeps one comment on the PR
-with the band and a dashboard link. See [GitHub App](/docs/integrations/github).
+with the band and a dashboard link. In shadow or off mode it posts nothing.
+See [GitHub App](/docs/integrations/github).
 
 ## app
 
 The dashboard (`app-dashboard`) and the installation worker
 (`app-installations`), one image. The worker keeps the `tenants` and `repos`
-rows in step with GitHub; the dashboard shows the ranked queue, each PR's
-reasons and history, and the Settings page. See [Dashboard](/docs/architecture/dashboard).
+rows in step with GitHub, and reads each `.github/riffle.yml` into
+`repo_settings` on install and on pushes to the default branch; the dashboard
+shows the ranked queue (updated live), each PR's reasons and history, and the
+Settings page. See [Dashboard](/docs/architecture/dashboard).
 
 ## trainer
 

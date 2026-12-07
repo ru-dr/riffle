@@ -35,7 +35,9 @@ role that is still bound by row-level security.
 | --- | --- | --- |
 | `organization.outcome_sharing.enabled` | `false` | Whether anonymised outcomes improve the global model |
 | `organization.data_retention.store_diffs` | `false` | Whether full diffs are stored after features are computed |
-| `organization.data_retention.retention_days` | `180` | How long stored data is kept |
+| `organization.data_retention.retention_days` | `365` | How long stored data is kept |
+
+These three settings are declared in the schema, but no service reads them yet: diffs are never stored, and no job deletes data by age. See [Data handling](/docs/security/data-handling).
 
 Credentials appear in configuration only as secret references, never as
 values.

@@ -36,10 +36,10 @@ repository's own merge, revert and follow-up-fix history, on top of
 | Nothing skips review | Riffle ranks; humans still review every pull request |
 | Fail open | If scoring fails, the PR still appears in the queue, unranked and flagged |
 | The LLM is never on the correctness path | A missing explanation lowers quality, never the rank |
-| Self-hosted | Code, diffs and author identities stay inside your installation |
+| Self-hosted | Code, diffs and author identities stay inside your installation by default; only the opt-in AI summary sends a PR's title and a redacted diff to your LLM provider |
 
 ## Where to go next
 
 - [How it works](/docs/getting-started/how-it-works): the path of one pull request.
 - [Rank bands](/docs/concepts/rank-bands): what each band means and how it is cut.
-- [Configuration](/docs/configuration/overview): tune bands, floors and routing per repository.
+- [Configuration](/docs/configuration/overview): the settings files, and which settings take effect today.

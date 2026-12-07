@@ -18,7 +18,8 @@ These are not preferences. Breaking one is a bug even if the tests pass.
 is the key end to end. Intake claims each delivery in Redis before
 publishing; the scorer's `score_results` table is keyed on it and
 append-only, and a redelivered message republishes the stored result instead
-of scoring again. The check run on GitHub is updated, never duplicated.
+of scoring again. The check run on GitHub is updated, never duplicated, and
+the optional comment is edited in place.
 
 **Version pinning.** The scorer swaps a new champion model in whole, and a
 request keeps the model it started with. `model_version`
@@ -39,17 +40,20 @@ with a fixed CPU and memory quota. Scheduled retrains run one at a time. That
 bound is a product invariant, not a cost setting.
 
 **Fail open.** A pull request is never lost because scoring failed: it is
-stored and shown unranked, with a reason, and gets a neutral check run that
-says why. Settings or plans that cannot be read fall back to defaults.
+stored and shown unranked, with a reason, and (in active mode) gets a
+neutral check run that says why. Settings or plans that cannot be read fall back to defaults.
 
 **Explanation is optional.** Reasons are written after the score is stored
 and published, with a two-second limit, and never change it. The AI summary is
 written only when someone asks. `explanation` on a score stays null.
 
-**Nothing leaves by default.** The LLM has three switches, all off. The
+**Nothing leaves by default.** The LLM has three switches; the two that
+allow sending anything (`LLM_ENABLED` and the installation's opt-in) are off
+by default. The
 pr-miner publishes only the row, never a diff. The score log is encrypted with
 each tenant's own key.
 
 **Nothing is merged or hidden.** The check run's conclusion is always
 neutral. The dashboard's queries run in read-only transactions, and a
-repository turned off or outside the plan is still listed.
+repository turned off or outside the plan, or an account in off mode, is
+still listed.
