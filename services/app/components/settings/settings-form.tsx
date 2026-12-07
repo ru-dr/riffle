@@ -309,7 +309,7 @@ export function SettingsForm(p: Props) {
           onSubmit={() => {
             submitted.current = Object.keys(SECTION_CHANGED).filter((id) => SECTION_CHANGED[id](v, baseline));
           }}
-          className="min-w-0 max-w-[68rem] space-y-10"
+          className="min-w-0 space-y-10"
           noValidate
         >
           {p.readOnlyNote}
