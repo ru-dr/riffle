@@ -7,7 +7,17 @@ import { SearchField } from "./form";
 
 const DEBOUNCE_MS = 300;
 
-export function QueueSearch({ action, initial, placeholder }: { action: string; initial: string; placeholder: string }) {
+export function QueueSearch({
+  action,
+  initial,
+  placeholder,
+  className = "w-full sm:w-[22rem]",
+}: {
+  action: string;
+  initial: string;
+  placeholder: string;
+  className?: string;
+}) {
   const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
@@ -50,7 +60,7 @@ export function QueueSearch({ action, initial, placeholder }: { action: string; 
       action={action}
       method="get"
       role="search"
-      className="w-full sm:w-[22rem]"
+      className={className}
       onSubmit={(e) => {
         e.preventDefault();
         if (timer.current) clearTimeout(timer.current);

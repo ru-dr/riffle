@@ -190,59 +190,63 @@ export default async function QueuePage({
       )}
 
       {total > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <div className={`${SEGMENTED} inline-flex`} role="group" aria-label="Ranked or unranked">
-            <Link href={href({ status: "ranked", page: 1 })} aria-current={status === "ranked" ? "true" : undefined} className={SEGMENT}>
-              Ranked <span className={COUNT}>{rankedCount}</span>
-            </Link>
-            <Link href={href({ status: "unranked", page: 1 })} aria-current={status === "unranked" ? "true" : undefined} className={SEGMENT}>
-              Unranked <span className={COUNT}>{unrankedCount}</span>
-            </Link>
-          </div>
-          <QueueSearch action={`${BASE_PATH}/i/${id}`} initial={query?.raw ?? ""} placeholder="Search pull requests" />
-          {status === "ranked" && (
-          <div className={`${SEGMENTED} inline-flex`} role="group" aria-label="Filter by band">
-            <Link href={href({ band: null })} aria-current={!band ? "true" : undefined} className={SEGMENT}>
-              All <span className={COUNT}>{rankedCount}</span>
-            </Link>
-            {BANDS.map((b) => (
-              <Link key={b} href={href({ band: band === b ? null : b })} aria-current={band === b ? "true" : undefined} className={SEGMENT}>
-                <span className={`size-1.5 rounded-full ${BAND_DOT[b]}`} aria-hidden />
-                <span className="hidden md:inline">{BAND_LABEL[b]}</span>
-                <span className="md:hidden">{BAND_SHORT[b]}</span>
-                <span className={COUNT}>{counts[b]}</span>
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-x-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className={`${SEGMENTED} inline-flex`} role="group" aria-label="Ranked or unranked">
+              <Link href={href({ status: "ranked", page: 1 })} aria-current={status === "ranked" ? "true" : undefined} className={SEGMENT}>
+                Ranked <span className={COUNT}>{rankedCount}</span>
               </Link>
-            ))}
+              <Link href={href({ status: "unranked", page: 1 })} aria-current={status === "unranked" ? "true" : undefined} className={SEGMENT}>
+                Unranked <span className={COUNT}>{unrankedCount}</span>
+              </Link>
+            </div>
+            {status === "ranked" && (
+            <div className={`${SEGMENTED} inline-flex`} role="group" aria-label="Filter by band">
+              <Link href={href({ band: null })} aria-current={!band ? "true" : undefined} className={SEGMENT}>
+                All <span className={COUNT}>{rankedCount}</span>
+              </Link>
+              {BANDS.map((b) => (
+                <Link key={b} href={href({ band: band === b ? null : b })} aria-current={band === b ? "true" : undefined} className={SEGMENT}>
+                  <span className={`size-1.5 rounded-full ${BAND_DOT[b]}`} aria-hidden />
+                  <span className="hidden md:inline">{BAND_LABEL[b]}</span>
+                  <span className="md:hidden">{BAND_SHORT[b]}</span>
+                  <span className={COUNT}>{counts[b]}</span>
+                </Link>
+              ))}
+            </div>
+            )}
+            {filteredView && (
+              <Link href={href({ repo: null, band: null, q: null })} className={button("ghost")}>
+                Clear filters
+              </Link>
+            )}
           </div>
-          )}
-          {repos.length > 1 && (
-            <form action={`${BASE_PATH}/i/${id}`} method="get" className="flex items-center gap-2">
-              {status === "unranked" && <input type="hidden" name="status" value="unranked" />}
-              {band && <input type="hidden" name="band" value={band} />}
-              {query && <input type="hidden" name="q" value={query.raw} />}
-              <label htmlFor="repo" className="sr-only">
-                Repository
-              </label>
-              <AutoSubmitSelect id="repo" name="repo" defaultValue={repo ?? ""} className={`${SELECT} max-w-[16rem]`}>
-                <option value="">All repositories</option>
-                {repos.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </AutoSubmitSelect>
-              <noscript>
-                <button type="submit" className={button("secondary")}>
-                  Apply
-                </button>
-              </noscript>
-            </form>
-          )}
-          {filteredView && (
-            <Link href={href({ repo: null, band: null, q: null })} className={button("ghost", "md", "ml-auto")}>
-              Clear filters
-            </Link>
-          )}
+          <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:items-center lg:ml-auto lg:w-auto">
+            {repos.length > 1 && (
+              <form action={`${BASE_PATH}/i/${id}`} method="get" className="flex min-w-0 items-center gap-2 max-sm:w-full">
+                {status === "unranked" && <input type="hidden" name="status" value="unranked" />}
+                {band && <input type="hidden" name="band" value={band} />}
+                {query && <input type="hidden" name="q" value={query.raw} />}
+                <label htmlFor="repo" className="sr-only">
+                  Repository
+                </label>
+                <AutoSubmitSelect id="repo" name="repo" defaultValue={repo ?? ""} className={`${SELECT} max-sm:w-full sm:max-w-[16rem]`}>
+                  <option value="">All repositories</option>
+                  {repos.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </AutoSubmitSelect>
+                <noscript>
+                  <button type="submit" className={button("secondary")}>
+                    Apply
+                  </button>
+                </noscript>
+              </form>
+            )}
+            <QueueSearch action={`${BASE_PATH}/i/${id}`} initial={query?.raw ?? ""} placeholder="Search pull requests" className="w-full min-w-0 sm:w-auto sm:flex-1 lg:w-72 lg:flex-none" />
+          </div>
         </div>
       )}
       {query && (titles !== null && titles.size === 0 ? (
