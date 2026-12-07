@@ -24,8 +24,7 @@ const MAX_QUESTION = 400;
 // Our own limits, on top of Cloudflare's allowance: per visitor a minute and
 // a day, and for the whole site a day, set under what the free neurons cover
 // (~310 questions at ~30 neurons each) so one visitor or a script cannot
-// use it all up. Cached
-// answers cost nothing and are not counted.
+// use it all up. Cached answers cost nothing and are not counted.
 //
 // The counters live in this server instance's memory. On a single instance
 // they are exact; across several they are per instance, so a durable limit

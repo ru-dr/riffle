@@ -84,7 +84,7 @@ def _load_dotenv() -> None:
 _load_dotenv()
 
 
-# ---- High-risk path rules (Source 4b) --------------------------------------
+# ---- High-risk path rules --------------------------------------------------
 PATH_RULES: dict[str, list[str]] = {
     "touches_migration": [r"(^|/)migrations?/", r"\.sql$", r"(^|/)db/migrate/"],
     "touches_lockfile": [
@@ -136,8 +136,7 @@ EXT_LANG = {
     ".cs": "csharp", ".php": "php", ".kt": "kotlin", ".scala": "scala",
 }
 
-# Memory per mining worker and for the rest of the process. One Oct 2026 run
-# peaked at 5.5 GB with 6 workers on a large repo.
+# Memory per mining worker and for the rest of the process.
 WORKER_RAM_GB = 0.8
 BASE_RAM_GB = 1.5
 
@@ -235,9 +234,9 @@ class Settings:
     enable_merge_outcome: bool = True
     close_reason_classifier: str = "llm"   # llm (with --llm; rules fallback) | rules
     max_unmerged: int | None = None        # cap unmerged rows per repo (None = the window's real mix)
-    abandon_days: int = 60
+    abandon_days: int = 60                 # still open this long with no human response = abandoned
     merge_signal_lookback_days: int = 365  # prior PRs counted by the repo-level merge signals
-    merge_signal_min_prs: int = 5          # fewer prior PRs than this -> null rate                 # still open this long with no human response = abandoned
+    merge_signal_min_prs: int = 5          # fewer prior PRs than this -> null rate
     rework_grace_s: int = 300              # commits/force-pushes this soon after open aren't rework
     stale_bot_logins: tuple[str, ...] = ("stale[bot]", "stale-bot", "stalebot")
     unwanted_labels: tuple[str, ...] = ("wontfix", "won't fix", "invalid", "not planned",
@@ -269,7 +268,7 @@ class Settings:
     gonka_source_url: str = field(default_factory=lambda: os.getenv("GONKA_SOURCE_URL", "http://node2.gonka.ai:8000"))
     gonka_endpoint: str | None = field(default_factory=lambda: os.getenv("GONKA_ENDPOINT"))  # "<url>/v1;<address>"
     # set by the miner when an LLM failure stops the repo (exit code 3, the batch aborts)
-    llm_breaker_tripped: bool = False      # set by the miner when the breaker trips
+    llm_breaker_tripped: bool = False
     llm_concurrency: int = field(default_factory=lambda: int(os.getenv("LLM_CONCURRENCY", "4")))
     # Which rows get LLM calls. "training": outside-contributor PRs (not bots)
     # plus a fixed llm_sample_pct sample of the rest, the rows the merge model
@@ -322,7 +321,7 @@ class Settings:
     max_prs: int | None = None             # cap PRs per repo (None = all)
     # date-window selection (proposal 1.2): every closed PR created in
     # [window_from, window_to] (YYYY-MM-DD), merged and unmerged together; with
-    # max_prs, the newest contiguous block of that many. None = the older
+    # max_prs, the newest contiguous block of that many. None = the
     # "newest max_prs merged PRs" selection.
     window_from: str | None = None
     window_to: str | None = None

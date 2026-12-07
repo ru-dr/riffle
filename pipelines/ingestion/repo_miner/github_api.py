@@ -1,12 +1,4 @@
-"""
-github_api.py — GitHub REST access for the things a bare clone can't give:
-the list of merged PRs (with base/head SHAs), PR metadata/labels, and the CI
-check conclusion on each merge commit. Used for PR-level features (Source 4c
-metadata, concurrency) and for labels (revert/CI/hotfix).
-
-Handles auth via GITHUB_TOKEN, primary rate-limit sleeping, and ETag-free
-simple pagination. Kept dependency-free (urllib) on purpose.
-"""
+"""GitHub REST access for what a clone cannot give (PRs, metadata, timelines, CI). Dependency-free (urllib)."""
 from __future__ import annotations
 
 import email.utils
@@ -30,13 +22,9 @@ import scope
 
 API = "https://api.github.com"
 
-# Auxiliary (non-gating) checks whose failure should NOT count as a build break.
-# Matched as case-insensitive substrings of the check-run / workflow name. Used
-# ONLY as the fallback when branch-protection required-checks aren't readable
-# (the common case when mining public repos). Intentionally broad across common
-# CI ecosystems, but deliberately EXCLUDES ambiguous checks that are often
-# genuinely gating (lint, test, build, typecheck, visual-regression, bundlesize,
-# pre-commit) — marking one of those optional would hide a real build failure.
+# Auxiliary (non-gating) checks whose failure does not count as a build break, matched as case-insensitive
+# substrings of the check name. Only a fallback when branch protection is unreadable. Deliberately excludes
+# checks that are often gating (lint, test, build, typecheck, ...).
 _OPTIONAL_CHECK_MARKERS = (
     # security / SAST / SCA / secret scanners (report findings, rarely block merge)
     "codeql", "scorecard", "snyk", "sonarcloud", "sonarqube", "sonar",
@@ -433,19 +421,16 @@ class GitHubAPI:
     # -- merged PRs ---------------------------------------------------------
     def window_prs(self, resolver=None) -> list[dict]:
         """
-        Date-window selection (proposal 1.2): every closed PR CREATED inside
+        Date-window selection: every closed PR CREATED inside
         [st.window_from, st.window_to], merged and unmerged together, so every
         repo covers the same span. With st.max_prs, the newest contiguous block
         of that many PRs is kept (by creation time), not the newest merged ones.
         Drafts and PRs merged or closed too recently for mature labels
         (st.min_age_days) are left out and don't count toward the cap.
 
-        Also collects the lead-in (proposal 1.4): closed PRs created in the
-        st.lead_in_days before the kept block, as metadata only. They are not
-        mined; they give the first PRs in the block a history.
-
-        Returns the merged PRs (like merged_prs); the unmerged ones are left in
-        self.unmerged, the lead-in in self.lead_in, and the block's first
+        Returns the merged PRs; the unmerged ones are left in self.unmerged, the
+        lead-in (PRs created st.lead_in_days before the block, metadata only, so
+        its first PRs have a history) in self.lead_in, and the block's first
         creation time in self.block_start.
         """
         st = self.st
@@ -552,19 +537,15 @@ class GitHubAPI:
         """
         Return merged PRs, most-recently-MERGED first, honoring max_prs.
 
-        The list endpoint can't sort by merge date, so we fetch closed PRs in
-        creation order (chronological — unlike 'updated', which drags in old PRs
-        that got a recent comment), collect the merged ones, then sort by
-        merged_at. A small over-fetch beyond the cap covers created-vs-merged
-        reordering near the boundary.
+        The list endpoint can't sort by merge date, so closed PRs are fetched in
+        creation order, the merged ones sorted by merged_at, with a small
+        over-fetch for reordering near the cap.
 
-        Landed-commit fallback: some repos never use GitHub's merge button (merge
-        scripts, merge bots), so their PRs are only "closed". With
-        st.merge_signal = "auto" (default), if under half of the first page is
-        merged via GitHub, each closed-unmerged PR is passed to `resolver`, which
-        links it to the commit(s) that landed it and returns a PR dict with
-        merged_at / merge_commit_sha / base filled in (or None if unlinked).
-        "github" disables the fallback; "landed" always uses it.
+        Landed-commit fallback, for repos that merge outside GitHub's button: with
+        st.merge_signal "auto", when under half of the first page is merged via
+        GitHub, each closed-unmerged PR goes to `resolver`, which links it to the
+        commits that landed it (or returns None). "github" disables it; "landed"
+        always uses it.
         """
         cutoff = None
         if getattr(self.st, "min_age_days", 0):
@@ -573,7 +554,7 @@ class GitHubAPI:
         mode = getattr(self.st, "merge_signal", "auto")
         use_landed = resolver is not None and mode == "landed"
         collected: list[dict] = []
-        # closed-unmerged PRs for the merge-outcome target (ADR 0009). Skipped in
+        # closed-unmerged PRs for the merge-outcome target. Skipped in
         # landed-commit repos: there a "closed" PR may have landed outside GitHub,
         # so not-merged can't be told apart from merged-elsewhere.
         unmerged: list[dict] = []
@@ -652,10 +633,8 @@ class GitHubAPI:
         if use_landed and self.st.enable_merge_outcome:
             print("[merge-outcome] landed-commit repo: closed-unmerged PRs skipped "
                   "(not-merged is ambiguous here)", file=sys.stderr)
-        # keep the unmerged PRs closed in the same span as the kept merged ones (from the oldest kept merge to the newest),
-        # so the merged / not-merged mix is the repo's real one. The cap only shortens the span of merged PRs: unmerged PRs
-        # closed before or after it would have no merged counterparts and skew the mix (a repo with 20 merged PRs in three
-        # weeks came out with 168 unmerged ones from the three months before).
+        # keep the unmerged PRs closed in the same span as the kept merged ones, so the merged / not-merged mix
+        # is the repo's real one.
         self.merged_span = None
         if collected:
             merged_times = [p.get("merged_at") or "" for p in collected]
@@ -1241,18 +1220,13 @@ class GitHubAPI:
         CI conclusion on a commit, split into gating ('required') vs auxiliary
         ('optional') checks. Returns {"required": c, "optional": c} where each c
         is 'failure' | 'success' | None (None = no verdict observed, NOT a pass).
-        Auxiliary checks (CodeQL, Scorecards, dependency-review, coverage bots,
-        etc.) are classified as optional so they don't corrupt the build-failure
-        label — only a real build/test failure should count as label_ci_fail.
+        Auxiliary checks (CodeQL, coverage bots, ...) are optional, so only a
+        real build/test failure counts as label_ci_fail. Reads both the Checks
+        API and the legacy commit-status API: a repo can gate on either.
 
-        Reads BOTH the Checks API (GitHub Actions etc., paginated) AND the legacy
-        commit-status API (Jenkins/Buildkite/CircleCI/Travis), merging them — a
-        repo can gate on either, and reading only one would miss failures.
-
-        events: count a GitHub Actions check run only when its workflow was started by
-        one of these events (the merge commit's real CI is its `push` runs; issue,
-        schedule and comment workflows are not). Check runs from other apps (CircleCI,
-        Buildkite) have no workflow event and are always counted. None counts everything.
+        events: count a GitHub Actions run only when its workflow was started by
+        one of these (the merge commit's real CI is its `push` runs). Runs from
+        other apps have no workflow event and always count. None counts everything.
         """
         req: list = []
         opt: list = []
@@ -1493,11 +1467,8 @@ class GitHubAPI:
                     return cached
                 stale = cached
 
-        # Pages are checkpointed to <cache>.pages.json every few pages, so a
-        # stopped run resumes at the next page instead of page 1. The final
-        # cache is written only when the walk reached the end of the list: a
-        # failed page keeps the checkpoint and is retried by the next run,
-        # rather than a truncated map being cached as complete.
+        # Pages are checkpointed to <cache>.pages.json; the final cache is written only when the walk
+        # reached the end, so a failed page is retried rather than a truncated map cached as complete.
         pages_path = (cache_path + ".pages.json") if cache_path else None
         raw: dict[str, list] = {}
         page = 1
@@ -1529,11 +1500,8 @@ class GitHubAPI:
                 sha = run.get("head_sha")
                 if not sha:
                     continue
-                # exclude pre-merge PR-branch runs: this feature is the POST-merge
-                # CI-fail rate, so count only runs triggered after a commit landed
-                # (push / merge_group / schedule), not 'pull_request' event runs
-                # (which are the PR's own pre-merge iteration and would leak the
-                # outcome into a post-merge signal).
+                # post-merge CI-fail rate: count only runs triggered after a commit landed, not
+                # 'pull_request' runs, which would leak the outcome.
                 if run.get("event") == "pull_request":
                     continue
                 # only gating build/test workflows count toward the historical

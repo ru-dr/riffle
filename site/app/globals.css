@@ -36,7 +36,7 @@ body {
   position: relative;
   overflow-x: clip;
 }
-/* The reference's three states, copied exactly: full width with no side
+/* Three states: full width with no side
    rules on phones; from 48rem the rules appear with a 1rem gutter each side;
    from 90rem the wrapper caps at 90rem. */
 @media (min-width: 48rem) {
@@ -46,8 +46,8 @@ body {
     border-right: 1px solid var(--rf-stroke);
   }
 }
-/* Desktop cap: 90rem in the reference, taken 15% wider (103.5rem, 1656px)
-   so large screens are not left with a narrow column. */
+/* Desktop cap: 103.5rem (1656px), so large screens are not left with a
+   narrow column. */
 @media (min-width: 103.5rem) {
   .rf-wrapper {
     max-width: 103.5rem;
@@ -156,14 +156,10 @@ body:has([data-riffle-light]) {
 .rf-stack {
   aspect-ratio: 1000 / 540;
 }
-/* Hero type and rhythm. Desktop (48rem and up) is voidzero.dev's hero,
-   measured from its DOM: it is the same at every width from 1024 to 1920
-   and every height from 768 to 1080, so this is too — no height scaling.
-   Chip top 168px (14/20), headline top 224px (60/67.2), lede top 378px
-   (18/28) on one line, top slab at 465px. The stack's 806px puts its slab
-   on voidzero's ~298 x 372px; a translucent overlay of the two heroes is
-   how these were checked. Voidzero switches to these values at 768px, and
-   so does this; phones keep the smaller stepped-down shape. */
+/* Hero type and rhythm. Desktop (48rem and up) is fixed at every width and
+   height, with no height scaling: chip top 168px (14/20), headline top 224px
+   (60/67.2), lede top 378px (18/28) on one line, top slab at 465px. Phones
+   keep the smaller stepped-down shape. */
 .rf-hero {
   gap: 0;
 }
@@ -178,7 +174,7 @@ body:has([data-riffle-light]) {
   .rf-hero-stack { margin-top: 33px; }
 }
 
-/* Tablet: the stack grows with the screen; desktop: voidzero's fixed box. */
+/* Tablet: the stack grows with the screen; desktop: a fixed box. */
 @media (min-width: 40rem) {
   .rf-stack {
     max-width: clamp(34rem, 72vw, 50.375rem);
@@ -332,8 +328,7 @@ body:has([data-riffle-light]) {
 }
 
 
-/* Buttons, to the reference's measured spec rather than an impression of
-   it: sans, medium weight, white fill, 1px stroke outline, 0.5rem radius,
+/* Buttons: sans, medium weight, white fill, 1px stroke outline, 0.5rem radius,
    and a 105% scale with a soft shadow on hover. On dark surfaces the fill
    drops out and the outline goes nickel. */
 .rf-btn {

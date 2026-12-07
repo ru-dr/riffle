@@ -235,9 +235,8 @@ def _looks_rebased(repo: str, head_sha: str, n: int) -> bool:
 
 def _make_base_resolver(repo: str, api, prs: list[dict], st: config.Settings):
     """
-    Build the per-PR base resolver for 1-parent merges (#3: per-repo sniff +
-    gated per-PR commit count). It returns head~N for rebase-merged PRs and
-    None (meaning "use merge^1") for squash/normal.
+    Build the per-PR base resolver for 1-parent merges. It returns head~N for
+    rebase-merged PRs and None (meaning "use merge^1") for squash/normal.
 
     Decision, made once per repo:
       1) one call to repo settings for the allowed merge methods;
@@ -303,21 +302,14 @@ def _make_base_resolver(repo: str, api, prs: list[dict], st: config.Settings):
 def _discover_prs_git(repo: str, owner: str, name: str, api,
                       st: config.Settings, default_branch: str) -> list[dict]:
     """
-    Git-primary PR discovery (pr_discovery == "git"). Enumerate merged PRs by
-    parsing the default branch's commit messages for PR->commit links (merge
-    commits, squash `(#N)`, Closes/Resolves #N, PyTorch/Node landed-commit
-    markers), then ENRICH each with one API call for the fields the commit log
-    can't give (created_at, base ref, head/fork, labels, author_association,
-    draft, milestone, authoritative merged_at). No closed-PR list pagination; a
-    single `git log` drives discovery, so it is cheap and uniform across merge
-    styles and works offline for discovery.
+    Git-primary PR discovery (pr_discovery == "git"): merged PRs from the PR
+    links in the default branch's commit messages (merge commits, squash `(#N)`,
+    Closes/Resolves #N, landed-commit markers), each enriched with one API call
+    for what the log can't give. One `git log`, uniform across merge styles.
 
-    Coverage caveats (documented, not bugs): PRs whose landed commits carry NO
-    recognizable PR reference are missed (common with plain rebase merges);
-    PRs merged to non-default branches are missed; a stray commit that merely
-    mentions #N could in principle be mis-linked (the patterns are specific, so
-    this is rare). When the API is off, labels and the enrichment fields are
-    absent and metadata is approximated from git.
+    Misses PRs whose landed commits carry no PR reference (common with plain
+    rebase merges) and PRs merged to other branches. Without the API, metadata
+    is approximated from git.
     """
     index = gitio.landed_commit_index(repo, default_branch, owner, name)
     items: list[tuple] = []
@@ -447,9 +439,7 @@ def _build_concurrency(repo: str, prs: list[dict],
     `stats`, when given, gets {"errors": n}: PRs whose diff could not be read (they count as touching no
     file). The setup cache keeps the result only when there were none.
 
-    Note: computed over the fetched PR set, so a small --max-prs cap undercounts
-    (it only sees PRs in that window); a full mine sees all merged PRs. PRs that
-    closed without merging aren't in the list and are not counted.
+    Counts only within the fetched merged PRs, so a small --max-prs cap undercounts.
     """
     errors: list = []
 
@@ -527,23 +517,12 @@ def _setup_stage(path: str | None, section: str, repo: str, prs: list[dict], bas
 
 
 def _pr_metadata(pr: dict) -> dict:
-    """Source 4c PR metadata from the API PR object. NOTE: author_is_bot and
-    ai_agent_authored are NOT set here — they're derived in mine_pr from the git
-    author of the PR's commits (the same identity as EXP/author_*). Only
-    author_association stays submitter-based (it has no git equivalent).
+    """PR metadata from the API PR object. The bot and agent flags are not set
+    here: mine_pr derives them from the git author (the same identity as EXP).
 
-    DROPPED (do not re-add without a point-in-time source):
-      - labels_at_open / label_is_hotfix / label_security: the list endpoint
-        returns labels AS OF MINE TIME, not as of open. Reactive tags
-        ('regression', 'reverted', 'security', 'hotfix') added AFTER a PR goes
-        bad would leak the outcome into these 'features'. Rebuild from the
-        issue-events timeline (labeled/unlabeled before created_at) if you want
-        them back. The hotfix/revert/security OUTCOME labels are unaffected —
-        they are computed from git history in labels.py, not from these tags.
-      - n_commits: the list endpoint never returns `commits`, so it was always
-        null (the real count is fetched via pr_commit_count only where the
-        rebase base needs it).
-      - is_draft: every merged PR is non-draft at mine time, so it was a constant.
+    Never read labels from this object: it holds them as of mine time, so a tag
+    added after a PR went bad would leak the outcome. Labels at open come from
+    the timeline.
     """
     return {
         "title_len": len(pr.get("title") or ""),
@@ -614,7 +593,7 @@ def _llm_in_scope(pr: dict, row: dict, st: config.Settings) -> bool:
     as outside, so git-only runs keep their LLM columns."""
     if st.llm_scope == "all":
         return True
-    # author_is_bot already excludes AI agents, which v0.4 is about
+    # author_is_bot already excludes AI agents
     is_bot = bool(row.get("author_is_bot")) or (
         (pr.get("user") or {}).get("type") == "Bot" and not row.get("ai_agent_authored"))
     return scope.is_training(row.get("repo"), pr.get("number"), pr.get("author_association"),
@@ -738,11 +717,11 @@ def mine_pr(repo: str, pr: dict, api, default_branch: str,
     row["created_at"] = pr.get("created_at") if st.enable_merge_outcome else None
     row["closed_at"] = pr.get("closed_at") if st.enable_merge_outcome else None
 
-    # --- Source 4a/4b: diff stats + high-risk paths
+    # --- diff stats + high-risk paths
     _step("diff_stats")
     row.update(diff_stats.compute(repo, base_sha, head_sha, st))
 
-    # --- Source 2: repo history (build index once, per-file, author, coupling)
+    # --- repo history (build index once, per-file, author, coupling)
     _step("history_index")
     idx = history.build_repo_index(repo, base_sha, st, ci_map, paths=changed)
     _step("per_file")
@@ -789,7 +768,7 @@ def mine_pr(repo: str, pr: dict, api, default_branch: str,
     row.update(history.test_expectation_features(changed, per_file, st))
     row.update(history.author_features(row["author_email"], changed, idx, st, old_paths=old))
     row["repo_revert_base_rate"] = round(idx["repo_revert_base_rate"], 4)
-    # FIX (2a): is this PR itself a bug fix (by title / head-commit keyword)
+    # FIX: is this PR itself a bug fix (by title / head-commit keyword)
     # the subject of the head the PR had at open when known: the landed commit's subject (a
     # squash's) is the title as it ended, which the scorer did not see
     head_subject = gitio._run(repo, "show", "-s", "--format=%s",
@@ -832,24 +811,23 @@ def mine_pr(repo: str, pr: dict, api, default_branch: str,
     # hotspots touched
     row.update(_hotspot_touch(per_file, idx, st, old))
 
-    # --- Source 5: deterministic checks
+    # --- deterministic checks
     _step("deterministic")
     row.update(deterministic.compute(repo, base_sha, head_sha, st))
 
-    # --- Source 4d: scanners (optional)
+    # --- scanners (optional)
     _step("scanners")
     row.update(scanners.compute(repo, base_sha, head_sha, changed, st, renames=old))
 
-    # --- Source 4e: deps/CVE (optional/network)
+    # --- deps/CVE (optional/network)
     _step("deps_cve")
     row.update(deps_cve.compute(repo, base_sha, head_sha, changed, st,
                                 as_of=pr.get("created_at"), renames=old))
 
-    # --- Source 5: API contract diff (oasdiff/buf/graphql-inspector, optional)
+    # --- API contract diff (optional)
     _step("api_contract")
     row.update(api_contract.compute(repo, base_sha, head_sha, changed, st, renames=old))
 
-    # --- Source 6: LLM flags (optional)
     # --- repo-local mined features (contracts/mined_features.schema.json):
     # path size here; the PR-history columns are filled per repo afterwards
     row["path_size_pctile"] = repo_local.path_size_pctile(repo, base_sha, numstat, st)
@@ -859,12 +837,12 @@ def mine_pr(repo: str, pr: dict, api, default_branch: str,
         reviews = api.review_events(pr["number"], st.scrutiny_exclude_bot_reviews)
     row[repo_local.SIDECAR] = repo_local.sidecar(pr, numstat, reviews, final_numstat)
 
-    # fetched here (worker thread); resolved in PR order by mine_repo()
+    # LLM flags: fetched here (worker thread); resolved in PR order by mine_repo()
     _step("llm")
     llm_skip = _llm_skip_reason(pr, row, changed, st)
     row["__llm__"] = llm_flags.fetch(repo, base_sha, head_sha, st, skip=llm_skip)
 
-    # --- Source 4c: PR metadata (needs the API PR object)
+    # --- PR metadata (needs the API PR object)
     md = _pr_metadata(pr)
     if meta_open:
         md["title_len"] = len(meta_open["title"])
@@ -1083,7 +1061,7 @@ def _resolve_open_snapshots(repo: str, prs: list[dict], api, default_branch: str
 
 def _save_open_snapshots(sel_path: str | None, st: config.Settings, prs: list[dict], default_branch: str) -> None:
     """Keep what _resolve_open_snapshots found in the pinned selection, so a restart of this repo does not
-    redo it (21 to 33 minutes on react and next.js). Not kept when a head could not be fetched: a rerun
+    redo it (tens of minutes on a large repo). Not kept when a head could not be fetched: a rerun
     must try those again."""
     if not sel_path or any(p.get("_head_unobserved") for p in prs):
         return
@@ -1144,7 +1122,7 @@ def load_selection(path: str, st: config.Settings) -> dict | None:
             sel = json.load(fh)
     except (OSError, json.JSONDecodeError):
         return None
-    saved = {k: v for k, v in (sel.get("params") or {}).items() if k != "miner_major"}   # an older miner also stamped its major
+    saved = {k: v for k, v in (sel.get("params") or {}).items() if k != "miner_major"}   # older selections also stamped it
     return sel if saved == _selection_params(st) else None
 
 
@@ -1619,7 +1597,7 @@ def mine_repo(repo: str, owner: str, name: str, st: config.Settings,
         print(f"[llm] re-mine: reusing {n_reuse} earlier LLM answers for unchanged PRs "
               f"(no new calls for those)", file=sys.stderr, flush=True)
     # Load the repo-wide commit history now, under a visible stage, instead of
-    # silently inside the first PR (~1.5 min on a Kubernetes-sized repo). SZZ
+    # silently inside the first PR. SZZ
     # reads HEAD's commits from it too, rather than running its own full log.
     runlog.stage("loading history")
     progress.emit("stage", repo=f"{owner}/{name}", stage="loading history")

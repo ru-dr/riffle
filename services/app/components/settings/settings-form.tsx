@@ -220,7 +220,6 @@ export function SettingsForm(p: Props) {
       setSavedMode(v.mode);
     }
     // Only a new answer from the server moves the baseline; v is read as it was when it came.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
   // "Saved" fades after a while, or as soon as that section changes again.
@@ -255,7 +254,6 @@ export function SettingsForm(p: Props) {
   if (settings) lastGood.current = settings;
   const pv = useMemo(
     () => preview(p.prs, lastGood.current, p.repos, v.on, p.plan.maxRepos),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [p.prs, p.repos, p.plan.maxRepos, v.on, settings?.mode, settings?.seniorTop, settings?.reviewTop, settings?.minScored],
   );
   const restoreDefaults = () =>

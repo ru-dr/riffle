@@ -54,7 +54,7 @@ export function LiveQueue({ installation, renderedAt }: { installation: string; 
       es?.close();
     };
     // Reconnect on each failed attempt; an open stream keeps attempts at 0 and stays put.
-  }, [installation, transport === "polling" || transport === "paused" ? transport : "stream", attempts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [installation, transport === "polling" || transport === "paused" ? transport : "stream", attempts]);
 
   // The polling fallback, and one catch-up poll whenever the tab comes back.
   const poll = useCallback(async () => {

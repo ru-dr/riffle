@@ -10,9 +10,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 // [data-anim] node (see the gate in globals.css) so nothing flashes. The
 // moment this effect runs, GSAP writes an explicit inline starting state onto
 // every node it will animate, and the CSS gate is removed. From then on
-// nothing can be left invisible by a selector that no tween covers — the
-// failure the first version shipped with, where the whole stack diagram sat
-// at opacity 0 forever because no timeline ever touched it.
+// nothing can be left invisible by a selector that no tween covers.
 //
 // The headline is animated as one element. It paints with
 // background-clip:text, and Chromium stops painting that background through
@@ -22,17 +20,14 @@ export function SiteMotion() {
   // Behaviour that is not decoration, so it runs whatever the motion
   // preference or the state of the page's motion gate: smooth scrolling,
   // anchor navigation, and the services rail following the row in view.
-  // The first version put the rail inside the gated effect, so any page load
-  // where the gate had already dropped (slow hydration, the failsafe) left
-  // the rail frozen on its first entry.
+  // Inside the gated effect, a load where the gate had already dropped (slow
+  // hydration, the failsafe) would leave the rail frozen.
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    // Native scrolling. Lenis interpolated every wheel tick over ~1s, and
-    // that trailing catch-up is what read as lag; native scroll runs on the
-    // compositor thread. Anchors still glide, via the browser's own smooth
-    // scroll, and honour reduced motion.
+    // Native scrolling (it runs on the compositor thread). Anchors glide via
+    // the browser's own smooth scroll, and honour reduced motion.
     const onClick = (e: MouseEvent) => {
       const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[data-scroll-to]");
       if (!a) return;
@@ -48,8 +43,8 @@ export function SiteMotion() {
     document.addEventListener("click", onClick);
 
     // Rail: the service whose row crosses 40% down the viewport is live.
-    // Rows are ~465px, shorter than half a screen, so a 55% line fell past
-    // the bottom of a row parked at the top — clicking "explainer" lit "app".
+    // Rows are shorter than half a screen, so a lower line would fall past
+    // the bottom of a row parked at the top and light the next one.
     const rail = gsap.utils.toArray<HTMLElement>("[data-rail]");
     const triggers = gsap.utils.toArray<HTMLElement>("[data-project]").map((row) =>
       ScrollTrigger.create({
@@ -83,9 +78,8 @@ export function SiteMotion() {
 
     const ctx = gsap.context(() => {
       // Load, in reading order. Distances are large enough to register as
-      // motion and the eases are power3/4 — expo.out finished ~90% of a
-      // small move in the first 150ms, which read as content simply
-      // appearing. Transform, opacity and one clip-path reveal only.
+      // motion and the eases are power3/4. Transform, opacity and one
+      // clip-path reveal only.
       gsap
         .timeline({ defaults: { ease: "power3.out" } })
         .fromTo('[data-anim="nav"]', { opacity: 0, y: -14 }, { opacity: 1, y: 0, duration: 0.9, clearProps: "transform" })
@@ -114,8 +108,7 @@ export function SiteMotion() {
         );
 
       // Below the fold: each section fades in as one piece - opacity only,
-      // no travel, no per-element stagger. Rising every heading, paragraph
-      // and card 40px on its own read as blocks loading one at a time. The
+      // no travel, no per-element stagger, which reads as blocks loading. The
       // unit is the section wrapper; a dark block's own background is not
       // faded, so the light page never shows through it.
       const sections = gsap.utils

@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-// Social card, on the reference's pattern: a full-bleed streak texture, the
+// Social card: a full-bleed streak texture, the
 // white lockup centred, and one line of type beneath it.
 //
 // The type is Geist, read from the geist package's TTFs. Satori parses only

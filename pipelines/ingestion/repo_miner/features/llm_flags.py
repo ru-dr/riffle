@@ -688,17 +688,14 @@ def _err_retry_after(e) -> int | None:
 def _call_llm(diff: str, st: config.Settings, system: str | None = None,
               prefix: str = _DIFF_PREFIX):
     """
-    Call the configured chat model (default: Claude via Anthropic's
-    OpenAI-compatible endpoint) to extract the Source-6 semantic flags from the
-    diff. Returns a raw dict (sanitized later by _validate) or None.
+    The "api" backend (LLM_BACKEND=api; the default backend is claude_cli, see
+    _call_claude_cli): ask the OpenAI-compatible endpoint at LLM_BASE_URL
+    (Anthropic's by default) for the semantic flags of the diff. Returns a raw
+    dict (sanitized later by _validate) or None.
 
-    Retries transient failures (429 rate limit, 5xx, timeouts, connection
-    drops) with backoff + Retry-After so a provider hiccup doesn't silently drop
-    the feature; fails FAST on permanent errors (bad key / request / unknown
-    model) so a misconfiguration can't hang the run. Giving up is logged, never
-    silent. Swap models/endpoint via LLM_MODEL / LLM_BASE_URL. No temperature is
-    sent — newer Claude models reject it, and the task is deterministic enough by
-    construction (schema-constrained, evidence-only prompt).
+    Retries transient failures (429, 5xx, timeouts) with backoff and
+    Retry-After; fails fast on permanent errors so a misconfiguration can't hang
+    the run. No temperature is sent: newer Claude models reject it.
     """
     try:
         client = _get_client(st)
