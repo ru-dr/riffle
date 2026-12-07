@@ -25,6 +25,20 @@ live_checked_at) and, on each repo model, the tenant's promotion and rollback ru
 riffle_lifecycle), which is what promote.py reads: promote.py stays the only writer of @champion. The global
 model's live numbers are pooled over every tenant; one tenant's settings never roll it back.
 
+The global model's drift is measured once a day over every active tenant (global_model_health, one row per day and
+serving version): the first score of each PR the global model scored, read under each tenant's own app.tenant_id,
+pooled (only the numbers, no repo or PR, leave a tenant's read), and its PSI computed as for a repo (lifecycle.psi,
+10 quantile groups, missing as its own group) on the three predicted outcomes and on the top inputs. Its settings are
+the platform's, never one tenant's org_config:
+
+  RIFFLE_GLOBAL_DRIFT_THRESHOLD (0.2), RIFFLE_GLOBAL_DRIFT_WINDOW_DAYS (7), RIFFLE_GLOBAL_DRIFT_REFERENCE_DAYS (90),
+  RIFFLE_GLOBAL_DRIFT_MIN_PRS (200), RIFFLE_GLOBAL_RETRAIN_ON_DRIFT (1), RIFFLE_GLOBAL_RETRAIN_MIN_DAYS (7).
+
+retrain_due is set on drift when on-drift retraining is on and at least RETRAIN_MIN_DAYS days have passed since the
+newest earlier row that had it (today excluded, so a rerun keeps today's answer): a cooldown, so noise cannot start
+training every day. input_psi holds every top input (RIFFLE_DRIFT_FEATURES, the repos' list) that could be measured.
+A failure anywhere in the global part is a warning; the tenants' rows are already written.
+
 Settings: RIFFLE_DB_DSN (Postgres), MLFLOW_TRACKING_URI, RIFFLE_GLOBAL_MODEL, RIFFLE_DRIFT_FEATURES (how many of the
 most important inputs get a PSI; default 20). Needs psycopg, pandas and mlflow-skinny.
 """
@@ -285,23 +299,52 @@ class Store:
                 vals["feature_psi"] = None if r.get("feature_psi") is None else Jsonb(r["feature_psi"])
                 conn.execute(sql, [vals[c] for c in cols])
 
+    # The global model's table holds no tenant data (aggregates only), so no app.tenant_id and no row-level security.
+    def global_last_retrain(self, day):
+        """The day of the newest global_model_health row before `day` (`day` itself excluded) that asked for a
+        retrain, or None when none did."""
+        got = self._query("SELECT max(day) FROM global_model_health WHERE retrain_due AND day < %s", (day,))
+        v = got.iloc[0, 0] if len(got) else None
+        return None if v is None or pd.isna(v) else pd.Timestamp(v).date()
+
+    def write_global(self, day, row: dict):
+        cols = ["day", "model_version", "status", "outcome_psi", "input_psi", "prs_window", "prs_reference",
+                "tenants", "retrain_due", "retrain_reason", "reasons", "settings"]
+        from psycopg.types.json import Jsonb
+
+        sql = (f"INSERT INTO global_model_health ({', '.join(cols)}, checked_at) VALUES "
+               f"({', '.join(['%s'] * len(cols))}, now()) ON CONFLICT (day, model_version) DO UPDATE "
+               f"SET {', '.join(f'{c} = EXCLUDED.{c}' for c in cols[2:])}, checked_at = now()")
+        vals = {**row, "day": day, "input_psi": None if row.get("input_psi") is None else Jsonb(row["input_psi"]),
+                "reasons": Jsonb(list(row.get("reasons") or [])),
+                "settings": Jsonb({k: row.get(k) for k in ("threshold", "window_days", "reference_days", "min_prs")})}
+        with self.connect() as conn:
+            conn.execute(sql, [vals[c] for c in cols])
+
 
 # ---------------------------------------------------------------- the run
 def check_tenant(tenant_id, store: Store, registry: Registry, now: datetime, feature_names: list[str],
-                 pooled: dict, do_apply: bool) -> list[dict]:
+                 pooled: dict, do_apply: bool, cache: dict | None = None) -> list[dict]:
+    """One tenant's model_health rows. `cache`, when given, keeps what was read (with the date it was read from) so
+    the global drift does not read it again."""
     org_rules, org_config = store.settings(tenant_id)
     lifecycle, drift = L.settings(org_rules, org_config)
     w = Window(now=now, drift=drift, lifecycle=lifecycle)
     scores = store.first_scores(tenant_id, w.horizon)
+    if cache is not None:
+        cache["scores"] = (w.horizon, scores)
     if scores.empty:
         return []
     features = None
     if drift["enabled"] and feature_names:
-        mined = store.mined(tenant_id, w.reference_start - timedelta(days=90))   # 90 days more: history features
+        since = w.reference_start - timedelta(days=90)                 # 90 days more: history features
+        mined = store.mined(tenant_id, since)
         if not mined.empty:
             import outcome_features as OF
 
             features = OF.build_features(mined)
+        if cache is not None:
+            cache["features"] = (since, features)
     repo_models = store.repo_models(tenant_id)
     rows = []
     for repo, part in scores.groupby("repo", sort=True):
@@ -344,16 +387,28 @@ def live_tags(row: dict, now: datetime) -> dict:
             "live_checked_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
-def run(store: Store, registry: Registry, do_apply: bool, now: datetime | None = None) -> dict:
+def run(store: Store, registry: Registry, do_apply: bool, now: datetime | None = None, env=None) -> dict:
     now = now or datetime.now(timezone.utc)
     feature_names = top_features()
     pooled, out = {}, {}
+    gpool = None
+    try:
+        gpool = GlobalPool(Window(now=now, drift=global_settings(env), lifecycle=L.settings()[0]), feature_names)
+    except Exception as err:  # noqa: BLE001  the global part fails open
+        _warn_global(err)
     for tenant_id in store.tenants():
+        cache = {}
         try:
-            out[tenant_id] = check_tenant(tenant_id, store, registry, now, feature_names, pooled, do_apply)
+            out[tenant_id] = check_tenant(tenant_id, store, registry, now, feature_names, pooled, do_apply, cache)
         except Exception as err:  # noqa: BLE001  one tenant's failure is its own
             print(f"tenant {tenant_id}: failed: {type(err).__name__}: {err}", file=sys.stderr)
             out[tenant_id] = []
+        if gpool is not None:
+            try:
+                gpool.collect(tenant_id, store, cache)
+            except Exception as err:  # noqa: BLE001  left out of the pool; its own rows are written
+                gpool.failed.append(str(tenant_id))
+                _warn_global(err, f"tenant {tenant_id} left out")
     window = L.LIFECYCLE_DEFAULTS["auto_rollback"]["window_days"]
     for (name, version), (Ps, ys) in pooled.items():
         P = np.vstack(Ps) if Ps else np.zeros((0, 3))
@@ -364,7 +419,174 @@ def run(store: Store, registry: Registry, do_apply: bool, now: datetime | None =
         if do_apply and version:
             registry.tag_version(name, version, live_tags(row, now))
         out.setdefault("_global", []).append({"model_version": f"{name}/{version}", **row})
+    if gpool is not None:
+        try:
+            out["_global_drift"] = check_global(gpool, store, do_apply)
+        except Exception as err:  # noqa: BLE001  the global part fails open
+            _warn_global(err)
     return out
+
+
+# ---------------------------------------------------------------- the global model's drift
+GLOBAL_DRIFT_DEFAULTS = {"threshold": 0.2, "window_days": 7, "reference_days": 90, "min_prs": 200,
+                         "on_drift": True, "retrain_min_days": 7}
+GLOBAL_ENV = {"threshold": ("RIFFLE_GLOBAL_DRIFT_THRESHOLD", float),
+              "window_days": ("RIFFLE_GLOBAL_DRIFT_WINDOW_DAYS", int),
+              "reference_days": ("RIFFLE_GLOBAL_DRIFT_REFERENCE_DAYS", int),
+              "min_prs": ("RIFFLE_GLOBAL_DRIFT_MIN_PRS", int),
+              "retrain_min_days": ("RIFFLE_GLOBAL_RETRAIN_MIN_DAYS", int)}
+
+
+def _warn_global(err, what="skipped"):
+    print(f"global drift: {what}: {type(err).__name__}: {err}", file=sys.stderr)
+
+
+def global_settings(env=None) -> dict:
+    """The platform's drift settings for the global model, from the environment over GLOBAL_DRIFT_DEFAULTS. A value
+    that does not parse, or is not above zero, keeps the default (with a warning). Shaped like a tenant's drift
+    settings so lifecycle.health_status reads it the same way."""
+    env = os.environ if env is None else env
+    out = {"enabled": True, **GLOBAL_DRIFT_DEFAULTS}
+    for key, (var, cast) in GLOBAL_ENV.items():
+        raw = str(env.get(var, "")).strip()
+        if not raw:
+            continue
+        try:
+            v = cast(raw)
+        except ValueError:
+            v = None
+        if v is None or not v > 0:
+            print(f"global drift: {var}={raw!r} is not a number above 0; using {out[key]}", file=sys.stderr)
+            continue
+        out[key] = v
+    raw = str(env.get("RIFFLE_GLOBAL_RETRAIN_ON_DRIFT", "")).strip().lower()
+    if raw:
+        out["on_drift"] = raw not in ("0", "false", "no", "off")
+    return out
+
+
+def global_retrain_due(status: str, settings: dict, recently_due) -> bool:
+    """Drift, on-drift retraining on, and no retrain asked in the cooldown. `recently_due` None (could not be read)
+    asks nothing: a retrain is never started on a guess."""
+    return status == "drift" and bool(settings["on_drift"]) and recently_due is False
+
+
+@dataclass
+class GlobalPool:
+    """What each tenant gives the global drift: the global model's first scores (version, time and the three
+    probabilities; no repo, no PR) and the top inputs' values of those PRs, split into reference and window."""
+    w: Window
+    feature_names: list[str]
+    scores: list = field(default_factory=list)
+    inputs: dict = field(default_factory=dict)          # feature -> ([reference values], [window values])
+    tenants: set = field(default_factory=set)
+    failed: list = field(default_factory=list)
+
+    def collect(self, tenant_id, store: Store, cache: dict):
+        since = self.w.reference_start
+        got = cache.get("scores")
+        scores = got[1] if got is not None and got[0] <= since else store.first_scores(tenant_id, since)
+        if scores.empty:
+            return
+        at = pd.to_datetime(scores["scored_at"], utc=True)
+        model = scores["model_version"].astype(str).map(lambda v: L.split_version(v)[0])
+        g = scores[((model == GLOBAL_MODEL) & (at >= since)).to_numpy()]
+        if g.empty:
+            return
+        self.scores.append(g[["model_version", "scored_at", *PROB]].reset_index(drop=True))
+        self.tenants.add(str(tenant_id))
+        if not self.feature_names:
+            return
+        need = since - timedelta(days=90)                          # 90 days more: history features
+        got = cache.get("features")
+        if got is not None and got[0] <= need:
+            features = got[1]
+        else:
+            mined = store.mined(tenant_id, need)
+            features = None
+            if not mined.empty:
+                import outcome_features as OF
+
+                features = OF.build_features(mined)
+        if features is None or features.empty or "pr_number" not in features:
+            return
+        served = set(zip(g["repo"].astype(str), g["pr_number"].astype(int)))  # PRs the global model scored
+        keep = np.array([(str(r), int(p)) in served for r, p in zip(features["repo"], features["pr_number"])], bool)
+        f = features[keep]
+        made = pd.to_datetime(f["created_at"], utc=True)
+        f_ref, f_win = f[((made >= since) & (made < self.w.start)).to_numpy()], f[(made >= self.w.start).to_numpy()]
+        for c in self.feature_names:
+            if c in f.columns:
+                ref, win = self.inputs.setdefault(c, ([], []))
+                ref.extend(f_ref[c].tolist())
+                win.extend(f_win[c].tolist())
+
+
+def measure_global(pool: GlobalPool) -> dict | None:
+    """The global model's drift from the pooled numbers: one row for the version serving now. None when no tenant
+    had a score from the global model since the reference period began."""
+    if not pool.scores:
+        return None
+    w, gs = pool.w, pool.w.drift
+    s = pd.concat(pool.scores, ignore_index=True)
+    s = s.assign(scored_at=pd.to_datetime(s["scored_at"], utc=True)).sort_values("scored_at", kind="stable")
+    at = s["scored_at"]
+    in_window = (at >= w.start).to_numpy()
+    in_ref = ((at >= w.reference_start) & (at < w.start)).to_numpy()
+    recent = s[in_window] if in_window.any() else s
+    name, version, _ = L.split_version(str(recent["model_version"].iloc[-1]))
+    # Both bundles of the serving version: one version, one verdict.
+    serving = s["model_version"].astype(str).map(lambda v: L.split_version(v)[:2] == (name, version)).to_numpy()
+    win = in_window & serving
+    min_prs = int(gs["min_prs"])
+    n_win, n_ref = int(win.sum()), int(in_ref.sum())
+
+    outcome_psi = None
+    if n_win >= min_prs and n_ref >= min_prs:
+        vals = [L.psi(s.loc[in_ref, c].to_numpy(float), s.loc[win, c].to_numpy(float), min_n=min_prs) for c in PROB]
+        vals = [v for v in vals if v is not None]
+        outcome_psi = max(vals) if vals else None
+    input_psi = {}
+    for c, (ref, cur) in pool.inputs.items():
+        v = L.psi(ref, cur, min_n=min_prs)
+        if v is not None:
+            input_psi[c] = round(v, 6)
+    input_psi = dict(sorted(input_psi.items(), key=lambda kv: -kv[1]))     # every top input measured, largest first
+    status, reasons = L.health_status(gs, outcome_psi, max(input_psi.values()) if input_psi else None,
+                                      None, 0, 1, None)
+    if n_win < min_prs or n_ref < min_prs:
+        reasons.append(f"{n_win} PRs in the window and {n_ref} in the reference; {min_prs} needed on each side")
+    if pool.failed:
+        reasons.append(f"{len(pool.failed)} tenant(s) could not be read and are left out")
+    return {"model_version": f"{name}/{version}", "status": status, "reasons": reasons,
+            "outcome_psi": outcome_psi, "input_psi": input_psi or None, "prs_window": n_win,
+            "prs_reference": n_ref, "tenants": len(pool.tenants), "retrain_due": False, "retrain_reason": None,
+            "threshold": float(gs["threshold"]), "window_days": int(gs["window_days"]),
+            "reference_days": int(gs["reference_days"]), "min_prs": min_prs}
+
+
+def check_global(pool: GlobalPool, store: Store, do_apply: bool) -> list[dict]:
+    """Measure, decide retrain_due with the cooldown, and write the day's global_model_health row (--apply)."""
+    row = measure_global(pool)
+    if row is None:
+        return []
+    day, gs = pool.w.now.date(), pool.w.drift
+    if row["status"] == "drift" and gs["on_drift"]:
+        try:
+            last = store.global_last_retrain(day)              # the cooldown counts from the newest earlier ask
+            recently = last is not None and (day - last).days < int(gs["retrain_min_days"])
+        except Exception as err:  # noqa: BLE001  unknown cooldown: no retrain asked
+            _warn_global(err, "cooldown unread, no retrain asked")
+            recently = None
+        row["retrain_due"] = global_retrain_due(row["status"], gs, recently)
+        if recently:
+            row["reasons"].append(f"a retrain was already asked in the last {gs['retrain_min_days']} days")
+        elif recently is None:
+            row["reasons"].append("could not read the last retrains; none asked")
+    row["retrain_reason"] = "drift" if row["retrain_due"] else None
+    if do_apply:
+        store.write_global(day, row)
+    return [row]
 
 
 def main(argv=None):
@@ -379,12 +601,17 @@ def main(argv=None):
     t0 = time.time()
     out = run(Store(), Registry(MlflowClient(tracking_uri=args.tracking_uri)), args.apply)
     for tenant_id, rows in out.items():
+        if tenant_id.startswith("_"):
+            continue
         for r in rows:
             print(json.dumps({"tenant": tenant_id, **{k: r.get(k) for k in (
                 "repo", "model_version", "status", "prediction_psi", "n_outcomes", "live_skill",
                 "live_calibration_error", "retrain_reason", "rollback_reason")}}, default=str))
-    print(json.dumps({"applied": args.apply, "tenants": len([k for k in out if k != "_global"]),
-                      "rows": sum(len(v) for k, v in out.items() if k != "_global"),
+    for r in out.get("_global", []):
+        print(json.dumps({"global_live": r}, default=str))
+    print(json.dumps({"global_drift": (out.get("_global_drift") or [None])[0]}, default=str))
+    print(json.dumps({"applied": args.apply, "tenants": len([k for k in out if not k.startswith("_")]),
+                      "rows": sum(len(v) for k, v in out.items() if not k.startswith("_")),
                       "seconds": round(time.time() - t0, 1)}))
 
 

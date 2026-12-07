@@ -6,6 +6,13 @@
 # (waiting in Kueue or running), which claims every request before it ends. That Job keeps the Kueue queue label;
 # this pod has none and does not go through Kueue.
 #
+# The global model (ADR 0047, RIFFLE_GLOBAL_RETRAIN_DISPATCH below): each run also reads global_model_health, which
+# the 05:00 model-health job writes, and for a row marked retrain_due that no run has dispatched it creates one Job
+# from the CronJob global-training (global-training.yaml; works while that CronJob is suspended), unless one of its
+# Jobs is still active or a global retrain was dispatched in the last 168 hours, and stamps the row (dispatched_at).
+# Errors there are logged and never stop the tenants' requests. The new version is registered without an alias;
+# promote-models (06:00) decides whether it becomes @champion, and the scorer picks @champion up within a minute.
+#
 # It logs in to Postgres as riffle-staging-trainer (the trainer Kubernetes account): reading the tenant list needs
 # riffle_lifecycle and the requests riffle_retrain_worker, both granted to that login only (db-migrate/grants.sql).
 # A dispatcher account of its own would need a new Google account, its Workload Identity binding and its Cloud SQL
@@ -89,6 +96,7 @@ spec:
                 - name: RIFFLE_DB_DSN
                   value: host=127.0.0.1 port=5432 dbname=riffle user=riffle-staging-trainer@riffle-infra-platform.iam sslmode=disable
                 - { name: RIFFLE_DB_RETRIES, value: "3" }
+                - { name: RIFFLE_GLOBAL_RETRAIN_DISPATCH, value: "1" } # global retrains on drift (ADR 0047); off in code
                 - { name: HOME, value: /tmp }
               securityContext:
                 allowPrivilegeEscalation: false
@@ -105,8 +113,9 @@ spec:
             - name: tmp
               emptyDir: {}
 ---
-# What the dispatcher may do with the Kubernetes API: read the template CronJob, list Jobs to see whether one is
-# active, create one. Nothing else, and only in riffle-ml.
+# What the dispatcher may do with the Kubernetes API: read the two template CronJobs (retrain-requests, and
+# global-training for the global model, ADR 0047), list Jobs to see whether one is active, create one. Nothing else,
+# and only in riffle-ml. create cannot be limited by resourceNames (the Job's name is new), so it stays on jobs.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -117,7 +126,7 @@ metadata:
 rules:
   - apiGroups: [batch]
     resources: [cronjobs]
-    resourceNames: [retrain-requests]
+    resourceNames: [retrain-requests, global-training]
     verbs: [get]
   - apiGroups: [batch]
     resources: [jobs]

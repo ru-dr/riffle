@@ -23,6 +23,10 @@ GRANT riffle_lifecycle TO "riffle-staging-trainer@riffle-infra-platform.iam";
 GRANT riffle_lifecycle TO "riffle-staging-tenant-workflow@riffle-infra-platform.iam";
 -- The retrain job (trainer) moves "Retrain now" requests along (ADR 0043); the dashboard only inserts them.
 GRANT riffle_retrain_worker TO "riffle-staging-trainer@riffle-infra-platform.iam";
+-- The global model's health (ADR 0047, migration 20261215000001): health.py (retrain login) writes the day's row,
+-- the hourly dispatcher (trainer login) marks a due row dispatched. Both logins have riffle_lifecycle (above); the
+-- table is a platform table of aggregates, without tenant_id or row-level security.
+GRANT SELECT, INSERT, UPDATE ON global_model_health TO riffle_lifecycle;
 -- The explainer is optional (ADR 0034): its user exists only once Terraform has created it, so the
 -- grant waits for it instead of failing the whole job.
 DO $$
