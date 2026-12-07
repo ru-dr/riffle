@@ -212,7 +212,8 @@
    "help": "LLM backend for the flags (default: LLM_BACKEND, else claude_cli)",
    "choices": [
     "claude_cli",
-    "api"
+    "api",
+    "gonka"
    ],
    "default": null
   },
