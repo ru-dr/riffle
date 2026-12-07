@@ -80,7 +80,7 @@ compares the serving model's predictions with outcomes already known:
 | Drift | PSI of the predicted outcomes and top inputs against the repository's own recent past |
 | Status | `ok`, `warn`, `drift` or `insufficient_data` |
 
-The Model section of the dashboard's Settings page shows these per
+The dashboard's Repositories page shows these per
 repository. A value that could not be measured shows as "not enough data",
 never as 0. A repository's own model whose live skill falls too far below its
 validation skill is rolled back automatically.
