@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS global_model_health (
 -- it here, so a row starts at most one retrain: it claims the row (dispatched_at set where it was null) before it
 -- creates the Job, and clears the claim again only when the Job could not be created. The health job's re-run of
 -- the same day must leave both columns alone (its upsert does not list them).
+-- Why the row says what it says, and the platform settings it was measured with, so a retrain can be explained later.
+ALTER TABLE global_model_health ADD COLUMN IF NOT EXISTS reasons jsonb;    -- list of plain-words reasons
+ALTER TABLE global_model_health ADD COLUMN IF NOT EXISTS settings jsonb;   -- threshold, window_days, reference_days, min_prs
 ALTER TABLE global_model_health ADD COLUMN IF NOT EXISTS dispatched_at timestamptz;
 ALTER TABLE global_model_health ADD COLUMN IF NOT EXISTS dispatched_job text;   -- the Job's name; null: none
 

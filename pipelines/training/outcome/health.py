@@ -309,13 +309,15 @@ class Store:
 
     def write_global(self, day, row: dict):
         cols = ["day", "model_version", "status", "outcome_psi", "input_psi", "prs_window", "prs_reference",
-                "tenants", "retrain_due", "retrain_reason"]
+                "tenants", "retrain_due", "retrain_reason", "reasons", "settings"]
         from psycopg.types.json import Jsonb
 
         sql = (f"INSERT INTO global_model_health ({', '.join(cols)}, checked_at) VALUES "
                f"({', '.join(['%s'] * len(cols))}, now()) ON CONFLICT (day, model_version) DO UPDATE "
                f"SET {', '.join(f'{c} = EXCLUDED.{c}' for c in cols[2:])}, checked_at = now()")
-        vals = {**row, "day": day, "input_psi": None if row.get("input_psi") is None else Jsonb(row["input_psi"])}
+        vals = {**row, "day": day, "input_psi": None if row.get("input_psi") is None else Jsonb(row["input_psi"]),
+                "reasons": Jsonb(list(row.get("reasons") or [])),
+                "settings": Jsonb({k: row.get(k) for k in ("threshold", "window_days", "reference_days", "min_prs")})}
         with self.connect() as conn:
             conn.execute(sql, [vals[c] for c in cols])
 

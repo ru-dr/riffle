@@ -42,6 +42,7 @@ default off), RIFFLE_GLOBAL_CRONJOB (default global-training), RIFFLE_GLOBAL_RET
 """
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -138,10 +139,16 @@ def owned_by(job: dict, cronjob: dict) -> bool:
                for r in job.get("metadata", {}).get("ownerReferences") or [])
 
 
-def job_from(cronjob: dict, name: str) -> dict:
-    """The Job `kubectl create job <name> --from=cronjob/<cronjob>` creates."""
+def job_from(cronjob: dict, name: str, trigger: str | None = None) -> dict:
+    """The Job `kubectl create job <name> --from=cronjob/<cronjob>` creates. `trigger`, when given, is put on the pod
+    as the annotation riffle.dev/trigger, so the run can say why it ran (global-training's note: drift, not weekly)."""
     template = cronjob["spec"]["jobTemplate"]
     meta = template.get("metadata") or {}
+    spec = template["spec"]
+    if trigger:
+        spec = copy.deepcopy(spec)
+        pod_meta = spec.setdefault("template", {}).setdefault("metadata", {})
+        pod_meta["annotations"] = {**(pod_meta.get("annotations") or {}), "riffle.dev/trigger": trigger}
     return {
         "apiVersion": "batch/v1",
         "kind": "Job",
@@ -153,7 +160,7 @@ def job_from(cronjob: dict, name: str) -> dict:
             "ownerReferences": [{"apiVersion": "batch/v1", "kind": "CronJob", "name": cronjob["metadata"]["name"],
                                  "uid": cronjob["metadata"]["uid"], "controller": True}],
         },
-        "spec": template["spec"],
+        "spec": spec,
     }
 
 
@@ -232,7 +239,7 @@ def dispatch_global(db, kube, ns: str, template: str = GLOBAL_TEMPLATE, now=time
     if not claimed:                                    # another run took it between the read and now
         return {"action": "none", "reason": "the due row was already dispatched", "due": due}
     try:
-        made = kube.request("POST", f"/apis/batch/v1/namespaces/{ns}/jobs", job_from(cronjob, name))
+        made = kube.request("POST", f"/apis/batch/v1/namespaces/{ns}/jobs", job_from(cronjob, name, trigger="drift"))
     except Exception:
         # No Job: give the row back, so the next hour tries again. If this fails as well the row stays claimed and
         # the weekly schedule is the fallback; the original error is the one reported.

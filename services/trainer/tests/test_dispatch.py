@@ -265,7 +265,12 @@ def test_a_due_global_row_starts_one_global_job_and_is_marked_dispatched(monkeyp
     assert name.startswith("global-training-") and name.rsplit("-", 1)[1].isdigit()
     assert body["metadata"]["labels"] == GLOBAL_CRONJOB["spec"]["jobTemplate"]["metadata"]["labels"]  # via Kueue
     assert body["metadata"]["ownerReferences"][0]["uid"] == GUID
-    assert body["spec"] == GLOBAL_CRONJOB["spec"]["jobTemplate"]["spec"]
+    spec = body["spec"]
+    assert spec["template"]["metadata"]["annotations"]["riffle.dev/trigger"] == "drift"  # the run's note says why
+    assert "riffle.dev/trigger" not in (GLOBAL_CRONJOB["spec"]["jobTemplate"]["spec"].get("template", {})
+                                        .get("metadata", {}).get("annotations") or {})  # the CronJob is not changed
+    assert {k: v for k, v in spec.items() if k != "template"} == \
+        {k: v for k, v in GLOBAL_CRONJOB["spec"]["jobTemplate"]["spec"].items() if k != "template"}
     assert db.rows[0]["dispatched_at"] and db.rows[0]["dispatched_job"] == name
     out = last_out(capsys)
     assert out["action"] == "none"                                  # no tenant request
