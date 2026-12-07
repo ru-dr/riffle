@@ -17,7 +17,7 @@ const TOKEN = process.env.CLOUDFLARE_AI_TOKEN;
 // question - roughly 300 a day inside the free allowance - and it cites
 // well. Its reasoning arrives in reasoning_content, which is not streamed.
 // DOCS_ASK_REASONING sets reasoning_effort for models that take it.
-const MODEL = process.env.DOCS_ASK_MODEL ?? "@cf/zai-org/glm-4.7-flash";
+const MODEL = process.env.DOCS_ASK_MODEL ?? "@cf/qwen/qwen3.8-27b";
 const REASONING = process.env.DOCS_ASK_REASONING ?? "low";
 const MAX_QUESTION = 400;
 
