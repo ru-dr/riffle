@@ -1,19 +1,15 @@
 "use client";
-// The Settings page's form (ADR 0036). One <form> posting to the saveSettings Server Action, so it
-// also submits before hydration; the controls are controlled only to drive the live preview, the
-// unsaved-changes bar and "Restore defaults". Every value is checked again on the server.
-//
-// Layout: a left in-page nav (tabs on small screens) and four sections, each a card of rows: a
-// label, one help line, the control on the right. The save bar shows only while there are changes.
-// The Model sections (ADR 0039) are in ./model-section.tsx, built from the pieces exported below.
+// The Settings page's form: one <form> posting to the saveSettings Server Action, so it works before hydration.
+// Controls are controlled only for the live preview, the unsaved-changes bar and "Restore defaults".
+import { Check, ChevronRight, CircleAlert, FolderGit2, X } from "lucide-react";
+import { BlockRow, Dot, FieldError, RadioCard, RangeSlider, Row, SearchField, Section, StatusNote, Switch, type SectionStatus } from "@/components/form";
+import { button, LINK, SEGMENT, SEGMENTED, Stepper, Tag } from "@/components/ui";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { SaveState } from "@/app/i/[installation]/settings/actions";
-import { MODEL_DEFAULTS, type ModelErrors, type ModelSettings, type RepoModelStatus } from "@/lib/model-settings";
-import type { GlobalModelStatus } from "@/lib/model-status";
+import Link from "next/link";
+import { MODEL_DEFAULTS, type ModelErrors, type ModelSettings } from "@/lib/model-settings";
 import {
   ModelSettingsSections,
-  ModelStatus,
-  type RetrainControls,
   parseModelValues,
   sameModelValues,
   toModelValues,
@@ -22,6 +18,7 @@ import {
 import {
   asPct,
   BOUNDS,
+  COMMENT_BANDS,
   DEFAULTS,
   MODE_TEXT,
   preview,
@@ -29,9 +26,11 @@ import {
   rankedByPlan,
   RECENT_DAYS,
   sameSettings,
+  type CommentBand,
   type FieldErrors,
   type PreviewPr,
   type PreviewRepo,
+  type PrComment,
   type RankingMode,
   type RankingSettings,
 } from "@/lib/settings-model";
@@ -43,21 +42,15 @@ export interface PlanInfo {
   repoModels: boolean;
 }
 
-/** The Model section's data (lib/model-status.ts); null when it could not be read, and then it is not shown. */
+/** The saved model settings (lib/model-status.ts); null when they could not be read, and then they are not shown. */
 export interface ModelInfo {
   settings: ModelSettings;
-  global: GlobalModelStatus;
-  repos: RepoModelStatus[];
-  /** Today as YYYY-MM-DD (UTC), from the server. */
-  today: string;
-  /** "Retrain now" (ADR 0043): the latest requests and the action; null when they could not be read (no button). */
-  retrain: RetrainControls | null;
 }
 
 interface Props {
   action: (prev: SaveState, form: FormData) => Promise<SaveState>;
   canEdit: boolean;
-  initial: { settings: RankingSettings; aiReview: boolean };
+  initial: { settings: RankingSettings; aiReview: boolean; prComment: PrComment };
   /** The mode saved now: switching away from it restarts the bands. */
   savedMode: RankingMode;
   repos: PreviewRepo[];
@@ -67,8 +60,8 @@ interface Props {
   savedLabel: string;
   /** Shown above the sections when the user cannot save, rendered on the server. */
   readOnlyNote?: React.ReactNode;
-  /** The installation's settings page on GitHub (repository access, uninstalling). */
-  githubUrl: string;
+  /** The Repositories page: GitHub access, model health and "Retrain now" live there. */
+  reposUrl: string;
   model: ModelInfo | null;
 }
 
@@ -78,17 +71,21 @@ interface Values {
   review: string;
   minScored: string;
   aiReview: boolean;
+  prComment: boolean;
+  commentBands: CommentBand[];
   on: Set<number>;
   /** null: the Model section is not shown, and nothing of it is posted. */
   model: ModelValues | null;
 }
 
-const toValues = (s: RankingSettings, aiReview: boolean, on: Set<number>, model: ModelSettings | null): Values => ({
+const toValues = (s: RankingSettings, aiReview: boolean, c: PrComment, on: Set<number>, model: ModelSettings | null): Values => ({
   mode: s.mode,
   senior: asPct(s.seniorTop),
   review: asPct(s.reviewTop),
   minScored: String(s.minScored),
   aiReview,
+  prComment: c.enabled,
+  commentBands: [...c.bands],
   on: new Set(on),
   model: model ? toModelValues(model) : null,
 });
@@ -107,6 +104,7 @@ function settingsOf(v: Values): RankingSettings | null {
 function sameValues(a: Values, b: Values): boolean {
   if (a.mode !== b.mode || a.senior !== b.senior || a.review !== b.review || a.minScored !== b.minScored || a.aiReview !== b.aiReview)
     return false;
+  if (a.prComment !== b.prComment || a.commentBands.join() !== b.commentBands.join()) return false;
   if (a.on.size !== b.on.size) return false;
   for (const id of a.on) if (!b.on.has(id)) return false;
   if (a.model && b.model) return sameModelValues(a.model, b.model);
@@ -122,6 +120,7 @@ function localErrors(v: Values, repoModels: boolean): FieldErrors & ModelErrors 
   if (!pct(v.review)) e.review_top = "Enter a share from 0 to 100%.";
   if (!e.senior_top && !e.review_top && Number(v.senior) > Number(v.review))
     e.senior_top = "Senior review cannot cover more PRs than review first, which includes it.";
+  if (v.prComment && v.commentBands.length === 0) e.pr_comment = "Choose at least one band, or turn comments off.";
   const m = Number(v.minScored);
   if (v.minScored.trim() === "" || !Number.isInteger(m) || m < BOUNDS.minScored.min || m > BOUNDS.minScored.max)
     e.min_scored = `Enter a whole number from ${BOUNDS.minScored.min} to ${BOUNDS.minScored.max}.`;
@@ -136,51 +135,80 @@ const MODE_LINE: Record<RankingMode, { tag: string; line: string }> = {
   risk_first: { tag: "Experimental", line: "PRs likely to merge and then break something come first." },
 };
 
+const COMMENT_BAND_LABEL: Record<CommentBand, string> = {
+  senior_recommended: "Senior review",
+  review_first: "Review first",
+  standard: "Standard",
+};
+
 const SECTIONS = [
   { id: "general", title: "General" },
   { id: "bands", title: "Bands" },
   { id: "repositories", title: "Repositories" },
   { id: "ai-review", title: "AI review" },
-  { id: "model", title: "Model" },
-  { id: "retraining", title: "Retraining" },
-  { id: "promotion", title: "Promotion" },
-  { id: "drift", title: "Drift" },
+  { id: "on-github", title: "On GitHub" },
+  { id: "model", title: "Model lifecycle" },
 ] as const;
-/** Without the Model data only its notice is shown. */
-const SECTIONS_WITHOUT_MODEL = SECTIONS.filter((s) => !["retraining", "promotion", "drift"].includes(s.id));
 const IDS = SECTIONS.map((s) => s.id);
-const IDS_WITHOUT_MODEL = SECTIONS_WITHOUT_MODEL.map((s) => s.id);
+/** Anchors inside the collapsed model lifecycle disclosure; following one opens it. */
+const MODEL_ANCHORS = ["#model", "#retraining", "#promotion", "#drift"];
+const RANKING_FIELDS = new Set(["mode", "senior_top", "review_top", "min_scored", "repos", "pr_comment"]);
+
+/** Which section each saved value belongs to, to say "Saved" on the sections a save changed. */
+const SECTION_CHANGED: Record<string, (a: Values, b: Values) => boolean> = {
+  general: (a, b) => a.mode !== b.mode,
+  bands: (a, b) => a.senior !== b.senior || a.review !== b.review || a.minScored !== b.minScored,
+  repositories: (a, b) => a.on.size !== b.on.size || [...a.on].some((x) => !b.on.has(x)),
+  "ai-review": (a, b) => a.aiReview !== b.aiReview,
+  "on-github": (a, b) => a.prComment !== b.prComment || a.commentBands.join() !== b.commentBands.join(),
+  model: (a, b) => !!a.model && !!b.model && !sameModelValues(a.model, b.model),
+};
+/** Which section each error key belongs to; model keys are the rest. */
+const SECTION_OF_ERROR: Record<string, string> = {
+  mode: "general",
+  senior_top: "bands",
+  review_top: "bands",
+  min_scored: "bands",
+  repos: "repositories",
+  pr_comment: "on-github",
+};
 
 export function SettingsForm(p: Props) {
   const initialOn = useMemo(() => new Set(p.repos.filter((r) => r.enabled).map((r) => r.repo_id)), [p.repos]);
   const [baseline, setBaseline] = useState<Values>(() =>
-    toValues(p.initial.settings, p.initial.aiReview, initialOn, p.model?.settings ?? null),
+    toValues(p.initial.settings, p.initial.aiReview, p.initial.prComment, initialOn, p.model?.settings ?? null),
   );
   const [v, setV] = useState<Values>(baseline);
   const [state, formAction, pending] = useActionState(p.action, INITIAL_STATE);
   const [toast, setToast] = useState<SaveState | null>(null);
   const [savedLabel, setSavedLabel] = useState(p.savedLabel);
   const [savedMode, setSavedMode] = useState(p.savedMode);
-  const [savedModel, setSavedModel] = useState<ModelSettings | null>(p.model?.settings ?? null);
   const lastAt = useRef(0);
-  const sections = p.model ? SECTIONS : SECTIONS_WITHOUT_MODEL;
+  /** The sections the save in flight changes, recorded at submit. */
+  const submitted = useRef<string[]>([]);
+  const [saved, setSaved] = useState<string[]>([]);
+  const modelRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     if (!state.at || state.at === lastAt.current) return;
     lastAt.current = state.at;
     setToast(state);
     if (state.status === "saved") {
+      setSaved(submitted.current);
       setBaseline(v);
       setSavedLabel("Saved just now");
       setSavedMode(v.mode);
-      if (v.model && savedModel) {
-        const m = parseModelValues(v.model, p.plan.repoModels);
-        if (m.ok) setSavedModel({ lifecycle: m.value.lifecycle ?? savedModel.lifecycle, drift: m.value.drift ?? savedModel.drift });
-      }
     }
     // Only a new answer from the server moves the baseline; v is read as it was when it came.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
+
+  // "Saved" fades after a while, or as soon as that section changes again.
+  useEffect(() => {
+    if (!saved.length) return;
+    const t = setTimeout(() => setSaved([]), 8000);
+    return () => clearTimeout(t);
+  }, [saved]);
 
   useEffect(() => {
     if (!toast) return;
@@ -223,7 +251,32 @@ export function SettingsForm(p: Props) {
     settings !== null && sameSettings(settings, DEFAULTS) && (!v.model || sameModelValues(v.model, toModelValues(MODEL_DEFAULTS)));
   const setModel = <K extends keyof ModelValues>(k: K, val: ModelValues[K]) =>
     setV((x) => (x.model ? { ...x, model: { ...x.model, [k]: val } } : x));
-  const active = useScrollSpy(p.model ? IDS : IDS_WITHOUT_MODEL);
+  const active = useScrollSpy(IDS);
+  const modelError = Object.keys(errors).some((k) => !RANKING_FIELDS.has(k));
+  // After a refused save: the sections the server's errors belong to (until the values change).
+  const serverErrors = state.status === "error" && !dirty ? Object.keys(state.errors ?? {}) : [];
+  const errorSections = new Set(serverErrors.map((k) => SECTION_OF_ERROR[k] ?? (RANKING_FIELDS.has(k) ? "" : "model")));
+  const statusOf = (id: string): SectionStatus =>
+    errorSections.has(id)
+      ? "error"
+      : saved.includes(id) && !SECTION_CHANGED[id]?.(v, baseline)
+        ? "saved"
+        : null;
+
+  // Keep the disclosure open while it holds an error, and when a link points into it.
+  useEffect(() => {
+    if (modelError && modelRef.current) modelRef.current.open = true;
+  }, [modelError]);
+  useEffect(() => {
+    const openFromHash = () => {
+      if (!MODEL_ANCHORS.includes(window.location.hash) || !modelRef.current) return;
+      modelRef.current.open = true;
+      document.querySelector(window.location.hash)?.scrollIntoView();
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, []);
 
   const rankedCount = rankedByPlan(p.repos, v.on, p.plan.maxRepos).size;
   const onCount = p.repos.filter((r) => v.on.has(r.repo_id)).length;
@@ -232,7 +285,7 @@ export function SettingsForm(p: Props) {
     <>
       <header className="mb-8">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1.5 text-[13px] text-grey">
+        <p className="mt-1.5 text-ui text-grey">
           <span className="font-medium text-nickel">{p.plan.label} plan</span>
           <Dot />
           {rankedCount} {rankedCount === 1 ? "repo" : "repos"} ranked
@@ -252,14 +305,15 @@ export function SettingsForm(p: Props) {
       </header>
 
       <div className="grid items-start gap-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-12">
-        <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto lg:sticky lg:top-8 lg:mx-0 lg:overflow-visible">
+        <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto lg:sticky lg:top-20 lg:mx-0 lg:overflow-visible">
           <ul className="flex gap-1 px-1 lg:flex-col lg:px-0">
-            {sections.map((s) => (
+            {SECTIONS.map((s) => (
               <li key={s.id}>
                 <a
                   href={`#${s.id}`}
+                  onClick={s.id === "model" ? () => modelRef.current && (modelRef.current.open = true) : undefined}
                   aria-current={active === s.id ? "location" : undefined}
-                  className={`block whitespace-nowrap rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${active === s.id ? "bg-wash font-medium text-ink" : "text-grey hover:bg-wash hover:text-ink"}`}
+                  className={`flex h-control items-center whitespace-nowrap rounded-md px-2.5 text-ui transition-colors ${active === s.id ? "bg-wash font-medium text-ink" : "text-grey hover:bg-wash hover:text-ink"}`}
                 >
                   {s.title}
                 </a>
@@ -268,19 +322,22 @@ export function SettingsForm(p: Props) {
           </ul>
         </nav>
 
-        <form action={formAction} className="min-w-0 space-y-10" noValidate>
+        <form
+          action={formAction}
+          onSubmit={() => {
+            submitted.current = Object.keys(SECTION_CHANGED).filter((id) => SECTION_CHANGED[id](v, baseline));
+          }}
+          className="min-w-0 max-w-[68rem] space-y-10"
+          noValidate
+        >
           {p.readOnlyNote}
-          <fieldset disabled={!p.canEdit || pending} className="grid min-w-0 items-start gap-10 2xl:grid-cols-2 2xl:gap-x-10">
+          <fieldset disabled={!p.canEdit || pending} className="grid min-w-0 items-start gap-10">
             <legend className="sr-only">Settings</legend>
 
             {/* General */}
-            <Section id="general" title="General">
-              <div className="px-4 py-4 sm:px-5">
-                <p id="mode-label" className="text-[13.5px] font-medium">
-                  Ranking order
-                </p>
-                <p className="mt-0.5 text-[12.5px] text-grey">Which PRs rise to the top of the queue.</p>
-                <div role="radiogroup" aria-labelledby="mode-label" className="mt-3 grid gap-2 sm:grid-cols-2">
+            <Section id="general" status={statusOf("general")} title="General" description="How Riffle orders each repository's open pull requests.">
+              <BlockRow id="mode" label="Ranking order" help="Which PRs rise to the top of the queue.">
+                <div role="radiogroup" aria-labelledby="mode-label" className="grid gap-2 sm:grid-cols-2">
                   {RANKING_MODES.map((m) => (
                     <RadioCard
                       key={m}
@@ -295,45 +352,47 @@ export function SettingsForm(p: Props) {
                   ))}
                 </div>
                 {v.mode !== savedMode && (
-                  <p className="mt-3 text-[12.5px] leading-5 text-warn" role="status">
+                  <p className="mt-3 text-ui leading-5 text-warn" role="status">
                     Switching restarts the bands: each repo needs {lastGood.current.minScored} PRs scored in the new order first.
                   </p>
                 )}
                 <details className="group mt-3">
-                  <summary className="inline-flex cursor-pointer select-none items-center gap-1 text-[12.5px] text-grey hover:text-ink">
+                  <summary className="inline-flex cursor-pointer select-none items-center gap-1 text-ui text-grey hover:text-ink">
                     <Chevron />
                     How it&apos;s computed
                   </summary>
-                  <dl className="mt-2 space-y-1.5 rounded-md bg-wash px-3 py-2.5 text-[12px] leading-5">
+                  <dl className="mt-2 space-y-1.5 rounded-md bg-wash px-3 py-2.5 text-xs leading-5">
                     {RANKING_MODES.map((m) => (
                       <div key={m} className="flex flex-col gap-x-3 sm:flex-row">
                         <dt className="shrink-0 text-grey sm:w-36">{MODE_TEXT[m].title}</dt>
-                        <dd className="font-mono text-[11.5px] text-nickel">{MODE_TEXT[m].formula}</dd>
+                        <dd className="font-mono text-xs text-nickel">{MODE_TEXT[m].formula}</dd>
                       </div>
                     ))}
                     <p className="pt-1 text-grey">Only the order changes. The model and its predictions are the same either way.</p>
                   </dl>
                 </details>
-              </div>
+              </BlockRow>
             </Section>
 
             {/* Bands */}
-            <Section id="bands" title="Bands" description={`Each PR is placed among its repo's PRs scored in the last ${RECENT_DAYS} days.`}>
+            <Section id="bands" status={statusOf("bands")} title="Bands" description={`Each PR is placed among its repo's PRs scored in the last ${RECENT_DAYS} days.`}>
               <Row
                 label={<BandLabel dot="bg-alert">Senior review</BandLabel>}
                 htmlFor="senior_top_pct"
                 help={`Top share of PRs, worth a senior reviewer first. Default ${asPct(DEFAULTS.seniorTop)}%.`}
                 error={errors.senior_top}
+                slider={<RangeSlider value={v.senior} onChange={(x) => set("senior", x)} min={0} max={50} step={0.5} />}
               >
-                <PercentField id="senior_top_pct" value={v.senior} onChange={(x) => set("senior", x)} error={errors.senior_top} />
+                <Stepper id="senior_top_pct" value={v.senior} onChange={(x) => set("senior", x)} min={0} max={100} step={0.5} unit="%" error={errors.senior_top} decimal />
               </Row>
               <Row
                 label={<BandLabel dot="bg-warn">Review first</BandLabel>}
                 htmlFor="review_top_pct"
                 help={`Top share reviewed before the rest, senior included. Default ${asPct(DEFAULTS.reviewTop)}%.`}
                 error={errors.review_top}
+                slider={<RangeSlider value={v.review} onChange={(x) => set("review", x)} min={0} max={50} step={0.5} />}
               >
-                <PercentField id="review_top_pct" value={v.review} onChange={(x) => set("review", x)} error={errors.review_top} />
+                <Stepper id="review_top_pct" value={v.review} onChange={(x) => set("review", x)} min={0} max={100} step={0.5} unit="%" error={errors.review_top} decimal />
               </Row>
               <Row
                 label="Minimum scored PRs"
@@ -341,7 +400,7 @@ export function SettingsForm(p: Props) {
                 help={`A repo's PRs stay Standard until it has this many. Default ${DEFAULTS.minScored}.`}
                 error={errors.min_scored}
               >
-                <NumberBox
+                <Stepper
                   id="min_scored"
                   value={v.minScored}
                   onChange={(x) => set("minScored", x)}
@@ -356,51 +415,92 @@ export function SettingsForm(p: Props) {
             </Section>
 
             {/* Repositories */}
-            <div className="min-w-0 2xl:col-start-2 2xl:row-span-3 2xl:row-start-1">
-              <ReposSection repos={p.repos} on={v.on} setOn={(on) => set("on", on)} plan={p.plan} error={errors.repos} githubUrl={p.githubUrl} />
+            <div className="min-w-0">
+              <ReposSection status={statusOf("repositories")} repos={p.repos} on={v.on} setOn={(on) => set("on", on)} plan={p.plan} error={errors.repos} reposUrl={p.reposUrl} />
             </div>
 
             {/* AI review */}
-            <Section id="ai-review" title="AI review">
+            <Section id="ai-review" status={statusOf("ai-review")} title="AI review" description="An optional written summary on PR pages. The ranking never uses it.">
               <Row label="Ask AI button on PR pages" htmlFor="ai_review" help="Off by default. An explanation is generated only when someone clicks; free test models may log prompts.">
                 <Switch id="ai_review" name="ai_review" checked={v.aiReview} onChange={(x) => set("aiReview", x)} describedBy="ai_review-hint" />
               </Row>
             </Section>
 
-            {/* Model (ADR 0039): status read-only, then the lifecycle and drift settings. */}
-            <div className="min-w-0 space-y-10 2xl:col-span-2">
-              {p.model && v.model && savedModel ? (
-                <>
-                  <ModelStatus
-                    global={p.model.global}
-                    repos={p.model.repos}
-                    saved={savedModel}
-                    repoModels={p.plan.repoModels}
-                    today={p.model.today}
-                    retrain={p.model.retrain}
-                    canRetrain={p.canEdit}
-                  />
+            {/* On GitHub */}
+            <Section id="on-github" status={statusOf("on-github")} title="On GitHub" description="The Riffle check run is always posted, neutral. The comment is optional.">
+              <input type="hidden" name="pr_comment_shown" value="1" />
+              <Row
+                label="Comment on pull requests"
+                htmlFor="pr_comment"
+                help="Off by default. One comment per PR with its band and a link here, edited in place. Never the score or the reasons."
+                error={errors.pr_comment}
+              >
+                <Switch id="pr_comment" name="pr_comment" checked={v.prComment} onChange={(x) => set("prComment", x)} describedBy="pr_comment-hint" />
+              </Row>
+              {/* Not disabled when off: disabled boxes are not posted, and the bands would be lost. */}
+              <fieldset className={`px-4 py-3.5 sm:px-5 ${v.prComment ? "" : "opacity-50"}`}>
+                <legend className="sr-only">Bands that get a comment</legend>
+                <p className="text-sm font-medium" aria-hidden>
+                  Bands that get a comment
+                </p>
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+                  {COMMENT_BANDS.map((b) => (
+                    <label key={b} className="flex items-center gap-2 text-ui">
+                      <input
+                        type="checkbox"
+                        name="pr_comment_band"
+                        value={b}
+                        checked={v.commentBands.includes(b)}
+                        onChange={(e) =>
+                          set(
+                            "commentBands",
+                            COMMENT_BANDS.filter((x) => (x === b ? e.target.checked : v.commentBands.includes(x))),
+                          )
+                        }
+                        className="size-3.5 accent-[var(--color-accent)]"
+                      />
+                      {COMMENT_BAND_LABEL[b]}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </Section>
+
+            {/* Model lifecycle: expert thresholds, collapsed. Its fields post even while closed. */}
+            <details ref={modelRef} id="model" className="group min-w-0 scroll-mt-8">
+              <summary className="flex cursor-pointer select-none items-center gap-2 rounded-md text-title font-semibold">
+                <Chevron />
+                Advanced: model lifecycle
+                {modelError ? <Tag tone="alert">has errors</Tag> : <StatusNote status={statusOf("model")} />}
+              </summary>
+              <p className="mt-1 text-ui text-grey">
+                Retraining, promotion, rollback and drift. Each repo&apos;s model and its health are on the{" "}
+                <Link href={p.reposUrl} className={LINK}>
+                  Repositories page
+                </Link>
+                .
+              </p>
+              <div className="mt-6 space-y-10">
+                {p.model && v.model ? (
                   <ModelSettingsSections v={v.model} set={setModel} errors={errors} repoModels={p.plan.repoModels} />
-                </>
-              ) : (
-                <Section id="model" title="Model">
-                  <p className="px-4 py-3.5 text-[12.5px] text-grey sm:px-5">
-                    The model status could not be loaded, so its settings are hidden and kept as they are. Try again in a minute.
+                ) : (
+                  <p className="text-ui text-grey">
+                    The model settings could not be loaded, so they are hidden and kept as they are. Try again in a minute.
                   </p>
-                </Section>
-              )}
-            </div>
+                )}
+              </div>
+            </details>
           </fieldset>
 
           {p.canEdit && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-[12.5px] text-grey">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-ui text-grey">
               <span>{savedLabel}</span>
               <button
                 type="button"
                 onClick={restoreDefaults}
                 disabled={pending || atDefaults}
                 title="Ranking, bands and model settings back to Riffle's defaults (not saved until you save)"
-                className="rounded-md px-2 py-1 font-medium text-nickel hover:bg-wash hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+                className={button("ghost", "sm")}
               >
                 Restore defaults
               </button>
@@ -409,7 +509,7 @@ export function SettingsForm(p: Props) {
 
           {p.canEdit && (dirty || pending) && (
             <div className="toast-in shadow-pop sticky bottom-4 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-raised/95 px-4 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-raised/85">
-              <p className="mr-auto flex items-center gap-2 text-[13px] text-nickel" aria-live="polite">
+              <p className="mr-auto flex items-center gap-2 text-ui text-nickel" aria-live="polite">
                 <span className="h-2 w-2 shrink-0 rounded-full bg-warn" aria-hidden />
                 {pending ? "Saving changes" : valid ? "Unsaved changes" : "Fix the highlighted values to save"}
               </p>
@@ -418,14 +518,14 @@ export function SettingsForm(p: Props) {
                   type="button"
                   onClick={() => setV(baseline)}
                   disabled={pending}
-                  className="rounded-md border bg-surface px-3 py-1.5 text-[13px] font-medium text-ink hover:border-nickel disabled:opacity-40"
+                  className={button("secondary")}
                 >
                   Discard
                 </button>
                 <button
                   type="submit"
                   disabled={!dirty || !valid || pending}
-                  className="inline-flex min-w-[7.5rem] items-center justify-center gap-2 rounded-md border border-ink bg-ink px-3.5 py-1.5 text-[13px] font-medium text-bg hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                  className={button("primary", "md", "min-w-[8.5em]")}
                 >
                   {pending && <Spinner />}
                   {pending ? "Saving…" : "Save changes"}
@@ -463,55 +563,6 @@ function useScrollSpy(ids: readonly string[]) {
   return active;
 }
 
-export function Section({ id, title, description, aside, children }: { id: string; title: string; description?: string; aside?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-8">
-      <div className="mb-3 flex items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h2 id={`${id}-title`} className="text-[15px] font-semibold">
-            {title}
-          </h2>
-          {description && <p className="mt-0.5 text-[12.5px] text-grey">{description}</p>}
-        </div>
-        {aside}
-      </div>
-      <div className="divide-y rounded-lg border bg-surface">{children}</div>
-    </section>
-  );
-}
-
-/** One setting: label and one help line on the left, the control on the right (stacked when narrow). */
-export function Row({
-  label,
-  htmlFor,
-  help,
-  error,
-  children,
-}: {
-  label: React.ReactNode;
-  htmlFor: string;
-  help: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="px-4 py-3.5 sm:px-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
-        <div className="min-w-0">
-          <label htmlFor={htmlFor} className="block cursor-pointer text-[13.5px] font-medium">
-            {label}
-          </label>
-          <p id={`${htmlFor}-hint`} className="mt-0.5 text-[12.5px] leading-5 text-grey">
-            {help}
-          </p>
-        </div>
-        <div className="shrink-0">{children}</div>
-      </div>
-      {error && <FieldError id={`${htmlFor}-error`}>{error}</FieldError>}
-    </div>
-  );
-}
-
 function BandLabel({ dot, children }: { dot: string; children: React.ReactNode }) {
   return (
     <span className="inline-flex items-center gap-2">
@@ -521,113 +572,12 @@ function BandLabel({ dot, children }: { dot: string; children: React.ReactNode }
   );
 }
 
-const inputClass = (bad: boolean, extra = "") =>
-  `tabular rounded-md border bg-bg px-2.5 py-1.5 text-[13.5px] text-ink shadow-[inset_0_1px_0_var(--rf-wash)] placeholder:text-grey hover:border-nickel focus-visible:border-transparent disabled:opacity-60 ${bad ? "border-alert" : ""} ${extra}`;
-
-function FieldError({ id, children }: { id: string; children: React.ReactNode }) {
-  return (
-    <p id={id} className="mt-2 text-[12.5px] text-alert sm:text-right">
-      {children}
-    </p>
-  );
-}
-
-/** A percentage: a slider for the glance (hidden from assistive tech) and the number input that is the value. */
-function PercentField({ id, value, onChange, error }: { id: string; value: string; onChange: (v: string) => void; error?: string }) {
-  const n = Number(value);
-  const clamped = Number.isFinite(n) ? Math.min(50, Math.max(0, n)) : 0;
-  return (
-    <div className="flex items-center gap-4">
-      <input
-        type="range"
-        min={0}
-        max={50}
-        step={0.5}
-        value={clamped}
-        onChange={(e) => onChange(e.target.value)}
-        aria-hidden
-        tabIndex={-1}
-        className="rf-range w-full min-w-0 sm:w-52"
-        style={{ "--p": `${(clamped / 50) * 100}%` } as React.CSSProperties}
-      />
-      <NumberBox id={id} value={value} onChange={onChange} min={0} max={100} step={0.5} unit="%" error={error} decimal />
-    </div>
-  );
-}
-
-/** A number in a field box: the input, its unit, and small steppers. The input is the value. */
-export function NumberBox({
-  id,
-  value,
-  onChange,
-  min,
-  max,
-  step,
-  unit,
-  error,
-  decimal,
-  decimals = 2,
-  wide,
-}: {
-  id: string;
-  value: string;
-  onChange: (v: string) => void;
-  min: number;
-  max: number;
-  step: number;
-  unit: string;
-  error?: string;
-  decimal?: boolean;
-  /** Decimal places the steppers round to. */
-  decimals?: number;
-  /** A wider input, for values like 100000 or 0.005. */
-  wide?: boolean;
-}) {
-  const bump = (d: number) => {
-    const n = Number(value);
-    const next = Math.min(max, Math.max(min, (Number.isFinite(n) ? n : min) + d));
-    const f = 10 ** decimals;
-    onChange(String(Math.round(next * f) / f));
-  };
-  const btn =
-    "flex h-full w-7 items-center justify-center text-grey transition-colors hover:bg-wash hover:text-ink disabled:pointer-events-none disabled:opacity-40";
-  return (
-    <div
-      className={`flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border bg-bg transition-colors focus-within:border-transparent focus-within:shadow-[0_0_0_2px_var(--rf-focus)] hover:border-nickel ${error ? "border-alert" : ""}`}
-    >
-      <button type="button" tabIndex={-1} aria-hidden onClick={() => bump(-step)} className={`${btn} border-r`}>
-        <svg viewBox="0 0 10 10" className="h-2.5 w-2.5"><path d="M2 5h6" stroke="currentColor" strokeWidth="1.5" /></svg>
-      </button>
-      <input
-        id={id}
-        name={id}
-        type="number"
-        inputMode={decimal ? "decimal" : "numeric"}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={!!error}
-        aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
-        className={`rf-num tabular ${wide ? "w-16" : "w-12"} bg-transparent px-1 text-right text-[13.5px] text-ink outline-none disabled:opacity-60`}
-      />
-      <span className="flex items-center pl-1 pr-2 text-[12.5px] text-grey" aria-hidden>
-        {unit}
-      </span>
-      <button type="button" tabIndex={-1} aria-hidden onClick={() => bump(step)} className={`${btn} border-l`}>
-        <svg viewBox="0 0 10 10" className="h-2.5 w-2.5"><path d="M2 5h6M5 2v6" stroke="currentColor" strokeWidth="1.5" /></svg>
-      </button>
-    </div>
-  );
-}
-
 /** The bands these settings would give the open PRs now, as one line. */
 function BandsPreview({ pv, minScored, changed }: { pv: ReturnType<typeof preview>; minScored: number; changed: boolean }) {
   const { counts, open } = pv;
   const unranked = counts.repo_disabled + counts.plan_limit;
   return (
-    <div className="rounded-b-lg bg-wash/60 px-4 py-3 text-[12.5px] leading-5 sm:px-5" aria-live="polite">
+    <div className="rounded-b-lg bg-wash/60 px-4 py-3 text-ui leading-5 sm:px-5" aria-live="polite">
       {open === 0 ? (
         <p className="text-grey">No open PRs with a prediction yet. The preview fills in as PRs are scored.</p>
       ) : (
@@ -670,112 +620,22 @@ function Count({ dot, n, label }: { dot: string; n: number; label: string }) {
   );
 }
 
-/** One choice of a radio group, as a card: a ring, a title with an optional tag, and one line. */
-export function RadioCard({
-  name,
-  value,
-  checked,
-  onChange,
-  title,
-  tag,
-  line,
-}: {
-  name: string;
-  value: string;
-  checked: boolean;
-  onChange: () => void;
-  title: string;
-  tag?: string;
-  line: string;
-}) {
-  return (
-    <label
-      className={`relative flex cursor-pointer items-start gap-3 rounded-md border px-3.5 py-3 transition-colors has-[:disabled]:cursor-default has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--rf-focus)] ${checked ? "border-accent bg-accent-wash shadow-[0_0_0_1px_var(--rf-accent)]" : "hover:border-nickel/60 hover:bg-wash"}`}
-    >
-      <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="sr-only" />
-      <span
-        aria-hidden
-        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors ${checked ? "border-accent" : "border-grey"}`}
-      >
-        {checked && <span className="h-2 w-2 rounded-full bg-accent" />}
-      </span>
-      <span className="min-w-0">
-        <span className="flex items-center gap-2">
-          <span className="text-[13.5px] font-medium">{title}</span>
-          {tag && <span className="text-[11.5px] text-grey">{tag}</span>}
-        </span>
-        <span className="mt-0.5 block text-[12.5px] leading-5 text-nickel">{line}</span>
-      </span>
-    </label>
-  );
-}
-
-export function Dot() {
-  return (
-    <span className="mx-1.5 text-grey/70" aria-hidden>
-      ·
-    </span>
-  );
-}
-
-export function Switch({
-  id,
-  name,
-  value,
-  checked,
-  onChange,
-  label,
-  describedBy,
-}: {
-  id: string;
-  name: string;
-  value?: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  /** An accessible name, when no <label> points at the switch. */
-  label?: string;
-  describedBy?: string;
-}) {
-  return (
-    <span className="relative inline-flex shrink-0">
-      <input
-        id={id}
-        name={name}
-        value={value ?? "on"}
-        type="checkbox"
-        role="switch"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        aria-label={label}
-        aria-describedby={describedBy}
-        className="peer absolute inset-0 z-10 cursor-pointer opacity-0 disabled:cursor-default"
-      />
-      <span
-        aria-hidden
-        className="block h-6 w-11 rounded-full bg-stroke shadow-[inset_0_1px_2px_rgba(0,0,0,0.15)] transition-colors duration-200 peer-hover:bg-nickel/40 peer-checked:bg-accent peer-checked:peer-hover:bg-accent/90 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--rf-focus)] peer-disabled:opacity-50"
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-transform duration-200 ease-out peer-checked:translate-x-5 motion-reduce:transition-none"
-      />
-    </span>
-  );
-}
-
 function ReposSection({
+  status,
   repos,
   on,
   setOn,
   plan,
   error,
-  githubUrl,
+  reposUrl,
 }: {
+  status: SectionStatus;
   repos: PreviewRepo[];
   on: Set<number>;
   setOn: (on: Set<number>) => void;
   plan: PlanInfo;
   error?: string;
-  githubUrl: string;
+  reposUrl: string;
 }) {
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
@@ -794,46 +654,42 @@ function ReposSection({
   return (
     <Section
       id="repositories"
+      status={status}
       title="Repositories"
       description="A repo turned off is still listed in the queue, without a rank or band."
       aside={
-        <a href={githubUrl} className="shrink-0 text-[12.5px] font-medium text-grey hover:text-ink hover:underline">
-          Manage access on GitHub
-        </a>
+        <Link href={reposUrl} className={button("ghost", "sm", "-mb-1")}>
+          <FolderGit2 className="size-3.5" aria-hidden />
+          Repositories page
+        </Link>
       }
     >
       {repos.length === 0 ? (
-        <p className="px-4 py-8 text-center text-[13px] text-grey">No repositories yet. Choose them on GitHub; they appear here within a minute.</p>
+        <p className="px-4 py-8 text-center text-ui text-grey">No repositories yet. Choose them on GitHub; they appear here within a minute.</p>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:px-4">
-            <div className="relative min-w-0 flex-1 basis-48">
-              <svg viewBox="0 0 16 16" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-grey" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-                <circle cx="7" cy="7" r="4.5" />
-                <path d="M10.5 10.5L14 14" strokeLinecap="round" />
-              </svg>
-              <input
-                type="search"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder={`Search ${repos.length} ${repos.length === 1 ? "repo" : "repos"}`}
-                aria-label="Search repositories"
-                className={inputClass(false, "h-8 w-full py-0 pl-8 text-[13px]")}
-              />
-            </div>
-            <span className="tabular text-[12.5px] text-grey" aria-live="polite">
+            <SearchField
+              className="flex-1 basis-48"
+              value={q}
+              onChange={setQ}
+              onClear={() => setQ("")}
+              placeholder={`Search ${repos.length} ${repos.length === 1 ? "repo" : "repos"}`}
+              label="Search repositories"
+            />
+            <span className="tabular text-xs text-grey" aria-live="polite">
               {onCount} of {repos.length} on
             </span>
-            <span className="inline-flex h-8 overflow-hidden rounded-md border bg-bg text-[12.5px] font-medium">
-              <button type="button" onClick={() => all(true)} className="px-3 text-nickel transition-colors hover:bg-wash hover:text-ink">
+            <span className={`${SEGMENTED} inline-flex`} role="group" aria-label="Turn many on or off">
+              <button type="button" onClick={() => all(true)} className={SEGMENT}>
                 {needle ? "Shown on" : "All on"}
               </button>
-              <button type="button" onClick={() => all(false)} className="border-l px-3 text-nickel transition-colors hover:bg-wash hover:text-ink">
+              <button type="button" onClick={() => all(false)} className={SEGMENT}>
                 {needle ? "Shown off" : "All off"}
               </button>
             </span>
           </div>
-          <div className="max-h-[24rem] overflow-y-auto overscroll-contain 2xl:max-h-[44rem]">
+          <div className="max-h-[24rem] overflow-y-auto overscroll-contain">
             <ul className="divide-y">
               {repos.map((r) => {
                 const isOn = on.has(r.repo_id);
@@ -841,16 +697,16 @@ function ReposSection({
                 return (
                   <li key={r.repo_id} hidden={!visible(r)} className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-wash/60 sm:px-4">
                     <input type="hidden" name="repo_shown" value={r.repo_id} />
-                    <label htmlFor={`repo-${r.repo_id}`} className={`min-w-0 flex-1 cursor-pointer truncate font-mono text-[12.5px] ${isOn ? "text-ink" : "text-grey"}`}>
+                    <label htmlFor={`repo-${r.repo_id}`} className={`min-w-0 flex-1 cursor-pointer truncate font-mono text-ui ${isOn ? "text-ink" : "text-grey"}`}>
                       {r.full_name}
                     </label>
                     {isOn && plan.maxRepos !== null && (
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-px text-[11.5px] ${inPlan ? "bg-accent-wash text-accent" : "bg-wash text-grey"}`}
+                      <Tag
+                        tone={inPlan ? "accent" : "muted"}
                         title={inPlan ? undefined : `The ${plan.label} plan ranks ${plan.maxRepos} repos: those ranked first, then the earliest added.`}
                       >
                         {inPlan ? "ranked" : `outside ${plan.label}'s ${plan.maxRepos}`}
-                      </span>
+                      </Tag>
                     )}
                     <Switch
                       id={`repo-${r.repo_id}`}
@@ -867,7 +723,7 @@ function ReposSection({
                   </li>
                 );
               })}
-              {shown.length === 0 && <li className="px-4 py-6 text-center text-[13px] text-grey">No repository matches &ldquo;{q}&rdquo;.</li>}
+              {shown.length === 0 && <li className="px-4 py-6 text-center text-ui text-grey">No repository matches &ldquo;{q}&rdquo;.</li>}
             </ul>
           </div>
           {error && (
@@ -887,16 +743,16 @@ function Toast({ toast, onClose }: { toast: SaveState | null; onClose: () => voi
       {toast && (
         <div
           key={toast.at}
-          className={`toast-in shadow-pop pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border border-l-2 bg-raised px-4 py-3 text-[13px] ${toast.status === "error" ? "border-l-alert" : "border-l-accent"}`}
+          className={`toast-in shadow-pop pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border bg-raised px-4 py-3 text-sm ${toast.status === "error" ? "border-alert/40" : ""}`}
         >
-          <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-bg ${toast.status === "error" ? "bg-alert" : "bg-accent"}`} aria-hidden>
-            {toast.status === "error" ? "!" : "✓"}
-          </span>
+          {toast.status === "error" ? (
+            <CircleAlert className="mt-0.5 size-4 text-alert" aria-hidden />
+          ) : (
+            <Check className="mt-0.5 size-4 text-accent" aria-hidden />
+          )}
           <p className="min-w-0 flex-1 leading-5 text-ink">{toast.message}</p>
-          <button type="button" onClick={onClose} className="-m-1 rounded p-1 text-grey hover:text-ink" aria-label="Dismiss">
-            <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-              <path d="M2 2l8 8M10 2l-8 8" strokeLinecap="round" />
-            </svg>
+          <button type="button" onClick={onClose} className="-m-1 flex size-6 items-center justify-center rounded text-grey hover:bg-wash hover:text-ink" aria-label="Dismiss">
+            <X className="size-3.5" aria-hidden />
           </button>
         </div>
       )}
@@ -910,8 +766,6 @@ function Spinner() {
 
 function Chevron() {
   return (
-    <svg viewBox="0 0 12 12" className="h-3 w-3 transition-transform group-open:rotate-90 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-      <path d="M4.5 2.5L8 6l-3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <ChevronRight className="size-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
   );
 }

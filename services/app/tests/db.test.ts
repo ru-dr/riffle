@@ -79,13 +79,15 @@ describe("dashboard queries", () => {
     }
   });
 
-  test("the queue takes the latest score per PR and leaves out PRs known to be closed", async () => {
+  test("the queue takes the latest score per PR and leaves out PRs closed since their latest score", async () => {
     const pool = new FakePool();
     await openQueue("48213", pool);
     const sql = pool.log.find((r) => r.text.includes("score_results"))!.text;
     expect(sql).toContain("DISTINCT ON (s.repo, s.pr_number)");
     expect(sql).toContain("ORDER BY s.repo, s.pr_number, s.scored_at DESC");
-    expect(sql).toContain('m."closed_at" IS NOT NULL');
+    expect(sql).toContain('m."closed_at" IS NOT NULL AND m."closed_at" >= latest.scored_at');
+    expect(sql).toContain("FROM outcome_prs o");
+    expect(sql).toContain("o.closed_at IS NOT NULL AND o.closed_at >= latest.scored_at");
   });
 
   test("overview reports a missing tenant row as null", async () => {

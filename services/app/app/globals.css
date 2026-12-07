@@ -1,10 +1,6 @@
 @import "tailwindcss";
 
-/* The marketing site's tokens (site/app/globals.css): ink on a warm off-white, hairline strokes,
-   one green accent; its dark palette when the system asks for dark. Flat and sharp, small radii.
-   The brand gradient (site/public/brand/lockup-gradient.svg) is kept for brand moments only: the
-   mark, the PR header's top rule, the rank tile. Data stays flat. Every colour below is a
-   variable, so the dark block only swaps values. */
+/* Tokens shared with the marketing site; every colour is a variable, so the dark block only swaps values. */
 @theme {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -36,6 +32,29 @@
   --color-brand-1: var(--rf-brand-1);
   --color-brand-2: var(--rf-brand-2);
   --color-brand-3: var(--rf-brand-3);
+  /* The Pro plan and AI features: the brand periwinkle, readable on both backgrounds. */
+  --color-pro: var(--rf-pro);
+  --color-pro-wash: var(--rf-pro-wash);
+
+  /* One type scale for the whole dashboard (replaces twelve arbitrary pixel sizes).
+     2xs: dense mono labels; xs: tags, table heads, meta; ui: controls, help text, secondary lines;
+     sm: body and table cells; title: section and card titles; display: the one big number. */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 12px;
+  --text-xs--line-height: 1.125rem;
+  --text-ui: 13px;
+  --text-ui--line-height: 1.25rem;
+  --text-sm: 14px;
+  --text-sm--line-height: 1.25rem;
+  --text-title: 15px;
+  --text-title--line-height: 1.375rem;
+  --text-display: 34px;
+  --text-display--line-height: 1;
+
+  /* Control heights: every button, field, select and segmented control is one of these. */
+  --spacing-control-sm: 1.75rem;
+  --spacing-control: 2rem;
 }
 
 :root {
@@ -66,6 +85,9 @@
   --rf-brand-2: #758bfd;
   --rf-brand-3: #aeb8fe;
   --rf-focus: #758bfd;
+  --rf-pro: #3f4fcf;
+  --rf-pro-wash: rgba(117, 139, 253, 0.16);
+  --rf-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f6877' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 
@@ -99,6 +121,9 @@
     --rf-brand-2: #758bfd;
     --rf-brand-3: #aeb8fe;
     --rf-focus: #aeb8fe;
+    --rf-pro: #aeb8fe;
+    --rf-pro-wash: rgba(117, 139, 253, 0.2);
+    --rf-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a1a8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     color-scheme: dark;
   }
 }
@@ -126,17 +151,7 @@ body {
   border-radius: 4px;
 }
 
-/* Brand moments: a gradient rule, gradient text and a gradient-ringed tile. */
-.brand-rule {
-  background: linear-gradient(90deg, var(--rf-brand-1), var(--rf-brand-2) 50%, var(--rf-brand-3));
-}
-.brand-text {
-  /* Two stops only: the pale third stop is below 3:1 on the light background. */
-  background: linear-gradient(100deg, var(--rf-brand-1), var(--rf-brand-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
+/* Brand moment: a gradient-ringed tile (the PR rank and the plain-words summary). */
 .brand-ring {
   border: 1px solid transparent;
   background:
@@ -144,12 +159,10 @@ body {
     linear-gradient(120deg, var(--rf-brand-1), var(--rf-brand-2) 55%, var(--rf-brand-3)) border-box;
 }
 
-/* The site's small mono label (the "Docs" tag next to its logo). */
-.eyebrow {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+/* Lucide icons: one stroke width everywhere, whatever their size. */
+svg.lucide {
+  stroke-width: 1.75;
+  flex-shrink: 0;
 }
 
 .tabular {
@@ -236,8 +249,7 @@ summary::-webkit-details-marker {
   }
 }
 
-/* Settings controls (components/settings): a slider whose track fills to the value (--p, 0 to 100%),
-   with a round thumb that grows on hover and shows the focus ring from the keyboard. */
+/* A slider whose track fills to the value (--p, 0 to 100%). */
 .rf-range {
   -webkit-appearance: none;
   appearance: none;

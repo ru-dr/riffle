@@ -70,7 +70,8 @@ short summary and review checklist. See [Explanations](/docs/concepts/explanatio
 
 Posts one check run named Riffle on each PR's head commit, always neutral,
 showing the band only (ADR 0020). An unranked PR gets a neutral check that
-says why. See [GitHub App](/docs/integrations/github).
+says why. Optionally (off by default) it also keeps one comment on the PR
+with the band and a dashboard link. See [GitHub App](/docs/integrations/github).
 
 ## app
 

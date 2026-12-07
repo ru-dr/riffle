@@ -23,6 +23,8 @@ configMapGenerator:
       - ../../../db/migrations/20261208000001_model_lifecycle.sql
       - ../../../db/migrations/20261211000001_repo_backfills.sql
       - ../../../db/migrations/20261212000001_retrain_requests.sql
+      - ../../../db/migrations/20261213000001_repo_settings.sql
+      - ../../../db/migrations/20261214000001_queue_changed_notify.sql
   - name: db-grants
     files:
       - grants.sql

@@ -9,8 +9,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client, Pool } from "pg";
 import { withTenant, type Connector } from "../lib/db";
-import { openQueue, overview, prHistory, tenantPlan } from "../lib/queries";
+import { openQueue, overview, prHistory, queueChangesSince, tenantPlan } from "../lib/queries";
+import { parseQueueEvent, QUEUE_CHANNEL } from "../lib/live";
 import { applyEvent, type InstallationEvent } from "../worker/installations";
+import { storeFile } from "../worker/config-files";
+import { readConfigFiles } from "../lib/config-files";
 import { readSettingsPage, writeSettings } from "../lib/settings";
 import { toOrgConfig, type SettingsInput } from "../lib/settings-model";
 import { MODEL_DEFAULTS } from "../lib/model-settings";
@@ -70,6 +73,30 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect(o.scores).toBe(0);
   });
 
+  test("riffle.yml files: stored as the tenant, an invalid one keeps the last valid, 404 clears", async () => {
+    const valid = { status: "found" as const, text: 'schema_version: "5.2"\nranking: { mode: risk_first }\n', sha: "s1" };
+    expect(await storeFile("48213", "acme-corp/web", valid, db)).toBe("stored");
+    expect(await storeFile("48213", "acme-corp/.github", { ...valid, sha: "s0" }, db)).toBe("stored");
+    expect(await storeFile("48213", "acme-corp/web", { status: "found", text: "ranking: [", sha: "s2" }, db)).toBe("invalid");
+    let files = await readConfigFiles("48213", db);
+    expect(files.map((f) => [f.full_name, f.scope, f.in_force, f.error !== null])).toEqual([
+      ["acme-corp/.github", "org", true, false],
+      ["acme-corp/web", "repo", true, true],
+    ]);
+    const { rows } = await admin.query("SELECT config, file_sha FROM repo_settings WHERE full_name = 'acme-corp/web'");
+    expect(rows[0]).toEqual({ config: { schema_version: "5.2", ranking: { mode: "risk_first" } }, file_sha: "s2" });
+    expect(await readConfigFiles("99", db)).toEqual([]);
+    // A renamed account replaces the org row; an unregistered tenant stores nothing.
+    expect(await storeFile("48213", "acme-renamed/.github", valid, db)).toBe("stored");
+    expect((await readConfigFiles("48213", db)).filter((f) => f.scope === "org").map((f) => f.full_name)).toEqual(["acme-renamed/.github"]);
+    await storeFile("77", "ghost/web", valid, db);
+    expect((await admin.query("SELECT count(*)::int AS n FROM repo_settings WHERE tenant_id = '77'")).rows[0].n).toBe(0);
+    expect(await storeFile("48213", "acme-corp/web", { status: "missing", why: "404" }, db)).toBe("cleared");
+    files = await readConfigFiles("48213", db);
+    expect(files.map((f) => f.full_name)).toEqual(["acme-renamed/.github"]);
+    await admin.query("DELETE FROM repo_settings");
+  });
+
   test("the queue: latest score per PR, own tenant only, closed PRs left out", async () => {
     const row = (d: string, tenant: string, pr: number, at: string, rank: number | null) =>
       admin.query(
@@ -87,13 +114,21 @@ describe.skipIf(!URL_)("on Postgres", () => {
     await row("s3", "48213", 2, ago(2), null); // unranked, still shown
     await row("s4", "48213", 3, ago(2), 0.5); // closed below
     await row("s5", "99", 1, ago(1), 0.9); // another tenant
+    await row("s6", "48213", 4, ago(2), 0.4); // closed below, seen only by the labeler so far
+    await row("s7", "48213", 5, ago(1), 0.6); // closed, then reopened and ranked again: stays
     await admin.query(
       `INSERT INTO mined_prs ("tenant_id", "repo", "pr_number", "closed_at") VALUES ('48213', 'acme-corp/web', 3, now())`,
+    );
+    await admin.query(
+      `INSERT INTO outcome_prs (tenant_id, repo, pr_number, closed_at) VALUES
+         ('48213', 'acme-corp/web', 4, now()), ('48213', 'acme-corp/web', 5, $1)`,
+      [ago(5)],
     );
     const q = await openQueue("48213", db);
     expect(q.map((s) => [s.pr_number, s.delivery_id]).sort()).toEqual([
       [1, "s2"],
       [2, "s3"],
+      [5, "s7"],
     ]);
     expect((await prHistory("48213", "acme-corp/web", 1, db)).map((s) => s.delivery_id)).toEqual(["s2", "s1"]);
     expect(await prHistory("48213", "other/web", 1, db)).toEqual([]);
@@ -397,6 +432,42 @@ describe.skipIf(!URL_)("on Postgres", () => {
     } finally {
       await trainer.end();
       await admin.query("DROP OWNED BY trainer_test; DROP ROLE IF EXISTS trainer_test");
+    }
+  });
+  test("queue writes notify queue_changed with ids only; the count since a moment follows them", async () => {
+    const listener = new Client({ connectionString: URL_ });
+    await listener.connect();
+    const got: string[] = [];
+    listener.on("notification", (m) => {
+      if (m.channel === QUEUE_CHANNEL && m.payload) got.push(m.payload);
+    });
+    await listener.query(`LISTEN ${QUEUE_CHANNEL}`);
+    const [{ now: since }] = (await admin.query("SELECT clock_timestamp() AS now")).rows as { now: Date }[];
+    const score = (delivery: string) =>
+      withTenant("48213", (q) =>
+        q(
+          `INSERT INTO score_results (delivery_id, tenant_id, repo, pr_number, head_sha, unranked_reason, scored_at)
+           VALUES ($1, '48213', 'acme-corp/web', 900, $2, 'no_model', now())`,
+          [delivery, "c".repeat(40)],
+        ), { connector: db });
+    try {
+      // A closed PR the queue never showed (a backfill of old outcomes) says nothing.
+      await withTenant("48213", (q) => q(`INSERT INTO outcome_prs (tenant_id, repo, pr_number, closed_at) VALUES ('48213', 'acme-corp/web', 901, now())`), { connector: db });
+      await score("live-1");
+      await score("live-2");
+      await withTenant("48213", (q) => q(`INSERT INTO outcome_prs (tenant_id, repo, pr_number, closed_at) VALUES ('48213', 'acme-corp/web', 900, now())`), { connector: db });
+      await withTenant("48213", (q) => q(`UPDATE outcome_prs SET title = 'x' WHERE tenant_id = '48213' AND pr_number = 900`), { connector: db });
+      await new Promise((r) => setTimeout(r, 200));
+      expect(got.map((p) => JSON.parse(p))).toEqual([
+        { tenant: "48213", repo: "acme-corp/web", pr: 900, kind: "opened" },
+        { tenant: "48213", repo: "acme-corp/web", pr: 900, kind: "scored" },
+        { tenant: "48213", repo: "acme-corp/web", pr: 900, kind: "closed" },
+      ]); // the title update says nothing: only closed_at becoming set does
+      for (const p of got) expect(parseQueueEvent(p)).not.toBeNull();
+      expect(await queueChangesSince("48213", since, db)).toBe(1);
+      expect(await queueChangesSince("99", since, db)).toBe(0);
+    } finally {
+      await listener.end();
     }
   });
 });

@@ -3,3 +3,4 @@ cryptography==50.0.2
 google-cloud-pubsub==2.44.0
 prometheus-client==0.26.0
 jsonschema==4.23.0
+psycopg[binary]==3.3.9   # reads the tenant's PR comment setting

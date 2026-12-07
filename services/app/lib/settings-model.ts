@@ -7,7 +7,7 @@
 // tests/settings.test.ts fails if they drift apart. The scorer applies the same values
 // (services/scorer/scorer/settings.py, ranking.py).
 
-export const ORG_CONFIG_VERSION = "5.2";
+export const ORG_CONFIG_VERSION = "5.3";
 
 export type RankingMode = "merge_first" | "risk_first";
 export const RANKING_MODES: RankingMode[] = ["merge_first", "risk_first"];
@@ -101,17 +101,44 @@ const inFraction = (v: unknown) => (typeof v === "number" && v >= 0 && v <= 1 ? 
 const inMinScored = (v: unknown) =>
   typeof v === "number" && Number.isInteger(v) && v >= BOUNDS.minScored.min && v <= BOUNDS.minScored.max ? v : undefined;
 
+// ---- the PR comment (org_config pr_output; posted by app-github, band only)
+
+export type CommentBand = "senior_recommended" | "review_first" | "standard";
+export const COMMENT_BANDS: CommentBand[] = ["senior_recommended", "review_first", "standard"];
+
+export interface PrComment {
+  enabled: boolean;
+  bands: CommentBand[];
+}
+
+export const PR_COMMENT_DEFAULTS: PrComment = { enabled: false, bands: ["review_first", "senior_recommended"] };
+
+/** pr_output of a stored document; anything missing or invalid is its default (as app-github reads it). */
+export function prCommentFrom(doc: unknown): PrComment {
+  const out = isPlainObject(doc) && isPlainObject(doc.pr_output) ? doc.pr_output : {};
+  const bands = out.bands_with_comment;
+  const valid = Array.isArray(bands) && bands.every((b) => COMMENT_BANDS.includes(b as CommentBand));
+  return {
+    enabled: out.post_comment === true && (valid || bands === undefined),
+    bands: valid ? COMMENT_BANDS.filter((b) => (bands as unknown[]).includes(b)) : PR_COMMENT_DEFAULTS.bands,
+  };
+}
+
+export const toPrOutputPatch = (c: PrComment) => ({ pr_output: { post_comment: c.enabled, bands_with_comment: c.bands } });
+
 /** What the form sends. */
 export interface SettingsInput {
   settings: RankingSettings;
   aiReview: boolean;
+  /** Absent when the form had no comment section: then the stored pr_output is kept. */
+  prComment?: PrComment;
   /** Repository ids the form listed; only these change. */
   reposShown: number[];
   /** Of those, the ones left on. */
   reposOn: number[];
 }
 
-export type FieldErrors = Partial<Record<"mode" | "senior_top" | "review_top" | "min_scored" | "repos", string>>;
+export type FieldErrors = Partial<Record<"mode" | "senior_top" | "review_top" | "min_scored" | "repos" | "pr_comment", string>>;
 
 const MAX_REPOS = 5000;
 
@@ -146,12 +173,22 @@ export function parseForm(form: Pick<FormData, "get" | "getAll">): { ok: true; v
     reposOn.some((n) => !reposShown.includes(n))
   )
     errors.repos = "The repository list could not be read. Reload the page and try again.";
+  let prComment: PrComment | undefined;
+  if (form.get("pr_comment_shown") !== null) {
+    const raw = form.getAll("pr_comment_band").map(String);
+    const enabled = form.get("pr_comment") === "on";
+    if (raw.some((b) => !COMMENT_BANDS.includes(b as CommentBand)))
+      errors.pr_comment = "The band list could not be read. Reload the page and try again.";
+    else if (enabled && raw.length === 0) errors.pr_comment = "Choose at least one band, or turn comments off.";
+    prComment = { enabled, bands: COMMENT_BANDS.filter((b) => raw.includes(b)) };
+  }
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
     ok: true,
     value: {
       settings: { mode: mode as RankingMode, seniorTop, reviewTop, minScored },
       aiReview: form.get("ai_review") === "on",
+      ...(prComment ? { prComment } : {}),
       reposShown: [...new Set(reposShown)],
       reposOn: [...new Set(reposOn)],
     },

@@ -13,6 +13,9 @@ import {
   mergeOrgConfig,
   ORG_CONFIG_VERSION,
   parseForm,
+  prCommentFrom,
+  PR_COMMENT_DEFAULTS,
+  COMMENT_BANDS,
   preview,
   rankScore,
   RANKING_MODES,
@@ -68,6 +71,58 @@ function form(fields: Record<string, string | string[]>) {
 }
 
 const OK = { mode: "merge_first", senior_top_pct: "5", review_top_pct: "20", min_scored: "20" };
+
+describe("the PR comment setting (pr_output)", () => {
+  const po = SCHEMA.properties.pr_output.properties;
+  test("defaults match the schema: off, review first and senior", () => {
+    expect(PR_COMMENT_DEFAULTS.enabled).toBe(po.post_comment.default);
+    expect([...PR_COMMENT_DEFAULTS.bands].sort()).toEqual([...po.bands_with_comment.default].sort());
+    expect([...COMMENT_BANDS].sort()).toEqual([...SCHEMA.$defs.band.enum].sort());
+  });
+
+  test("read from the stored document, off when missing or invalid", () => {
+    expect(prCommentFrom(null)).toEqual(PR_COMMENT_DEFAULTS);
+    expect(prCommentFrom({ pr_output: { post_comment: true } })).toEqual({ enabled: true, bands: PR_COMMENT_DEFAULTS.bands });
+    expect(prCommentFrom({ pr_output: { post_comment: true, bands_with_comment: ["standard"] } })).toEqual({ enabled: true, bands: ["standard"] });
+    expect(prCommentFrom({ pr_output: { post_comment: true, bands_with_comment: ["nope"] } }).enabled).toBe(false);
+    expect(prCommentFrom({ pr_output: { post_comment: "yes" } }).enabled).toBe(false);
+  });
+
+  test("parsed only when the form showed the section", () => {
+    const none = parseForm(form(OK));
+    expect(none.ok && none.value.prComment).toBeUndefined();
+    const on = parseForm(form({ ...OK, pr_comment_shown: "1", pr_comment: "on", pr_comment_band: ["standard", "senior_recommended"] }));
+    expect(on.ok && on.value.prComment).toEqual({ enabled: true, bands: ["senior_recommended", "standard"] });
+    const off = parseForm(form({ ...OK, pr_comment_shown: "1", pr_comment_band: ["review_first"] }));
+    expect(off.ok && off.value.prComment).toEqual({ enabled: false, bands: ["review_first"] });
+  });
+
+  test.each([
+    [{ pr_comment_shown: "1", pr_comment: "on" }],
+    [{ pr_comment_shown: "1", pr_comment_band: ["nope"] }],
+  ] as [Record<string, string | string[]>][])("%p is refused", (bad) => {
+    const r = parseForm(form({ ...OK, ...bad }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(Object.keys(r.errors)).toContain("pr_comment");
+  });
+
+  test("a save writes pr_output and keeps the other keys; without the section it is left alone", async () => {
+    const stored = { pr_output: { collapse: false, post_comment: true, bands_with_comment: ["standard"] } };
+    const pool = (doc: unknown) =>
+      new FakePool((t) =>
+        t.includes("FROM tenants") ? [{ "?column?": 1 }] : t.includes("SELECT config, rules FROM tenant_settings") ? [{ config: doc, rules: null }] : [],
+      );
+    const base = { settings: DEFAULTS, aiReview: false, reposShown: [], reposOn: [] };
+    const p1 = pool(stored);
+    await writeSettings("48213", { ...base, prComment: { enabled: false, bands: ["review_first"] } }, "octocat", p1);
+    const w1 = JSON.parse(p1.log.find((r) => r.text.includes("INSERT INTO tenant_settings"))!.values?.[1] as string);
+    expect(w1.pr_output).toEqual({ collapse: false, post_comment: false, bands_with_comment: ["review_first"] });
+    const p2 = pool(stored);
+    await writeSettings("48213", base, "octocat", p2);
+    const w2 = JSON.parse(p2.log.find((r) => r.text.includes("INSERT INTO tenant_settings"))!.values?.[1] as string);
+    expect(w2.pr_output).toEqual(stored.pr_output);
+  });
+});
 
 describe("the form is checked on the server", () => {
   test("a valid form becomes settings; percents become fractions", () => {
@@ -278,6 +333,7 @@ describe("saving", () => {
       registered: false,
       stored: { settings: DEFAULTS, saved: false, updated_at: null, updated_by: null },
       aiReview: false,
+      prComment: PR_COMMENT_DEFAULTS,
       repos: [],
       prs: [],
     });
