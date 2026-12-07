@@ -5,7 +5,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client, Pool } from "pg";
 import { withTenant, type Connector } from "../lib/db";
-import { openQueue, overview, prHistory, tenantPlan } from "../lib/queries";
+import { openQueue, overview, prHistory, queueChangesSince, tenantPlan } from "../lib/queries";
+import { parseQueueEvent, QUEUE_CHANNEL } from "../lib/live";
 import { applyEvent, type InstallationEvent } from "../worker/installations";
 import { storeFile } from "../worker/config-files";
 import { readConfigFiles } from "../lib/config-files";
@@ -427,6 +428,42 @@ describe.skipIf(!URL_)("on Postgres", () => {
     } finally {
       await trainer.end();
       await admin.query("DROP OWNED BY trainer_test; DROP ROLE IF EXISTS trainer_test");
+    }
+  });
+  test("queue writes notify queue_changed with ids only; the count since a moment follows them", async () => {
+    const listener = new Client({ connectionString: URL_ });
+    await listener.connect();
+    const got: string[] = [];
+    listener.on("notification", (m) => {
+      if (m.channel === QUEUE_CHANNEL && m.payload) got.push(m.payload);
+    });
+    await listener.query(`LISTEN ${QUEUE_CHANNEL}`);
+    const [{ now: since }] = (await admin.query("SELECT clock_timestamp() AS now")).rows as { now: Date }[];
+    const score = (delivery: string) =>
+      withTenant("48213", (q) =>
+        q(
+          `INSERT INTO score_results (delivery_id, tenant_id, repo, pr_number, head_sha, unranked_reason, scored_at)
+           VALUES ($1, '48213', 'acme-corp/web', 900, $2, 'no_model', now())`,
+          [delivery, "c".repeat(40)],
+        ), { connector: db });
+    try {
+      // A closed PR the queue never showed (a backfill of old outcomes) says nothing.
+      await withTenant("48213", (q) => q(`INSERT INTO outcome_prs (tenant_id, repo, pr_number, closed_at) VALUES ('48213', 'acme-corp/web', 901, now())`), { connector: db });
+      await score("live-1");
+      await score("live-2");
+      await withTenant("48213", (q) => q(`INSERT INTO outcome_prs (tenant_id, repo, pr_number, closed_at) VALUES ('48213', 'acme-corp/web', 900, now())`), { connector: db });
+      await withTenant("48213", (q) => q(`UPDATE outcome_prs SET title = 'x' WHERE tenant_id = '48213' AND pr_number = 900`), { connector: db });
+      await new Promise((r) => setTimeout(r, 200));
+      expect(got.map((p) => JSON.parse(p))).toEqual([
+        { tenant: "48213", repo: "acme-corp/web", pr: 900, kind: "opened" },
+        { tenant: "48213", repo: "acme-corp/web", pr: 900, kind: "scored" },
+        { tenant: "48213", repo: "acme-corp/web", pr: 900, kind: "closed" },
+      ]); // the title update says nothing: only closed_at becoming set does
+      for (const p of got) expect(parseQueueEvent(p)).not.toBeNull();
+      expect(await queueChangesSince("48213", since, db)).toBe(1);
+      expect(await queueChangesSince("99", since, db)).toBe(0);
+    } finally {
+      await listener.end();
     }
   });
 });

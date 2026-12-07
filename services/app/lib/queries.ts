@@ -253,3 +253,30 @@ export function bandPeers(
 function normalise(r: Score): Score {
   return { ...r, pr_number: Number(r.pr_number), scored_at: new Date(r.scored_at) };
 }
+
+/**
+ * How many pull requests changed in the queue since a moment: scored (first time or again) or closed. The live
+ * queue's polling fallback asks this every minute; it reads ids and times only.
+ */
+export function queueChangesSince(tenantId: string, since: Date, connector?: Connector): Promise<number> {
+  return withTenant(
+    tenantId,
+    async (q) => {
+      const [r] = await q<{ n: string }>(
+        `SELECT count(*) AS n FROM (
+           SELECT repo, pr_number FROM score_results WHERE tenant_id = $1 AND scored_at > $2
+           UNION
+           (SELECT repo, pr_number FROM outcome_prs WHERE tenant_id = $1 AND closed_at > $2
+            UNION
+            SELECT "repo", "pr_number" FROM mined_prs WHERE "tenant_id" = $1 AND "closed_at" > $2)
+           INTERSECT
+           SELECT repo, pr_number FROM score_results
+            WHERE tenant_id = $1 AND scored_at > now() - make_interval(days => $3)
+         ) changed`,
+        [tenantId, since, QUEUE_DAYS],
+      );
+      return Number(r?.n ?? 0);
+    },
+    { readOnly: true, connector },
+  );
+}
