@@ -424,7 +424,7 @@ How the app behaves. Settings never change what the model sees or learns; those 
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
-| `mode` | `active`, `shadow`, `off` | `"active"` |  | shadow scores, learns and logs but posts nothing |
+| `mode` | `active`, `shadow`, `off` | `"active"` |  | active: ranks and posts to GitHub. shadow scores, learns and logs but posts nothing: the check run and comment are skipped, the dashboard still shows every rank. off: PRs are stored unranked (unranked_reason mode_off), still listed, and nothing is posted. Never a model input |
 
 ### `organization`
 
@@ -1478,7 +1478,7 @@ What the pr-miner publishes on the pr-features topic (riffle-<environment>-pr-fe
 
 ## Score log row (`score_log.schema.json`)
 
-**Version:** 1.2
+**Version:** 1.3
 
 One row per score the scorer writes, with the features it saw: published on score-log after the result is committed, batched into Parquet per tenant and day by the score-log writer, never rewritten. Training reads it beside the miner's rows; a row is used only with the miner version it records.
 
@@ -1496,7 +1496,7 @@ One row per score the scorer writes, with the features it saw: published on scor
 | `rank_score` | number or null 0–1 |  |  | The number the queue is sorted by, from the repo's ranking mode; null when unranked |
 | `rank_band` | `senior_recommended`, `review_first`, `standard`, `None` |  |  | Band from the repo's rank_bands; null when unranked |
 | `layer_weight` | number 0–1 |  |  | The repo layer's share of the score; 0 while no repo layer is served |
-| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open) |
+| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `mode_off`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open). mode_off: the tenant's org_config mode is off |
 | `p_lands_clean` | number or null 0–1 |  |  | Chance the PR is merged without rework |
 | `p_lands_after_rework` | number or null 0–1 |  |  | Chance the PR is merged after rework |
 | `p_goes_nowhere` | number or null 0–1 |  |  | Chance the PR is never merged |
@@ -1504,7 +1504,7 @@ One row per score the scorer writes, with the features it saw: published on scor
 
 ## Score result (`score_result.schema.json`)
 
-**Version:** 1.2
+**Version:** 1.3
 
 What the scorer publishes on score-results after writing it to Postgres, and the app consumes: one PR's predicted outcome, its rank and band, and the versions that made them. A PR is either ranked (rank_score, rank_band and model_version set, unranked_reason null) or unranked with a reason and still shown. The feature vector is not carried here; it is in the score log.
 
@@ -1535,6 +1535,7 @@ What the scorer publishes on score-results after writing it to Postgres, and the
 | `model_version` | string or null |  |  | The registered model version and variant used, pinned for this request (e.g. riffle-outcome-setup-g/7/new_repos); null when no model was available |
 | `miner_version` | string or null |  |  | Version of the miner that made the features |
 | `layer_weight` | number 0–1 |  |  | The repo layer's share of the score; 0 while no repo layer is served |
-| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open) |
+| `unranked_reason` | `model_unavailable`, `not_outside_contributor`, `scoring_failed`, `invalid_input`, `plan_limit`, `repo_disabled`, `mode_off`, `None` |  |  | Why the PR has no rank; null when ranked. An unranked PR is still shown (fail open). mode_off: the tenant's org_config mode is off |
 | `scored_at` | string (date-time) |  |  | When the result was written, RFC 3339 in UTC |
+| `mode` | `active`, `shadow`, `off` |  |  | The tenant's org_config mode when this result was published. shadow and off: the app posts nothing to GitHub (no check run, no comment); the result is stored and shown on the dashboard as usual. Optional: absent (older scorers) means active |
 | `explanation` | string or null |  |  | One sentence from the explainer; null when it was slow, down or off. The rank is valid either way |

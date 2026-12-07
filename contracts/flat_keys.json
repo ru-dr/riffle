@@ -5681,6 +5681,11 @@
         "string"
       ]
     },
+    "/mode": {
+      "type": [
+        "string"
+      ]
+    },
     "/explanation": {
       "type": [
         "null",

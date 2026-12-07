@@ -30,7 +30,7 @@
         "off"
       ],
       "default": "active",
-      "description": "shadow scores, learns and logs but posts nothing"
+      "description": "active: ranks and posts to GitHub. shadow scores, learns and logs but posts nothing: the check run and comment are skipped, the dashboard still shows every rank. off: PRs are stored unranked (unranked_reason mode_off), still listed, and nothing is posted. Never a model input"
     },
     "organization": {
       "type": "object",
