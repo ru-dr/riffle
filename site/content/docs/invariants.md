@@ -50,7 +50,10 @@ written only when someone asks. `explanation` on a score stays null.
 **Nothing leaves by default.** The LLM has three switches; the two that
 allow sending anything (`LLM_ENABLED` and the installation's opt-in) are off
 by default. The
-pr-miner publishes only the row, never a diff. The score log is encrypted with
+pr-miner publishes only the row, never a diff. External enrichment (diffs to an
+LLM, dependency changes to OSV.dev) runs only for an account whose owner turned
+it on, and a failed call never blocks scoring: the git-only model scores that
+PR. The score log is encrypted with
 each tenant's own key.
 
 **Nothing is merged or hidden.** The check run's conclusion is always
