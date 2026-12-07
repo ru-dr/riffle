@@ -60,3 +60,8 @@ site/assets/fonts/
 # Docs content compiled by site/scripts/build-docs.mjs on every dev/build.
 site/components/docs/content.generated.ts
 /out/
+
+# Local agent tooling state; never committed.
+.agents/
+.claude/
+.rules
