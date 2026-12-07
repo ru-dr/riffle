@@ -27,8 +27,11 @@ spec:
           readinessPath: /readyz
           livenessPath: /healthz
         secrets: true
+        cloudSql:
+          enabled: true # reads pr_output from tenant_settings for the optional PR comment
         env:
           GITHUB_APP_ID: '__GITHUB_APP_ID__'
+          DASHBOARD_URL: __APP_BASE_URL__
           WORKERS: '4'
         resources:
           requests:

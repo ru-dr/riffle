@@ -7,7 +7,10 @@ import {
   DEFAULTS,
   fromOrgConfig,
   mergeOrgConfig,
+  prCommentFrom,
   RECENT_DAYS,
+  toPrOutputPatch,
+  type PrComment,
   type PreviewPr,
   type PreviewRepo,
   type RankingSettings,
@@ -27,6 +30,7 @@ export interface SettingsPage {
   registered: boolean;
   stored: StoredSettings;
   aiReview: boolean;
+  prComment: PrComment;
   repos: PreviewRepo[];
   prs: PreviewPr[];
 }
@@ -96,6 +100,7 @@ export function readSettingsPage(tenantId: string, connector?: Connector): Promi
         registered: !!tenant,
         stored: toStored(row),
         aiReview: !!tenant?.ai_review,
+        prComment: prCommentFrom(row?.config),
         repos: repos.map((r) => ({
           repo_id: Number(r.repo_id),
           full_name: r.full_name,
@@ -136,7 +141,11 @@ export function writeSettings(
         "SELECT config, rules FROM tenant_settings WHERE tenant_id = $1 FOR UPDATE",
         [tenantId],
       );
-      const config = mergeOrgConfig(stored?.config, input.settings, input.model?.drift ? toDriftPatch(input.model.drift) : undefined);
+      const extra = {
+        ...(input.model?.drift ? toDriftPatch(input.model.drift) : {}),
+        ...(input.prComment ? toPrOutputPatch(input.prComment) : {}),
+      };
+      const config = mergeOrgConfig(stored?.config, input.settings, Object.keys(extra).length ? extra : undefined);
       const rules = input.model?.lifecycle ? mergeOrgRules(stored?.rules, input.model.lifecycle) : (stored?.rules ?? null);
       await q(
         `INSERT INTO tenant_settings (tenant_id, config, rules, updated_at, updated_by) VALUES ($1, $2::jsonb, $3::jsonb, now(), $4)

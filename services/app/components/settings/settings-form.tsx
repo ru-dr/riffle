@@ -18,6 +18,7 @@ import {
 import {
   asPct,
   BOUNDS,
+  COMMENT_BANDS,
   DEFAULTS,
   MODE_TEXT,
   preview,
@@ -25,9 +26,11 @@ import {
   rankedByPlan,
   RECENT_DAYS,
   sameSettings,
+  type CommentBand,
   type FieldErrors,
   type PreviewPr,
   type PreviewRepo,
+  type PrComment,
   type RankingMode,
   type RankingSettings,
 } from "@/lib/settings-model";
@@ -47,7 +50,7 @@ export interface ModelInfo {
 interface Props {
   action: (prev: SaveState, form: FormData) => Promise<SaveState>;
   canEdit: boolean;
-  initial: { settings: RankingSettings; aiReview: boolean };
+  initial: { settings: RankingSettings; aiReview: boolean; prComment: PrComment };
   /** The mode saved now: switching away from it restarts the bands. */
   savedMode: RankingMode;
   repos: PreviewRepo[];
@@ -68,17 +71,21 @@ interface Values {
   review: string;
   minScored: string;
   aiReview: boolean;
+  prComment: boolean;
+  commentBands: CommentBand[];
   on: Set<number>;
   /** null: the Model section is not shown, and nothing of it is posted. */
   model: ModelValues | null;
 }
 
-const toValues = (s: RankingSettings, aiReview: boolean, on: Set<number>, model: ModelSettings | null): Values => ({
+const toValues = (s: RankingSettings, aiReview: boolean, c: PrComment, on: Set<number>, model: ModelSettings | null): Values => ({
   mode: s.mode,
   senior: asPct(s.seniorTop),
   review: asPct(s.reviewTop),
   minScored: String(s.minScored),
   aiReview,
+  prComment: c.enabled,
+  commentBands: [...c.bands],
   on: new Set(on),
   model: model ? toModelValues(model) : null,
 });
@@ -97,6 +104,7 @@ function settingsOf(v: Values): RankingSettings | null {
 function sameValues(a: Values, b: Values): boolean {
   if (a.mode !== b.mode || a.senior !== b.senior || a.review !== b.review || a.minScored !== b.minScored || a.aiReview !== b.aiReview)
     return false;
+  if (a.prComment !== b.prComment || a.commentBands.join() !== b.commentBands.join()) return false;
   if (a.on.size !== b.on.size) return false;
   for (const id of a.on) if (!b.on.has(id)) return false;
   if (a.model && b.model) return sameModelValues(a.model, b.model);
@@ -112,6 +120,7 @@ function localErrors(v: Values, repoModels: boolean): FieldErrors & ModelErrors 
   if (!pct(v.review)) e.review_top = "Enter a share from 0 to 100%.";
   if (!e.senior_top && !e.review_top && Number(v.senior) > Number(v.review))
     e.senior_top = "Senior review cannot cover more PRs than review first, which includes it.";
+  if (v.prComment && v.commentBands.length === 0) e.pr_comment = "Choose at least one band, or turn comments off.";
   const m = Number(v.minScored);
   if (v.minScored.trim() === "" || !Number.isInteger(m) || m < BOUNDS.minScored.min || m > BOUNDS.minScored.max)
     e.min_scored = `Enter a whole number from ${BOUNDS.minScored.min} to ${BOUNDS.minScored.max}.`;
@@ -126,17 +135,24 @@ const MODE_LINE: Record<RankingMode, { tag: string; line: string }> = {
   risk_first: { tag: "Experimental", line: "PRs likely to merge and then break something come first." },
 };
 
+const COMMENT_BAND_LABEL: Record<CommentBand, string> = {
+  senior_recommended: "Senior review",
+  review_first: "Review first",
+  standard: "Standard",
+};
+
 const SECTIONS = [
   { id: "general", title: "General" },
   { id: "bands", title: "Bands" },
   { id: "repositories", title: "Repositories" },
   { id: "ai-review", title: "AI review" },
+  { id: "on-github", title: "On GitHub" },
   { id: "model", title: "Model lifecycle" },
 ] as const;
 const IDS = SECTIONS.map((s) => s.id);
 /** Anchors inside the collapsed model lifecycle disclosure; following one opens it. */
 const MODEL_ANCHORS = ["#model", "#retraining", "#promotion", "#drift"];
-const RANKING_FIELDS = new Set(["mode", "senior_top", "review_top", "min_scored", "repos"]);
+const RANKING_FIELDS = new Set(["mode", "senior_top", "review_top", "min_scored", "repos", "pr_comment"]);
 
 /** Which section each saved value belongs to, to say "Saved" on the sections a save changed. */
 const SECTION_CHANGED: Record<string, (a: Values, b: Values) => boolean> = {
@@ -144,6 +160,7 @@ const SECTION_CHANGED: Record<string, (a: Values, b: Values) => boolean> = {
   bands: (a, b) => a.senior !== b.senior || a.review !== b.review || a.minScored !== b.minScored,
   repositories: (a, b) => a.on.size !== b.on.size || [...a.on].some((x) => !b.on.has(x)),
   "ai-review": (a, b) => a.aiReview !== b.aiReview,
+  "on-github": (a, b) => a.prComment !== b.prComment || a.commentBands.join() !== b.commentBands.join(),
   model: (a, b) => !!a.model && !!b.model && !sameModelValues(a.model, b.model),
 };
 /** Which section each error key belongs to; model keys are the rest. */
@@ -153,12 +170,13 @@ const SECTION_OF_ERROR: Record<string, string> = {
   review_top: "bands",
   min_scored: "bands",
   repos: "repositories",
+  pr_comment: "on-github",
 };
 
 export function SettingsForm(p: Props) {
   const initialOn = useMemo(() => new Set(p.repos.filter((r) => r.enabled).map((r) => r.repo_id)), [p.repos]);
   const [baseline, setBaseline] = useState<Values>(() =>
-    toValues(p.initial.settings, p.initial.aiReview, initialOn, p.model?.settings ?? null),
+    toValues(p.initial.settings, p.initial.aiReview, p.initial.prComment, initialOn, p.model?.settings ?? null),
   );
   const [v, setV] = useState<Values>(baseline);
   const [state, formAction, pending] = useActionState(p.action, INITIAL_STATE);
@@ -406,6 +424,46 @@ export function SettingsForm(p: Props) {
               <Row label="Ask AI button on PR pages" htmlFor="ai_review" help="Off by default. An explanation is generated only when someone clicks; free test models may log prompts.">
                 <Switch id="ai_review" name="ai_review" checked={v.aiReview} onChange={(x) => set("aiReview", x)} describedBy="ai_review-hint" />
               </Row>
+            </Section>
+
+            {/* On GitHub */}
+            <Section id="on-github" status={statusOf("on-github")} title="On GitHub" description="The Riffle check run is always posted, neutral. The comment is optional.">
+              <input type="hidden" name="pr_comment_shown" value="1" />
+              <Row
+                label="Comment on pull requests"
+                htmlFor="pr_comment"
+                help="Off by default. One comment per PR with its band and a link here, edited in place. Never the score or the reasons."
+                error={errors.pr_comment}
+              >
+                <Switch id="pr_comment" name="pr_comment" checked={v.prComment} onChange={(x) => set("prComment", x)} describedBy="pr_comment-hint" />
+              </Row>
+              {/* Not disabled when off: disabled boxes are not posted, and the bands would be lost. */}
+              <fieldset className={`px-4 py-3.5 sm:px-5 ${v.prComment ? "" : "opacity-50"}`}>
+                <legend className="sr-only">Bands that get a comment</legend>
+                <p className="text-sm font-medium" aria-hidden>
+                  Bands that get a comment
+                </p>
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+                  {COMMENT_BANDS.map((b) => (
+                    <label key={b} className="flex items-center gap-2 text-ui">
+                      <input
+                        type="checkbox"
+                        name="pr_comment_band"
+                        value={b}
+                        checked={v.commentBands.includes(b)}
+                        onChange={(e) =>
+                          set(
+                            "commentBands",
+                            COMMENT_BANDS.filter((x) => (x === b ? e.target.checked : v.commentBands.includes(x))),
+                          )
+                        }
+                        className="size-3.5 accent-[var(--color-accent)]"
+                      />
+                      {COMMENT_BAND_LABEL[b]}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             </Section>
 
             {/* Model lifecycle: expert thresholds, collapsed. Its fields post even while closed. */}

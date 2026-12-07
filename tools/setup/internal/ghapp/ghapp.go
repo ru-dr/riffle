@@ -38,7 +38,7 @@ var (
 // What the services need (services/app/README.md, services/app-github/README.md, services/intake).
 func permissions() map[string]string {
 	return map[string]string{
-		"pull_requests": "read",
+		"pull_requests": "write", // write: the optional PR comment (app-github)
 		"contents":      "read",
 		"statuses":      "read",
 		"metadata":      "read",

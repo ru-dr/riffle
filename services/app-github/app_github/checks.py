@@ -65,6 +65,11 @@ def _iso(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def dashboard_link(base: str, result: dict) -> str:
+    """The PR's page on the dashboard."""
+    return f"{base.rstrip('/')}/i/{result['tenant_id']}/{result['repo']}/pull/{result['pr_number']}"
+
+
 def render(result: dict) -> dict:
     """The check run's output for one ScoreResult: title and summary, band only."""
     when = _iso(_utc(result["scored_at"]))
@@ -90,8 +95,8 @@ def render(result: dict) -> dict:
 
 
 class Poster:
-    def __init__(self, github: GitHubApp, validate=None):
-        self.github, self.validate = github, validate
+    def __init__(self, github: GitHubApp, validate=None, commenter=None, dashboard_url: str | None = None):
+        self.github, self.validate, self.commenter, self.dashboard_url = github, validate, commenter, dashboard_url
         # Striped: one commit's results are posted one at a time, so two deliveries cannot both create a run.
         self._locks = [threading.Lock() for _ in range(64)]
 
@@ -120,6 +125,8 @@ class Poster:
         try:
             with self._lock((result["tenant_id"], result["repo"], result["head_sha"])):
                 outcome = self._post(result)
+            if self.commenter is not None and outcome != "stale":
+                self._comment(result, ctx)
         except RateLimited as e:
             log.warning("rate limited: redelivering", extra={**ctx, "wait_seconds": round(e.wait_seconds)})
             raise Retry from None
@@ -133,12 +140,26 @@ class Poster:
                                                 "unranked_reason": result["unranked_reason"]})
         return outcome
 
+    def _comment(self, result: dict, ctx: dict):
+        """The optional PR comment, after the check run. Retryable errors redeliver the message (the check run is
+        then updated again, which is harmless); a refusal only loses the comment."""
+        try:
+            out = self.commenter.post(result)
+        except GitHubError as e:
+            if e.retry:
+                raise
+            log.error("GitHub refused the PR comment", extra={**ctx, "status": e.status, "error": str(e)})
+            return
+        log.info("comment " + out, extra=ctx)
+
     def _post(self, result: dict) -> str:
         repo, sha, tenant = result["repo"], result["head_sha"], result["tenant_id"]
         out = render(result)
         scored = _utc(result["scored_at"])
         body = {"name": CHECK_NAME, "external_id": result["delivery_id"], "status": "completed",
                 "conclusion": "neutral", "completed_at": _iso(scored), "output": out}
+        if self.dashboard_url:
+            body["details_url"] = dashboard_link(self.dashboard_url, result)
         existing = self._existing(repo, sha, tenant)
         if existing is not None:
             shown = existing.get("completed_at")

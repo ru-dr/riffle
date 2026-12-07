@@ -63,6 +63,8 @@ class FakeGitHub:
         self.revoked = set()
         self.token_seconds = 3600
         self.installations = {"48213"}
+        self.comments = {}                  # (repo, pr) -> [comment]
+        self.forbid_comments = False
 
     def __call__(self, method, url, headers, body):
         path = url.removeprefix("https://api.github.com")
@@ -98,6 +100,28 @@ class FakeGitHub:
             assert method == "PATCH" and "head_sha" not in data
             self.runs[int(m.group(2))].update(data)
             return self._json(200, self.runs[int(m.group(2))])
+        if "/issues/" in path and self.forbid_comments:
+            return self._json(403, {"message": "Resource not accessible by integration"})
+        if m := re.fullmatch(r"/repos/([^/]+/[^/]+)/issues/(\d+)/comments(?:\?(.*))?", path):
+            key = (m.group(1), int(m.group(2)))
+            if method == "POST":
+                self.next_id += 1
+                c = {"id": self.next_id, "body": data["body"], "performed_via_github_app": {"id": int(APP_ID)}}
+                self.comments.setdefault(key, []).append(c)
+                return self._json(201, c)
+            q = dict(p.split("=", 1) for p in m.group(3).split("&"))
+            n, page = int(q["per_page"]), int(q["page"])
+            return self._json(200, self.comments.get(key, [])[(page - 1) * n:page * n])
+        if m := re.fullmatch(r"/repos/([^/]+/[^/]+)/issues/comments/(\d+)", path):
+            for cs in self.comments.values():
+                for c in cs:
+                    if c["id"] == int(m.group(2)):
+                        if method == "DELETE":
+                            cs.remove(c)
+                            return Response(204, {}, b"")
+                        assert method == "PATCH"
+                        c["body"] = data["body"]
+                        return self._json(200, c)
         return self._json(404, {"message": "Not Found"})
 
     @staticmethod

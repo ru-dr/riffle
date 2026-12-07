@@ -36,7 +36,7 @@ def test_manifest_matches_what_the_services_need():
     assert m["setup_url"] == "http://203.0.113.10/app/setup"
     assert m["public"] is False
     assert m["default_permissions"] == {
-        "pull_requests": "read",
+        "pull_requests": "write",
         "contents": "read",
         "statuses": "read",
         "metadata": "read",

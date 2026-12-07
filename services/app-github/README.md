@@ -5,7 +5,17 @@ as the GitHub App, posts a check run named **Riffle** on the PR's head commit sh
 review-queue band (or why it is unranked). The conclusion is always `neutral`: it never blocks a PR.
 Posting is idempotent per commit; an older result never replaces a newer one.
 
-The App needs the repository permission **Checks: Read and write**.
+**PR comment (optional, off by default).** When the tenant's `pr_output.post_comment` is true (Settings, On
+GitHub), PRs in a band listed in `pr_output.bands_with_comment` get one comment, found by a hidden marker and
+edited in place: the band, when and for which commit, and a link to the dashboard. Never the score, a
+probability, the reasons or the model. The comment is removed when the PR moves to an unlisted band or is
+unranked for a lasting reason (`repo_disabled`, `plan_limit`, `not_outside_contributor`); a passing failure
+leaves it. The setting is read from Postgres (`tenant_settings`, as the tenant, cached a minute); any read
+error means no comment. Without `DB_USER` and `DB_NAME` comments are off.
+
+The App needs the repository permissions **Checks: Read and write** and, for the comment, **Pull requests:
+Read and write**. Installations made before the comment must accept the new permission on GitHub; until then
+GitHub refuses the comment, which is logged once (checked again hourly) while the check run is still posted.
 
 ## Run locally
 
@@ -39,6 +49,12 @@ Uses a fake GitHub; no network.
 | `GITHUB_APP_ID` | required | GitHub App id |
 | `GITHUB_APP_PRIVATE_KEY` | required | GitHub App private key (PEM) |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub API base URL |
+| `DASHBOARD_URL` | unset | Dashboard address, e.g. `https://riffle.example.com/app`: the comment's link and the check run's Details link; unset leaves both out |
+| `DB_HOST`, `DB_PORT` | `127.0.0.1`, `5432` | Postgres, for the comment setting |
+| `DB_USER`, `DB_NAME` | unset | Postgres login (a `riffle_app` role) and database; unset turns comments off |
+| `DB_PASSWORD` | empty | Empty for IAM login through the Cloud SQL Proxy |
+| `DB_SSLMODE` | `disable` | `require` for TLS |
+| `SETTINGS_CACHE_SECONDS` | `60` | How long a tenant's comment setting is cached |
 | `GITHUB_TIMEOUT_SECONDS` | `15` | Timeout per GitHub call |
 | `RATE_LIMIT_INLINE_WAIT_SECONDS` | `10` | Longest rate-limit wait slept inline; longer waits redeliver the message |
 | `WORKERS` | `4` | Messages handled at once |

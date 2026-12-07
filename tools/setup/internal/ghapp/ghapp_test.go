@@ -36,7 +36,7 @@ func TestManifestMatchesWhatTheServicesNeed(t *testing.T) {
 		"setup_url":       "http://203.0.113.10/app/setup",
 		"public":          false,
 		"default_permissions": map[string]string{
-			"pull_requests": "read", "contents": "read", "statuses": "read",
+			"pull_requests": "write", "contents": "read", "statuses": "read",
 			"metadata": "read", "checks": "write", "members": "read",
 		},
 		"default_events": []string{"pull_request", "push", "check_suite"},

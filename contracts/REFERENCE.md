@@ -410,7 +410,7 @@ Every rule compiles to these fixed columns. `null` when undeclared.
 
 ## Settings (`org_config.schema.json`)
 
-**Version:** 5.2
+**Version:** 5.3
 
 How the app behaves. Settings never change what the model sees or learns; those live in contracts/org_rules.schema.json and are pinned into model_version. Files: .github/riffle.yml in the org's .github repo (org defaults) and in each repo. Loading: built-in defaults, then org file, then repo file (repo wins), then organization.locked_keys restored from the org file. Files are read from the default branch only, so a PR cannot change the settings it is judged by. An invalid file never stops Riffle: the last valid settings stay in force and one neutral notice is posted. Arrays replace unless marked x-riffle-merge: union. Keys marked x-riffle-org-only are ignored in repo files. Every key has a default, so a file with only schema_version is valid.
 
@@ -566,7 +566,7 @@ How the app behaves. Settings never change what the model sees or learns; those 
 
 | Key | Allowed | Default | Flags | Meaning |
 |---|---|---|---|---|
-| `pr_output.post_comment` | boolean | `true` |  | Post a comment on the PR |
+| `pr_output.post_comment` | boolean | `false` |  | Post one comment on the PR with its band only (never the score or reasons), edited in place. Off by default |
 | `pr_output.update_existing_comment` | boolean | `true` |  | Edit the existing comment rather than posting a new one |
 | `pr_output.apply_labels` | boolean | `true` |  | Apply band labels |
 | `pr_output.labels.review_first` | string | `"review first"` |  | Label for review_first |
