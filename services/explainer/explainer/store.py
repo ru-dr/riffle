@@ -7,8 +7,9 @@ import threading
 
 SELECT = """
 SELECT e.delivery_id, e.tenant_id, e.repo, e.pr_number, e.model_version, e.reasons, e.attribution,
-       e.llm_summary, e.llm_checklist, e.llm_model, e.llm_at
-  FROM explanations e WHERE e.delivery_id = %s
+       e.llm_summary, e.llm_checklist, e.llm_model, e.llm_at, s.rank_band
+  FROM explanations e LEFT JOIN score_results s ON s.delivery_id = e.delivery_id
+ WHERE e.delivery_id = %s
 """
 OPTED_IN = "SELECT ai_review FROM tenants WHERE tenant_id = %s"
 # Only the llm_* columns. A first summary is written once: a second writer finds llm_summary set and changes
@@ -24,7 +25,7 @@ UPDATE explanations SET llm_summary = %s, llm_checklist = %s, llm_model = %s, ll
 RETURNING llm_at
 """
 COLUMNS = ("delivery_id", "tenant_id", "repo", "pr_number", "model_version", "reasons", "attribution",
-           "llm_summary", "llm_checklist", "llm_model", "llm_at")
+           "llm_summary", "llm_checklist", "llm_model", "llm_at", "rank_band")
 
 
 class Store:

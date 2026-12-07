@@ -3,6 +3,9 @@
 The optional AI summary of a score's reasons (ADR 0034), **written only when someone asks for it**
 (ADR 0038). **Off by default.**
 
+The summary gives no verdict on the PR: an answer that calls it "safe to merge", "low risk", "harmless" or says
+"approve" is not stored. The prompt gives the PR's band (`score_results.rank_band`), and the summary opens with it.
+
 The reasons themselves are not made here: the scorer writes each ranked score's top SHAP reasons,
 in plain words, to the `explanations` table right after the score is out
 (`services/scorer/scorer/explain.py`). The dashboard shows them whether or not this service runs.
