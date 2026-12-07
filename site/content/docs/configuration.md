@@ -98,16 +98,17 @@ reviewer_routing:
 
 ## Modes
 
-`mode` is accepted but not used yet: every repository is scored as `active`.
-
-| `mode` | Scores | Learns | Posts to pull requests |
+| `mode` | Scores and ranks | Posts to GitHub (check run, comment) | Dashboard |
 | --- | --- | --- | --- |
-| `active` | yes | yes | yes |
-| `shadow` | yes | yes | no, logs only |
-| `off` | no | no | no |
+| `active` | yes | yes | ranks |
+| `shadow` | yes, and logs and learns as `active` | no | ranks, with a "Shadow mode" notice |
+| `off` | no: listed unranked, `mode_off` | no | lists PRs unranked, with a "Riffle is off" notice |
 
-`shadow` is the safe way to evaluate Riffle on a repository before it touches
-anyone's queue.
+`shadow` is the safe way to evaluate Riffle before it touches anyone's queue.
+The mode is set for the whole account on the Settings page (General), and like
+any other key it can be set in the org's or a repository's `.github/riffle.yml`
+(a repository file can put one repository in `shadow`). The scorer reads the
+merged value for each repository. Settings Riffle cannot read count as `active`.
 
 ## How files merge
 
