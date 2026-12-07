@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://riffle.dev/contracts/pr_features.schema.json",
   "title": "PR features",
-  "x-riffle-version": "1.0",
+  "x-riffle-version": "1.1",
   "description": "What the pr-miner publishes on the pr-features topic (riffle-<environment>-pr-features in GCP) and the scorer consumes: one pull request as the repo miner describes it, so the model sees the same shape it was trained on. row is a row of mined_dataset.schema.json, made by the miner's own code; while the PR is open its outcome and label fields are null. The ordering key is <tenant_id>/<repo>#<pr_number>.",
   "type": "object",
   "additionalProperties": false,
@@ -22,7 +22,8 @@
     "row validates against mined_dataset.schema.json",
     "row.repo, row.pr_number and row.head_sha equal repo, pr_number and head_sha",
     "row holds every column the model reads (the miner columns listed in pipelines/training/outcome_features.py MINER_FEATURES)",
-    "miner_version is the version the model in service was trained with (part of model_version)"
+    "miner_version is the version the model in service was trained with (part of model_version)",
+    "llm_status is off whenever enrichment is false"
   ],
   "properties": {
     "delivery_id": {
@@ -82,7 +83,23 @@
           "osv"
         ]
       },
-      "description": "Miner sources left off for live scoring, so their columns are null: the LLM is never on the scoring path; Semgrep and OSV are slow and mostly empty in training"
+      "description": "Miner sources left off for this row, so their columns are null. Semgrep is always off. llm and osv send data out of the installation, so they are off unless the account opted in to external enrichment (org_rules model.enrichment)"
+    },
+    "enrichment": {
+      "type": "boolean",
+      "default": false,
+      "description": "true when the account opted in to external enrichment and its LLM and OSV sources ran for this row. Absent or false: the scorer uses the git-only model, which does not read their columns"
+    },
+    "llm_status": {
+      "enum": [
+        "off",
+        "skipped",
+        "empty",
+        "ok",
+        "fail"
+      ],
+      "default": "off",
+      "description": "The LLM flags for this row: off (not opted in or not configured), skipped (out of scope or a trivial diff, as in batch), empty (nothing to judge), ok, or fail (no answer; its columns are null and the scorer uses the git-only model)"
     },
     "row": {
       "type": "object",
