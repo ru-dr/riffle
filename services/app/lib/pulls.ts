@@ -118,26 +118,71 @@ export type CiRollup = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED";
 const NAME = /^[A-Za-z0-9._-]+$/;
 export const META_LIMIT = 100;
 
-/** Title, author, size, files, CI and age of many PRs in one GraphQL call, keyed "owner/repo#n"; empty on failure. */
-export async function prMeta(token: string, prs: { repo: string; pr_number: number }[]): Promise<Map<string, PrMeta>> {
-  const out = new Map<string, PrMeta>();
+/** PRs grouped by repository, dropping any name that could not be written into a GraphQL query safely. */
+function byRepository(prs: { repo: string; pr_number: number }[]): [string, Set<number>][] {
   const byRepo = new Map<string, Set<number>>();
-  for (const p of prs.slice(0, META_LIMIT)) {
+  for (const p of prs) {
     const [owner, name] = p.repo.split("/");
     if (!owner || !name || !NAME.test(owner) || !NAME.test(name) || !Number.isInteger(p.pr_number)) continue;
     byRepo.set(p.repo, (byRepo.get(p.repo) ?? new Set()).add(p.pr_number));
   }
-  if (byRepo.size === 0) return out;
-  const repos = [...byRepo.entries()];
-  const fields =
-    "title additions deletions changedFiles isDraft state createdAt headRefName author { login avatarUrl(size: 48) } " +
-    "commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }";
-  const query = `query { ${repos
+  return [...byRepo.entries()];
+}
+
+function pullsQuery(repos: [string, Set<number>][], fields: string): string {
+  return `query { ${repos
     .map(([repo, nums], i) => {
       const [owner, name] = repo.split("/");
       return `r${i}: repository(owner: "${owner}", name: "${name}") { ${[...nums].map((n) => `p${n}: pullRequest(number: ${n}) { ${fields} }`).join(" ")} }`;
     })
     .join(" ")} }`;
+}
+
+/** The most PRs whose title and author the queue's search reads (META_LIMIT per call). */
+export const SEARCH_LIMIT = 500;
+
+/**
+ * Only the title and author of many PRs, for the queue's search: a light query per META_LIMIT PRs, run together.
+ * Keyed "owner/repo#n"; a failed call leaves its PRs out (they then match on repo and number only).
+ */
+export async function prTitles(token: string, prs: { repo: string; pr_number: number }[]): Promise<Map<string, { title: string; author: string | null }>> {
+  const out = new Map<string, { title: string; author: string | null }>();
+  const list = prs.slice(0, SEARCH_LIMIT);
+  const chunks: (typeof list)[] = [];
+  for (let i = 0; i < list.length; i += META_LIMIT) chunks.push(list.slice(i, i + META_LIMIT));
+  type Node = { title: string; author: { login: string } | null } | null;
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      const repos = byRepository(chunk);
+      if (repos.length === 0) return;
+      const r = await gh<{ data?: Record<string, Record<string, Node> | null> }>(token, "/graphql", {
+        method: "POST",
+        body: JSON.stringify({ query: pullsQuery(repos, "title author { login }") }),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!r.ok || !r.data.data) return;
+      repos.forEach(([repo, nums], i) => {
+        const node = r.data.data?.[`r${i}`];
+        if (!node) return;
+        for (const n of nums) {
+          const p = node[`p${n}`];
+          if (p) out.set(`${repo}#${n}`, { title: p.title, author: p.author?.login ?? null });
+        }
+      });
+    }),
+  );
+  return out;
+}
+
+/** Title, author, size, files, CI and age of many PRs in one GraphQL call, keyed "owner/repo#n"; empty on failure. */
+export async function prMeta(token: string, prs: { repo: string; pr_number: number }[]): Promise<Map<string, PrMeta>> {
+  const out = new Map<string, PrMeta>();
+  const repos = byRepository(prs.slice(0, META_LIMIT));
+  if (repos.length === 0) return out;
+  const fields =
+    "title additions deletions changedFiles isDraft state createdAt headRefName author { login avatarUrl(size: 48) } " +
+    "commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }";
+  const query = pullsQuery(repos, fields);
   type Node = {
     title: string;
     additions: number;
