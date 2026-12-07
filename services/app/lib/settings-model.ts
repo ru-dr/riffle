@@ -1,7 +1,7 @@
 // An installation's editable settings: values, bounds, defaults, form parsing, the stored org_config document and
 // the band preview. Pure; tests/settings.test.ts checks the bounds and defaults against the contract.
 
-export const ORG_CONFIG_VERSION = "5.3";
+export const ORG_CONFIG_VERSION = "5.4";
 
 export type RankingMode = "merge_first" | "risk_first";
 export const RANKING_MODES: RankingMode[] = ["merge_first", "risk_first"];
