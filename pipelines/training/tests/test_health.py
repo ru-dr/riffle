@@ -83,7 +83,7 @@ def test_feature_psi_lists_the_inputs_that_moved():
 
 class FakeStore:
     def __init__(self, tenants):
-        self.data, self.written = tenants, {}
+        self.data, self.written, self.global_rows = tenants, {}, {}
 
     def tenants(self):
         return list(self.data)
@@ -105,6 +105,13 @@ class FakeStore:
 
     def write(self, t, day, rows):
         self.written[(t, day)] = rows
+
+    def global_last_retrain(self, day):
+        self.cooldown_asked = day
+        return max((d for (d, _), r in self.global_rows.items() if r["retrain_due"] and d < day), default=None)
+
+    def write_global(self, day, row):
+        self.global_rows[(day, row["model_version"])] = row
 
 
 class FakeClient:
@@ -171,6 +178,145 @@ def test_top_features_come_from_the_shap_report():
     names = H.top_features()
     assert len(names) == H.N_FEATURES and names[0] == "ah_merged"
     assert H.top_features("/nonexistent.csv") == []
+
+
+# ---- the global model's drift, pooled over tenants
+
+def global_tenants(p_clean_now=0.5, per_tenant=(300, 150), n_tenants=2):
+    """n_tenants tenants served by the global model (version 7, both bundles), with a repo model tenant beside them
+    whose scores must not count."""
+    data = {}
+    for i in range(n_tenants):
+        ref = scores(f"t{i}/r", f"{G}/6/seen_repos", per_tenant[0], 97, 7, p_clean=0.5, seed=20 + i)
+        bundle = "seen_repos" if i % 2 else "new_repos"
+        now = scores(f"t{i}/r", f"{G}/7/{bundle}", per_tenant[1], 7, 0, p_clean=p_clean_now, seed=40 + i)
+        data[str(i + 1)] = {"scores": pd.concat([ref, now], ignore_index=True).assign(outcome=None)}
+    own = L.model_name("pro/x")
+    data["99"] = {"scores": scores("pro/x", f"{own}/1/seen_repos", 500, 7, 0, p_clean=0.95, seed=99)
+                  .assign(outcome=None)}
+    return data
+
+
+def run_global(store, env=None, apply=True):
+    return H.run(store, H.Registry(FakeClient({})), do_apply=apply, now=NOW, env=env or {})
+
+
+def test_global_drift_is_pooled_over_tenants_and_asks_a_retrain():
+    store = FakeStore(global_tenants(p_clean_now=0.85))
+    out = run_global(store)
+    (g,) = out["_global_drift"]
+    assert g["model_version"] == f"{G}/7" and g["status"] == "drift" and g["outcome_psi"] >= 0.2
+    assert g["prs_window"] == 300 and g["prs_reference"] == 600 and g["tenants"] == 2  # not the repo-model tenant
+    assert g["retrain_due"] is True and g["retrain_reason"] == "drift"
+    assert store.global_rows[(NOW.date(), f"{G}/7")] is g
+    assert store.cooldown_asked == NOW.date()
+
+
+def test_a_stable_global_model_is_ok_and_asks_nothing():
+    store = FakeStore(global_tenants(p_clean_now=0.5))
+    (g,) = run_global(store)["_global_drift"]
+    assert g["status"] == "ok" and g["outcome_psi"] < 0.1
+    assert g["retrain_due"] is False and g["retrain_reason"] is None
+
+
+def test_too_few_global_prs_is_insufficient_data_with_null_psi():
+    store = FakeStore(global_tenants(p_clean_now=0.85, per_tenant=(300, 50)))   # 100 in the window < 200
+    (g,) = run_global(store)["_global_drift"]
+    assert g["status"] == "insufficient_data" and g["outcome_psi"] is None and g["input_psi"] is None
+    assert g["prs_window"] == 100 and g["retrain_due"] is False
+
+
+def test_a_retrain_in_the_cooldown_suppresses_another():
+    store = FakeStore(global_tenants(p_clean_now=0.85))
+    store.global_rows[(NOW.date() - timedelta(days=9), f"{G}/5")] = {"retrain_due": True}
+    store.global_rows[(NOW.date() - timedelta(days=3), f"{G}/6")] = {"retrain_due": True}   # the newest counts
+    store.global_rows[(NOW.date(), f"{G}/7")] = {"retrain_due": True}       # today's own (a rerun): not counted
+    (g,) = run_global(store)["_global_drift"]
+    assert g["status"] == "drift" and g["retrain_due"] is False and g["retrain_reason"] is None
+    store = FakeStore(global_tenants(p_clean_now=0.85))
+    store.global_rows[(NOW.date() - timedelta(days=7), f"{G}/6")] = {"retrain_due": True}   # out of the cooldown
+    assert run_global(store)["_global_drift"][0]["retrain_due"] is True
+
+
+def test_global_settings_come_from_the_environment_not_a_tenant():
+    data = global_tenants(p_clean_now=0.85, per_tenant=(300, 50))
+    data["1"]["config"] = {"monitoring": {"drift": {"threshold": 5, "min_prs": 1000}}}   # a tenant's: ignored
+    env = {"RIFFLE_GLOBAL_DRIFT_MIN_PRS": "50", "RIFFLE_GLOBAL_DRIFT_THRESHOLD": "0.25",
+           "RIFFLE_GLOBAL_RETRAIN_ON_DRIFT": "0", "RIFFLE_GLOBAL_RETRAIN_MIN_DAYS": "3"}
+    (g,) = run_global(FakeStore(data), env)["_global_drift"]
+    assert g["status"] == "drift" and g["min_prs"] == 50 and g["threshold"] == 0.25
+    assert g["retrain_due"] is False                                       # on-drift retraining off
+    gs = H.global_settings({"RIFFLE_GLOBAL_DRIFT_WINDOW_DAYS": "14", "RIFFLE_GLOBAL_DRIFT_REFERENCE_DAYS": "30",
+                            "RIFFLE_GLOBAL_DRIFT_MIN_PRS": "-1", "RIFFLE_GLOBAL_DRIFT_THRESHOLD": "x"})
+    assert (gs["window_days"], gs["reference_days"], gs["min_prs"], gs["threshold"], gs["on_drift"],
+            gs["retrain_min_days"]) == (14, 30, 200, 0.2, True, 7)
+    store = FakeStore(global_tenants(p_clean_now=0.85))
+    store.global_rows[(NOW.date() - timedelta(days=3), f"{G}/6")] = {"retrain_due": True}
+    assert run_global(store)["_global_drift"][0]["retrain_due"] is False            # 3 < 7 days
+    store = FakeStore(global_tenants(p_clean_now=0.85))
+    store.global_rows[(NOW.date() - timedelta(days=3), f"{G}/6")] = {"retrain_due": True}
+    assert run_global(store, {"RIFFLE_GLOBAL_RETRAIN_MIN_DAYS": "3"})["_global_drift"][0]["retrain_due"] is True
+
+
+def test_global_input_psi_uses_the_inputs_of_prs_the_global_model_scored(monkeypatch):
+    data = global_tenants(p_clean_now=0.5, per_tenant=(1000, 500), n_tenants=1)
+    sc = data["1"]["scores"]
+    made = pd.to_datetime(sc["scored_at"], utc=True)
+    recent = (made >= NOW - timedelta(days=7)).to_numpy()
+    rng = np.random.default_rng(3)
+    mined = pd.DataFrame({"repo": sc["repo"], "pr_number": sc["pr_number"], "created_at": made,
+                          "LA": np.where(recent, rng.normal(150, 10, len(sc)), rng.normal(50, 10, len(sc)))})
+    other = mined.assign(repo="t0/other", LA=50.0)                         # not scored by the global model
+    data["1"]["mined"] = pd.concat([mined, other], ignore_index=True)
+    monkeypatch.setattr(H, "top_features", lambda *a, **k: ["LA"])
+    monkeypatch.setattr(FakeStore, "mined", lambda self, t, since: self.data[t].get("mined", pd.DataFrame()))
+    import outcome_features as OF
+    monkeypatch.setattr(OF, "build_features", lambda d: d)
+    (g,) = run_global(FakeStore(data), {"RIFFLE_GLOBAL_DRIFT_MIN_PRS": "100"})["_global_drift"]
+    assert list(g["input_psi"]) == ["LA"] and g["input_psi"]["LA"] > 1 and g["status"] == "warn"
+
+
+def test_a_failing_global_part_leaves_the_tenant_rows_written():
+    class Broken(FakeStore):
+        def write_global(self, day, row):
+            raise RuntimeError("relation global_model_health does not exist")
+
+    store = Broken(global_tenants(p_clean_now=0.85))
+    out = run_global(store)
+    assert {t for t, _ in store.written} == {"1", "2", "99"} and "_global_drift" not in out
+    assert all(out[t] for t in ("1", "2", "99"))
+
+    class Unread(FakeStore):
+        def global_last_retrain(self, day):
+            raise RuntimeError("down")
+
+    store = Unread(global_tenants(p_clean_now=0.85))
+    (g,) = run_global(store)["_global_drift"]
+    assert g["status"] == "drift" and g["retrain_due"] is False            # never a retrain on a guess
+    assert store.global_rows and len(store.written) == 3
+
+
+def test_a_tenant_failing_its_global_read_is_left_out_of_the_pool():
+    class Flaky(FakeStore):
+        def first_scores(self, t, since):
+            if t == "2" and getattr(self, "seen", False):
+                raise RuntimeError("timeout")
+            self.seen = t == "2" or getattr(self, "seen", False)
+            return super().first_scores(t, since)
+
+    data = global_tenants(p_clean_now=0.85)
+    store = Flaky(data)
+    out = H.run(store, H.Registry(FakeClient({})), do_apply=True, now=NOW,
+                env={"RIFFLE_GLOBAL_DRIFT_REFERENCE_DAYS": "200"})  # longer than the tenant's: read again
+    (g,) = out["_global_drift"]
+    assert g["tenants"] == 1 and any("left out" in r for r in g["reasons"])
+    assert ("2", NOW.date()) in store.written
+
+
+def test_no_global_scores_writes_no_global_row():
+    store = FakeStore({"1": {"scores": scores("o/a", f"{L.model_name('o/a')}/1/seen_repos", 300, 30, 0)}})
+    out = run_global(store)
+    assert out["_global_drift"] == [] and not store.global_rows
 
 
 # ---- on Postgres, with the migrations and row-level security
