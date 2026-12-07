@@ -2,7 +2,8 @@
 
 Consumes `PrEvent` messages from Pub/Sub, mines each open PR with the repo miner's own code and publishes one
 `PrFeatures` message (a `mined_dataset` row) for the scorer. Idempotent on `delivery_id`; fails open (a PR that
-cannot be mined stays unranked). No LLM is called and no diff leaves the installation. The same image runs the
+cannot be mined stays unranked). By default no LLM is called and no diff leaves the installation; an account that
+opts in to external enrichment (see below) gets the batch miner's LLM flags and OSV lookups. The same image runs the
 history backfill, which mines a newly enabled repo's recent closed PRs into `mined_prs` and rescores its open PRs.
 
 ## Run locally
@@ -20,6 +21,27 @@ python -m pr_miner backfill     # one pass of the history backfill (also needs R
 
 docker build -f services/pr-miner/Dockerfile -t riffle-pr-miner .    # image, from the repo root
 ```
+
+## External enrichment (opt-in per account)
+
+Off by default. An owner turns it on in the dashboard (Settings > External enrichment); it is stored in
+`tenant_settings.rules` as org_rules `model.enrichment`. Then each PR in the miner's LLM scope (outside contributors,
+non-trivial diffs, as in batch) has its diff sent to an LLM, with secrets redacted, and its dependency changes to
+OSV.dev. Semgrep never runs live. The message says `enrichment` and `llm_status` (`off`, `skipped`, `empty`, `ok`,
+`fail`). A failed or slow call never holds a PR back: its LLM columns stay null, `llm_status` is `fail`, and the
+scorer uses the git-only model (`riffle-outcome-setup-g-gitonly`) instead of the enriched one.
+
+| Setting | Meaning |
+| --- | --- |
+| `RIFFLE_DB_DSN` | Read each account's opt-in and stored key; unset: every account is off |
+| `HOSTED_LLM_BACKEND` | `gonka` (default; signed requests) or `api` (a broker with a plain key) |
+| `GONKA_PRIVATE_KEY`, `GONKA_ADDRESS` | Riffle's Gonka account (platform secret); `GONKA_SOURCE_URL`, `GONKA_ENDPOINT` optional |
+| `HOSTED_LLM_BASE_URL`, `HOSTED_LLM_API_KEY` | With `HOSTED_LLM_BACKEND=api`, e.g. `https://proxy.gonkabroker.com/v1` |
+| `HOSTED_LLM_MODEL` | Default `Qwen/Qwen3-235B-A22B-Instruct-2507-FP8` |
+
+An account's own endpoint key is stored in `tenant_secrets`, encrypted with KMS (`TENANT_KEK_ID`, the tenant id
+and name as associated data). The dashboard's service account needs only encrypt on that key, the pr-miner's only
+decrypt. Keys are never logged. Settings that cannot be read count as off.
 
 ## Test
 
