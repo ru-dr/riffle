@@ -68,6 +68,8 @@ export const FIELD = "h-control rounded-md border bg-bg px-2.5 text-ui text-ink 
  * one (aria-pressed, or aria-current on links) is washed with an inset ring. Add "inline-flex" for a row of
  * segments sized to their labels, or "grid grid-cols-N" for equal cells.
  */
+export { Stepper, STEPPER_W } from "./stepper";
+
 export const SEGMENTED = "h-control items-center gap-0.5 rounded-md border bg-bg p-[3px]";
 export const SEGMENT =
   "inline-flex h-6 items-center justify-center gap-1.5 whitespace-nowrap rounded-[5px] px-2.5 text-xs leading-none font-medium text-nickel transition-colors hover:bg-wash hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--color-stroke)] aria-[current=true]:bg-wash aria-[current=true]:text-ink aria-[current=true]:shadow-[inset_0_0_0_1px_var(--color-stroke)]";
@@ -231,11 +233,11 @@ export function Notice({
   children?: React.ReactNode;
   tone?: "neutral" | "progress" | "alert";
 }) {
-  const bar = tone === "progress" ? "border-l-accent" : tone === "alert" ? "border-l-alert" : "border-l-nickel";
+  const edge = tone === "alert" ? "border-alert/40" : "";
   const [Icon, color] =
     tone === "progress" ? [LoaderCircle, "text-accent motion-safe:animate-spin [animation-duration:2.4s]"] : tone === "alert" ? [CircleAlert, "text-alert"] : [Info, "text-grey"];
   return (
-    <section className={`flex gap-3 rounded-lg border border-l-2 bg-surface px-5 py-4 ${bar}`}>
+    <section className={`flex gap-3 rounded-lg border bg-surface px-5 py-4 ${edge}`}>
       <Icon className={`mt-0.5 size-4 ${color}`} aria-hidden />
       <div className="min-w-0">
         <h2 className="text-title font-semibold">{title}</h2>

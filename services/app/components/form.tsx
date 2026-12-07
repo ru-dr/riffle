@@ -1,7 +1,7 @@
 // Form primitives shared by every settings section and filter bar. One look per control:
 // a setting row is a fixed grid (label and help | optional slider | value), and every value control
 // (stepper, switch) sits in one right-hand column of the same width, so they line up down a section.
-import { Check, Minus, Plus, Search, X } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
 import { FIELD, FIELD_SM, Tag } from "./ui";
 
 export type SectionStatus = "saved" | "error" | null;
@@ -54,7 +54,7 @@ export function Section({
 }
 
 /** The value column's width: the widest value control (the stepper), in em so it grows with the text. */
-const VALUE = "sm:w-[12.5em]";
+const VALUE = "sm:w-[11rem]"; // = STEPPER_W, so every value column ends on the same edge
 
 /**
  * One setting. From sm: label and help on the left; on the right an optional slider, then the value
@@ -87,7 +87,7 @@ export function Row({
             {help}
           </p>
         </div>
-        <div className="flex min-w-0 items-center gap-4 sm:justify-end">
+        <div className="flex min-w-0 items-center justify-end gap-4">
           {slider && <div className="min-w-0 flex-1 sm:w-40 sm:flex-none lg:w-52">{slider}</div>}
           <div className={`flex shrink-0 text-ui sm:justify-end ${VALUE}`}>{children}</div>
         </div>
@@ -151,72 +151,7 @@ export function RangeSlider({
   );
 }
 
-/**
- * A number with its unit and small steppers. Every stepper has the same width: the input and the unit
- * have fixed slots (in em), whatever the unit's length.
- */
-export function Stepper({
-  id,
-  value,
-  onChange,
-  min,
-  max,
-  step,
-  unit,
-  error,
-  decimal,
-  decimals = 2,
-}: {
-  id: string;
-  value: string;
-  onChange: (v: string) => void;
-  min: number;
-  max: number;
-  step: number;
-  unit: string;
-  error?: string;
-  decimal?: boolean;
-  /** Decimal places the steppers round to. */
-  decimals?: number;
-}) {
-  const bump = (d: number) => {
-    const n = Number(value);
-    const next = Math.min(max, Math.max(min, (Number.isFinite(n) ? n : min) + d));
-    const f = 10 ** decimals;
-    onChange(String(Math.round(next * f) / f));
-  };
-  const btn =
-    "flex h-full w-[2.25em] shrink-0 items-center justify-center text-grey transition-colors hover:bg-wash hover:text-ink disabled:pointer-events-none disabled:opacity-40";
-  return (
-    <div
-      className={`flex h-control w-[12.5em] shrink-0 items-stretch overflow-hidden rounded-md border bg-bg text-ui transition-colors focus-within:border-transparent focus-within:shadow-[0_0_0_2px_var(--rf-focus)] hover:border-nickel ${error ? "border-alert" : ""}`}
-    >
-      <button type="button" tabIndex={-1} aria-hidden onClick={() => bump(-step)} className={`${btn} border-r`}>
-        <Minus className="size-3" aria-hidden />
-      </button>
-      <input
-        id={id}
-        name={id}
-        type="number"
-        inputMode={decimal ? "decimal" : "numeric"}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={!!error}
-        aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
-        className="rf-num tabular min-w-0 flex-1 bg-transparent px-1 text-right text-ui text-ink outline-none disabled:opacity-60"
-      />
-      <span className="flex w-[3.5em] shrink-0 items-center pl-1.5 text-ui text-grey" aria-hidden>
-        {unit}
-      </span>
-      <button type="button" tabIndex={-1} aria-hidden onClick={() => bump(step)} className={`${btn} border-l`}>
-        <Plus className="size-3" aria-hidden />
-      </button>
-    </div>
-  );
-}
+export { Stepper } from "./stepper";
 
 export function Switch({
   id,

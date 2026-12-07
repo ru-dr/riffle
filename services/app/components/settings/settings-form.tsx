@@ -2,8 +2,8 @@
 // The Settings page's form: one <form> posting to the saveSettings Server Action, so it works before hydration.
 // Controls are controlled only for the live preview, the unsaved-changes bar and "Restore defaults".
 import { Check, ChevronRight, CircleAlert, FolderGit2, X } from "lucide-react";
-import { BlockRow, Dot, FieldError, RadioCard, RangeSlider, Row, SearchField, Section, StatusNote, Stepper, Switch, type SectionStatus } from "@/components/form";
-import { button, LINK, SEGMENT, SEGMENTED, Tag } from "@/components/ui";
+import { BlockRow, Dot, FieldError, RadioCard, RangeSlider, Row, SearchField, Section, StatusNote, Switch, type SectionStatus } from "@/components/form";
+import { button, LINK, SEGMENT, SEGMENTED, Stepper, Tag } from "@/components/ui";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { SaveState } from "@/app/i/[installation]/settings/actions";
 import Link from "next/link";
@@ -685,7 +685,7 @@ function Toast({ toast, onClose }: { toast: SaveState | null; onClose: () => voi
       {toast && (
         <div
           key={toast.at}
-          className={`toast-in shadow-pop pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border border-l-2 bg-raised px-4 py-3 text-sm ${toast.status === "error" ? "border-l-alert" : "border-l-accent"}`}
+          className={`toast-in shadow-pop pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border bg-raised px-4 py-3 text-sm ${toast.status === "error" ? "border-alert/40" : ""}`}
         >
           {toast.status === "error" ? (
             <CircleAlert className="mt-0.5 size-4 text-alert" aria-hidden />

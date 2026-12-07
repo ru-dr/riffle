@@ -12,8 +12,8 @@ import {
   type ModelSettings,
   type Schedule,
 } from "@/lib/model-settings";
-import { BlockRow, RadioCard, RangeSlider, Row, Section, Stepper, Switch } from "@/components/form";
-import { Tag } from "@/components/ui";
+import { BlockRow, RadioCard, RangeSlider, Row, Section, Switch } from "@/components/form";
+import { Stepper, Tag } from "@/components/ui";
 
 /** The section's values as typed (numbers as strings), like the rest of the form. */
 export interface ModelValues {
