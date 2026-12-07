@@ -7,7 +7,7 @@ import { AskAi } from "@/components/pr/ask-ai";
 import { AttributionWaterfall } from "@/components/pr/attribution";
 import { INPUT_LIST, InputRow } from "@/components/pr/input-row";
 import { getSession } from "@/lib/auth";
-import { plainSentence } from "@/lib/attribution";
+import { DRIVERS_NAMED, plainSentence, waterfall } from "@/lib/attribution";
 import { explanationFor, findExplanation, type Explanation, type Reason } from "@/lib/explanations";
 import { canSee } from "@/lib/session";
 
@@ -88,9 +88,9 @@ export async function ExplanationSlot({
 
 /** The inputs with the biggest parts of the rank: name, this PR's value, and a signed bar of the part. */
 function Drivers({ a }: { a: NonNullable<Explanation["attribution"]> }) {
-  const rows = a.features.slice(0, 8);
-  const restRank = a.other.rank + a.blend.rank + a.features.slice(8).reduce((t, f) => t + f.rank, 0);
-  const max = Math.max(1e-6, ...rows.map((f) => Math.abs(f.rank)), Math.abs(restRank));
+  // Same rows as the waterfall below, with fewer inputs named: both come from waterfall(), so the parts agree.
+  const steps = waterfall(a, DRIVERS_NAMED).steps;
+  const max = Math.max(1e-6, ...steps.map((s) => Math.abs(s.rank)));
   const Row = ({ label, value, rank, muted }: { label: string; value?: string; rank: number; muted?: boolean }) => {
     const up = rank >= 0;
     return (
@@ -117,10 +117,9 @@ function Drivers({ a }: { a: NonNullable<Explanation["attribution"]> }) {
   };
   return (
     <ul className={INPUT_LIST} aria-label="Inputs that moved the rank, largest first">
-      {rows.map((f) => (
-        <Row key={f.feature} label={f.label} value={f.display} rank={f.rank} />
+      {steps.map((s) => (
+        <Row key={s.key} label={s.label} value={s.display || undefined} rank={s.rank} muted={s.group === null} />
       ))}
-      <Row label={`${a.n_features - rows.length} other inputs`} rank={restRank} muted />
     </ul>
   );
 }

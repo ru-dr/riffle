@@ -1,6 +1,6 @@
 // The attribution payload as the PR page reads it, and the waterfall built from it.
 import { describe, expect, test } from "bun:test";
-import { addsUp, parseAttribution, plainSentence, signed, waterfall } from "../lib/attribution";
+import { addsUp, DRIVERS_NAMED, parseAttribution, plainSentence, signed, waterfall, WATERFALL_NAMED } from "../lib/attribution";
 import { toExplanation } from "../lib/explanations";
 
 const pt = (rank: number, c: number, r: number, n: number) => ({ rank, p_lands_clean: c, p_lands_after_rework: r, p_goes_nowhere: n });
@@ -93,6 +93,19 @@ describe("waterfall", () => {
     expect(w.steps[2].label).toBe("159 other inputs");
     expect(w.steps[2].rank).toBeCloseTo(0.2 - 0.04, 12);
     expect(w.steps.at(-1)!.to).toBeCloseTo(w.end, 4);
+  });
+
+  test("the drivers list and the full waterfall add up to the same total, with the same calibration row", () => {
+    const sum = (n: number) => waterfall(a, n).steps.reduce((t, s) => t + s.rank, 0);
+    for (const n of [1, 2, DRIVERS_NAMED]) expect(sum(n)).toBeCloseTo(sum(WATERFALL_NAMED), 12);
+    expect(sum(DRIVERS_NAMED)).toBeCloseTo(a.final.rank - a.base.rank, 4);
+    const drivers = waterfall(a, DRIVERS_NAMED).steps;
+    const full = waterfall(a, WATERFALL_NAMED).steps;
+    expect(drivers.at(-1)).toEqual(full.at(-1)!);
+    expect(drivers.at(-1)!.label).toBe("Other members and calibration");
+    // With every input named in both, the "other inputs" rows match too.
+    expect(drivers.at(-2)!.rank).toBeCloseTo(full.at(-2)!.rank, 12);
+    expect(drivers.at(-2)!.label).toBe(full.at(-2)!.label);
   });
 });
 

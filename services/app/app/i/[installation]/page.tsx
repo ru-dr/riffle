@@ -115,7 +115,7 @@ export default async function QueuePage({
         <h1 className="text-2xl font-semibold tracking-tight">Review queue</h1>
         <p className="mt-1 text-sm text-nickel">
           Open pull requests on <span className="font-medium text-ink">{installation.account_login}</span>
-          {status === "unranked" ? ", the ones without a rank, newest first." : ", in rank order."}
+          {status === "unranked" ? " that Riffle could not rank, newest first." : ", in rank order."}
         </p>
       </div>
 
@@ -265,14 +265,9 @@ export default async function QueuePage({
 
       {view.unranked.length > 0 && (
         <section aria-labelledby="unranked" className="space-y-2.5">
-          <div>
-            <h2 id="unranked" className="text-title font-semibold text-ink">
-              Not ranked
-            </h2>
-            <p className="mt-0.5 text-ui text-grey">
-              Riffle could not rank these, newest first; each row says why. They stay in the queue: review them as you normally would.
-            </p>
-          </div>
+          <h2 id="unranked" className="sr-only">
+            Not ranked
+          </h2>
           <QueueList id={id} ctx={ctx} items={view.unranked} meta={meta} ranked={false} caption="Open pull requests without a rank" />
         </section>
       )}
@@ -414,8 +409,8 @@ function QueueList({ id, ctx, items, meta, ranked, caption }: { id: string; ctx:
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              <th scope="col" className={`${TH} w-[4em] rounded-tl-lg text-right`}>{ranked ? "#" : <span className="sr-only">Position</span>}</th>
-              <th scope="col" className={TH}>Pull request</th>
+              {ranked && <th scope="col" className={`${TH} w-[4em] rounded-tl-lg text-right`}>#</th>}
+              <th scope="col" className={`${TH} ${ranked ? "" : "rounded-tl-lg pl-4"}`}>Pull request</th>
               {ranked ? (
                 <>
                   <th scope="col" className={`${TH} w-[11em]`}>Band</th>
@@ -423,20 +418,20 @@ function QueueList({ id, ctx, items, meta, ranked, caption }: { id: string; ctx:
                   <th scope="col" className={`${TH} w-[6.5em] text-right`}>Rank</th>
                 </>
               ) : (
-                <th scope="col" colSpan={3} className={`${TH} w-[30.5em]`}>
-                  Why not ranked
+                <th scope="col" className={`${TH} w-[16em]`}>
+                  Reason
                 </th>
               )}
               <th scope="col" className={`${TH} ${WIDE} w-[8.5em]`}>CI</th>
               <th scope="col" className={`${TH} ${WIDE} w-[10em] text-right`}>Size</th>
-              <th scope="col" className={`${TH} w-[8em] rounded-tr-lg text-right`}>Ranked</th>
+              <th scope="col" className={`${TH} w-[8em] rounded-tr-lg text-right`}>{ranked ? "Ranked" : "Checked"}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map(({ s, m, n }) => (
               <tr key={s.delivery_id} className="group relative hover:bg-wash [&:last-child>td]:border-b-0">
-                <td className={`${TD} tabular text-right text-grey`}>{n ?? ""}</td>
-                <td className={TD}>
+                {ranked && <td className={`${TD} tabular text-right text-grey`}>{n ?? ""}</td>}
+                <td className={`${TD} ${ranked ? "" : "pl-4"}`}>
                   <PrCell id={id} ctx={ctx} s={s} m={m} now={now} />
                 </td>
                 {isRanked(s) ? (
@@ -452,7 +447,7 @@ function QueueList({ id, ctx, items, meta, ranked, caption }: { id: string; ctx:
                     </td>
                   </>
                 ) : (
-                  <td className={TD} colSpan={3}>
+                  <td className={TD}>
                     <Unranked reason={s.unranked_reason} />
                   </td>
                 )}
@@ -486,9 +481,11 @@ function QueueList({ id, ctx, items, meta, ranked, caption }: { id: string; ctx:
               <div className="min-w-0 flex-1">
                 <PrCell id={id} ctx={ctx} s={s} m={m} now={now} />
               </div>
-              <span className="relative z-10 shrink-0 hover:z-30 focus-within:z-30">
-                <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} mode={s.rank_mode} />
-              </span>
+              {isRanked(s) && (
+                <span className="relative z-10 shrink-0 hover:z-30 focus-within:z-30">
+                  <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} mode={s.rank_mode} />
+                </span>
+              )}
             </div>
             <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${n !== undefined ? "pl-[calc(1.5em+0.75rem)]" : ""}`}>
               {isRanked(s) ? <Band band={s.rank_band} /> : <Unranked reason={s.unranked_reason} />}
