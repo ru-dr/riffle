@@ -170,7 +170,7 @@ type Row = { r: RepoSummary; m: RepoModelStatus | undefined; next: string | null
 
 /** Header and body cells; the table shows from 75rem, cards below it. */
 const TH = "whitespace-nowrap border-b px-3 py-2.5 text-left text-[12px] font-medium text-grey";
-const TD = "border-b px-3 py-3 align-middle";
+const TD = "border-b px-3 py-3 align-baseline";
 const NUM = "tabular text-right";
 
 function RepoList({
