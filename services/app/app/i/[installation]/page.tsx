@@ -1,8 +1,14 @@
 // The ranked queue of one installation; unranked PRs follow with their reason. Read-only: Riffle never merges,
 // approves or hides a PR. Filters, search and pages are search params, so every view is a link.
-import { ArrowDownWideNarrow, CircleCheck, FolderGit2, GitPullRequest, Inbox, SearchX, type LucideIcon } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowRight, CircleCheck, FolderGit2, GitPullRequest, Inbox, SearchX, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { Fragment } from "react";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
+import { FirstRun } from "@/components/first-run";
+import { LiveQueue } from "@/components/live-queue";
+import { Drivers } from "@/components/pr/drivers";
+import { RowToggle } from "@/components/row-toggle";
+import { Shortcuts } from "@/components/shortcuts";
 import { StateIcon } from "@/components/pr/ci-panel";
 import { QueueSearch } from "@/components/queue-search";
 import {
@@ -13,17 +19,22 @@ import {
   EmptyState,
   SELECT,
   LineDelta,
+  LINK,
   Notice,
   OutcomeBar,
   Pager,
   ScoreChip,
   SEGMENT,
   SEGMENTED,
+  StaleTag,
   Tag,
   Unranked,
   When,
+  isStale,
 } from "@/components/ui";
+import type { Attribution } from "@/lib/attribution";
 import { BASE_PATH, requireInstallation } from "@/lib/auth";
+import { attributionsFor } from "@/lib/explanations";
 import { config, installUrl } from "@/lib/github";
 import { stage } from "@/lib/onboarding";
 import { prMeta, prTitles, SEARCH_LIMIT, type CiRollup, type PrMeta } from "@/lib/pulls";
@@ -90,7 +101,11 @@ export default async function QueuePage({
 
   // One page, and GitHub's details for its rows only.
   const paged = paginate(searched, parsePage(sp.page));
-  const meta = paged.items.length ? await prMeta(session.token, paged.items.map((e) => e.s)) : new Map<string, PrMeta>();
+  const [meta, attrs] = await Promise.all([
+    paged.items.length ? prMeta(session.token, paged.items.map((e) => e.s)) : new Map<string, PrMeta>(),
+    // The inline reasons; fail open: a row without them simply has no chevron.
+    attributionsFor(id, paged.items.filter((e) => isRanked(e.s)).map((e) => e.s.delivery_id)).catch(() => new Map<string, Attribution>()),
+  ]);
   const view = regroup(paged.items);
 
   const href = (o: { status?: QueueStatus; repo?: string | null; band?: string | null; q?: string | null; page?: number }) => {
@@ -166,12 +181,13 @@ export default async function QueuePage({
         </Notice>
       )}
       {s === "waiting" && (
-        <Notice title="Setting up: waiting for the first pull request" tone="progress">
-          <p>
-            Riffle is installed. Each pull request is scored when it is opened, pushed to, or marked ready for review,
-            so the queue fills as your team works. Pull requests opened before the install appear after their next push.
-          </p>
-        </Notice>
+        <FirstRun
+          account={installation.account_login}
+          repos={info.repos}
+          enabledRepos={info.enabled_repos}
+          githubSettings={settings}
+          settings={`/i/${id}/settings`}
+        />
       )}
       {s === "suspended" && (
         <Notice title="The App is suspended on this account">
@@ -249,6 +265,8 @@ export default async function QueuePage({
           </div>
         </div>
       )}
+      {(s === "waiting" || (s === "ready" && total > 0)) && <LiveQueue installation={id} renderedAt={new Date().toISOString()} />}
+      {s === "ready" && total > 0 && <Shortcuts scope="queue" />}
       {query && (titles !== null && titles.size === 0 ? (
         <p className="-mt-3 text-xs text-grey">GitHub could not be read, so titles and authors are not searched: matching repo and number only.</p>
       ) : partial ? (
@@ -263,7 +281,7 @@ export default async function QueuePage({
             </h2>
             {i === 0 && <OutcomeKey />}
           </div>
-          <QueueList id={id} ctx={ctx} items={g.items} meta={meta} ranked caption={`${MODE_LABEL[g.mode]}: open pull requests in rank order`} />
+          <QueueList id={id} ctx={ctx} items={g.items} meta={meta} attrs={attrs} ranked caption={`${MODE_LABEL[g.mode]}: open pull requests in rank order`} />
         </section>
       ))}
 
@@ -272,7 +290,7 @@ export default async function QueuePage({
           <h2 id="unranked" className="sr-only">
             Not ranked
           </h2>
-          <QueueList id={id} ctx={ctx} items={view.unranked} meta={meta} ranked={false} caption="Open pull requests without a rank" />
+          <QueueList id={id} ctx={ctx} items={view.unranked} meta={meta} attrs={attrs} ranked={false} caption="Open pull requests without a rank" />
         </section>
       )}
 
@@ -403,7 +421,24 @@ const TD = "h-[3.75rem] border-b px-3 py-2.5 align-middle";
 const WIDE = "hidden xl:table-cell";
 
 /** One list of the queue: a table from lg, cards below it. */
-function QueueList({ id, ctx, items, meta, ranked, caption }: { id: string; ctx: string; items: QueueEntry[]; meta: Map<string, PrMeta>; ranked: boolean; caption: string }) {
+function QueueList({
+  id,
+  ctx,
+  items,
+  meta,
+  ranked,
+  caption,
+  attrs,
+}: {
+  id: string;
+  ctx: string;
+  items: QueueEntry[];
+  meta: Map<string, PrMeta>;
+  ranked: boolean;
+  caption: string;
+  /** Rank attributions by delivery id, for the inline reasons. */
+  attrs: Map<string, Attribution>;
+}) {
   const now = new Date();
   const rows = items.map(({ s, n }) => ({ s, m: meta.get(`${s.repo}#${s.pr_number}`), n: ranked ? n : undefined }));
   return (
@@ -413,7 +448,7 @@ function QueueList({ id, ctx, items, meta, ranked, caption }: { id: string; ctx:
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              {ranked && <th scope="col" className={`${TH} w-[4em] rounded-tl-lg text-right`}>#</th>}
+              {ranked && <th scope="col" className={`${TH} w-[5.5em] rounded-tl-lg text-right`}>#</th>}
               <th scope="col" className={`${TH} ${ranked ? "" : "rounded-tl-lg pl-4"}`}>Pull request</th>
               {ranked ? (
                 <>
@@ -432,9 +467,20 @@ function QueueList({ id, ctx, items, meta, ranked, caption }: { id: string; ctx:
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ s, m, n }) => (
-              <tr key={s.delivery_id} className="group relative hover:bg-wash [&:last-child>td]:border-b-0">
-                {ranked && <td className={`${TD} tabular text-right text-grey`}>{n ?? ""}</td>}
+            {rows.map(({ s, m, n }) => {
+              const a = attrs.get(s.delivery_id);
+              const why = `why-${s.delivery_id}`;
+              return (
+              <Fragment key={s.delivery_id}>
+              <tr className={`group relative hover:bg-wash has-[[data-row]:focus-visible]:bg-wash [&:last-child>td]:border-b-0 ${a ? "[&:has(+tr[hidden]:last-child)>td]:border-b-0" : ""}`}>
+                {ranked && (
+                  <td className={`${TD} tabular text-right text-grey`}>
+                    <span className="flex items-center justify-end gap-1">
+                      {a && <RowToggle target={`${why}-t`} label={`${s.repo}#${s.pr_number}`} />}
+                      {n ?? ""}
+                    </span>
+                  </td>
+                )}
                 <td className={`${TD} ${ranked ? "" : "pl-4"}`}>
                   <PrCell id={id} ctx={ctx} s={s} m={m} now={now} />
                 </td>
@@ -472,7 +518,17 @@ function QueueList({ id, ctx, items, meta, ranked, caption }: { id: string; ctx:
                   <When at={s.scored_at} now={now} />
                 </td>
               </tr>
-            ))}
+              {a && (
+                <tr id={`${why}-t`} hidden className="[&:last-child>td]:border-b-0">
+                  <td className="border-b" />
+                  <td colSpan={7} className="border-b px-3 pb-4 pt-1">
+                    <InlineReasons a={a} href={`/i/${id}/${s.repo}/pull/${s.pr_number}${ctx}#explain`} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -502,11 +558,30 @@ function QueueList({ id, ctx, items, meta, ranked, caption }: { id: string; ctx:
               <span className="tabular ml-auto text-ui text-grey">
                 <When at={s.scored_at} now={now} />
               </span>
+              {attrs.has(s.delivery_id) && <RowToggle target={`why-${s.delivery_id}-c`} label={`${s.repo}#${s.pr_number}`} />}
             </div>
+            {attrs.get(s.delivery_id) && (
+              <div id={`why-${s.delivery_id}-c`} hidden className="relative z-10 border-t pt-3">
+                <InlineReasons a={attrs.get(s.delivery_id) as Attribution} href={`/i/${id}/${s.repo}/pull/${s.pr_number}${ctx}#explain`} />
+              </div>
+            )}
           </li>
         ))}
       </ul>
     </>
+  );
+}
+
+/** A row's top three drivers, in the PR page's layout, with the way to the full breakdown. Dashboard only (ADR 0020). */
+function InlineReasons({ a, href }: { a: Attribution; href: string }) {
+  return (
+    <div className="max-w-3xl">
+      <p className="mb-1 text-xs font-medium text-grey">What moved the rank most</p>
+      <Drivers a={a} named={3} rest={false} />
+      <Link href={href} className={`${LINK} mt-2 inline-flex items-center gap-1 text-ui`}>
+        All {a.n_features} inputs on the PR page <ArrowRight className="size-3.5" aria-hidden />
+      </Link>
+    </div>
   );
 }
 
@@ -536,11 +611,15 @@ function PrCell({ id, ctx, s, m, now }: { id: string; ctx: string; s: Score; m?:
           <Link
             href={href}
             title={m?.title}
+            data-row
+            data-gh={`${config().githubUrl}/${s.repo}/pull/${s.pr_number}`}
+            style={{ outline: "none" }}
             className="truncate font-medium text-ink after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-accent group-hover:underline"
           >
             {m?.title ?? ref}
           </Link>
           {m?.draft && <Tag tone="outline">Draft</Tag>}
+          {isStale(s.head_sha, m?.headSha) && <StaleTag scored={s.head_sha} />}
         </span>
         {sub.length > 0 && (
           <p className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-ui text-nickel">

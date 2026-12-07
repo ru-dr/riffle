@@ -494,3 +494,22 @@ export function pageList(page: number, pages: number): (number | null)[] {
   }
   return out;
 }
+
+/** Commits came after the score: the rank describes an older head. Shown only when GitHub's head is known. */
+export function isStale(scoredSha: string | null | undefined, headSha: string | null | undefined): boolean {
+  return !!scoredSha && !!headSha && /^[0-9a-f]{7,64}$/i.test(headSha) && scoredSha.toLowerCase() !== headSha.toLowerCase() && !/^0+$/.test(scoredSha);
+}
+
+/** A small "stale" tag with "Scored on abc1234; new commits since" on hover or focus. */
+export function StaleTag({ scored, align = "left" }: { scored: string; align?: "left" | "right" }) {
+  const short = scored.slice(0, 7);
+  return (
+    <span className="pop relative z-10 inline-flex hover:z-30 focus-within:z-30" tabIndex={0} aria-label={`Stale: scored on ${short}; new commits since`}>
+      <Tag tone="warn">stale</Tag>
+      <span role="tooltip" className={`${TOOLTIP} min-w-0 ${align === "right" ? "right-0" : "left-0"}`}>
+        Scored on <code className="font-mono text-ink">{short}</code>; new commits since.
+      </span>
+    </span>
+  );
+}
+

@@ -110,6 +110,8 @@ export interface PrMeta {
   ci: CiRollup | null;
   draft: boolean;
   state: "OPEN" | "CLOSED" | "MERGED";
+  /** The PR's current head commit, to tell whether its score is stale. */
+  headSha: string | null;
 }
 
 /** GitHub's StatusState for a commit's statusCheckRollup. */
@@ -180,7 +182,7 @@ export async function prMeta(token: string, prs: { repo: string; pr_number: numb
   const repos = byRepository(prs.slice(0, META_LIMIT));
   if (repos.length === 0) return out;
   const fields =
-    "title additions deletions changedFiles isDraft state createdAt headRefName author { login avatarUrl(size: 48) } " +
+    "title additions deletions changedFiles isDraft state createdAt headRefName headRefOid author { login avatarUrl(size: 48) } " +
     "commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }";
   const query = pullsQuery(repos, fields);
   type Node = {
@@ -192,6 +194,7 @@ export async function prMeta(token: string, prs: { repo: string; pr_number: numb
     state: PrMeta["state"];
     createdAt: string;
     headRefName: string;
+    headRefOid?: string;
     author: { login: string; avatarUrl: string } | null;
     commits?: { nodes: ({ commit: { statusCheckRollup: { state: CiRollup } | null } } | null)[] } | null;
   } | null;
@@ -219,6 +222,7 @@ export async function prMeta(token: string, prs: { repo: string; pr_number: numb
         ci: p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
         draft: p.isDraft,
         state: p.state,
+        headSha: p.headRefOid ?? null,
       });
     }
   });

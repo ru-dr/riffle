@@ -5,9 +5,9 @@ import { Tag } from "@/components/ui";
 import type { ReactNode } from "react";
 import { AskAi } from "@/components/pr/ask-ai";
 import { AttributionWaterfall } from "@/components/pr/attribution";
-import { INPUT_LIST, InputRow } from "@/components/pr/input-row";
+import { Drivers } from "@/components/pr/drivers";
 import { getSession } from "@/lib/auth";
-import { DRIVERS_NAMED, plainSentence, waterfall } from "@/lib/attribution";
+import { plainSentence } from "@/lib/attribution";
 import { explanationFor, findExplanation, type Explanation, type Reason } from "@/lib/explanations";
 import { canSee } from "@/lib/session";
 
@@ -83,44 +83,6 @@ export async function ExplanationSlot({
         </details>
       )}
     </>
-  );
-}
-
-/** The inputs with the biggest parts of the rank: name, this PR's value, and a signed bar of the part. */
-function Drivers({ a }: { a: NonNullable<Explanation["attribution"]> }) {
-  // Same rows as the waterfall below, with fewer inputs named: both come from waterfall(), so the parts agree.
-  const steps = waterfall(a, DRIVERS_NAMED).steps;
-  const max = Math.max(1e-6, ...steps.map((s) => Math.abs(s.rank)));
-  const Row = ({ label, value, rank, muted }: { label: string; value?: string; rank: number; muted?: boolean }) => {
-    const up = rank >= 0;
-    return (
-      <InputRow
-        name={<span className={muted ? "text-grey" : "text-ink"}>{label}</span>}
-        value={value}
-        bar={
-          <span className="relative block h-2" aria-hidden>
-            <span className="absolute -inset-y-[3px] left-1/2 w-px bg-stroke" />
-            <span
-              className={`absolute inset-y-0 rounded-sm ${up ? "left-1/2 bg-clean" : "right-1/2 bg-alert"} ${muted ? "opacity-40" : ""}`}
-              style={{ width: `${(Math.abs(rank) / max) * 50}%` }}
-            />
-          </span>
-        }
-        number={
-          <span className={`${up ? "text-clean" : "text-alert"} ${muted ? "opacity-60" : ""}`}>
-            {up ? "+" : "−"}
-            {Math.abs(rank).toFixed(3)}
-          </span>
-        }
-      />
-    );
-  };
-  return (
-    <ul className={INPUT_LIST} aria-label="Inputs that moved the rank, largest first">
-      {steps.map((s) => (
-        <Row key={s.key} label={s.label} value={s.display || undefined} rank={s.rank} muted={s.group === null} />
-      ))}
-    </ul>
   );
 }
 

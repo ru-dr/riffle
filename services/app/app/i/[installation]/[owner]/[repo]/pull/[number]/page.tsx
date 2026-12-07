@@ -3,12 +3,13 @@ import { Activity, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileDiff,
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { Shortcuts } from "@/components/shortcuts";
 import { ActivityPanel } from "@/components/pr/activity-panel";
 import { CiPanel } from "@/components/pr/ci-panel";
 import { DiffPanel } from "@/components/pr/diff-view";
 import { ExplainPanel } from "@/components/pr/explain-panel";
 import { modelShort, shortSha } from "@/lib/explain";
-import { ArtRule, Avatar, Band, button, Card, LineDelta, Notice, OutcomeBar, PanelSkeleton, Tag, Unranked, When, type Tone } from "@/components/ui";
+import { ArtRule, Avatar, Band, button, Card, isStale, LineDelta, Notice, OutcomeBar, PanelSkeleton, StaleTag, Tag, Unranked, When, type Tone } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
 import { config } from "@/lib/github";
 import { getPull, prTitles, type GhResult, type Pull } from "@/lib/pulls";
@@ -100,6 +101,7 @@ export default async function PrPage({ params, searchParams }: { params: Promise
             <span className="text-grey">#{pr}</span>
           </span>
         </nav>
+        <Shortcuts scope="pr" />
         {where?.at && (
           <nav aria-label="Previous and next pull request" className="flex items-center gap-2">
             <span className="tabular text-ui text-grey">
@@ -221,7 +223,12 @@ function Header({
                 {" "}on <code className="font-mono">{shortSha(latest.head_sha)}</code>
               </>
             )}
-            {p && p.head.sha !== latest.head_sha && <span className="text-warn"> · newer commits since</span>}
+            {isStale(latest.head_sha, p?.head.sha) && (
+              <>
+                {" "}
+                <StaleTag scored={latest.head_sha} />
+              </>
+            )}
           </p>
           <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-ui text-grey">
             {state && <Tag tone={stateTone[state]} className="capitalize">{state}</Tag>}
@@ -258,10 +265,7 @@ function Header({
             )}
           </div>
         </div>
-        <a
-          href={prUrl}
-          className={button("secondary", "md", "self-start")}
-        >
+        <a href={prUrl} data-gh={prUrl} className={button("secondary", "md", "self-start")}>
           Open on GitHub <ArrowUpRight className="size-3.5" aria-hidden />
         </a>
       </div>
