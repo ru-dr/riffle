@@ -1,6 +1,6 @@
 // The queue page's view of the ranked queue: one ordered list (ranked groups, then unranked), its rank
 // positions, search and pages. Pure, so the paging and matching rules are tested without a database or GitHub.
-import type { QueueGroup, RankMode, Score } from "./ranking";
+import type { Queue, QueueGroup, RankBand, RankMode, Score } from "./ranking";
 
 export const PAGE_SIZE = 10;
 
@@ -24,6 +24,53 @@ export function flatten(groups: QueueGroup[], unranked: Score[]): QueueEntry[] {
     ...groups.flatMap((g) => g.items.map((s, i) => ({ s, mode: g.mode, n: i + 1 }))),
     ...unranked.map((s) => ({ s, mode: null })),
   ];
+}
+
+export const BANDS: RankBand[] = ["senior_recommended", "review_first", "standard"];
+
+/** The filters that pick a view of the queue, from the URL; search and page are separate. */
+export interface ViewFilter {
+  status: QueueStatus;
+  repo: string | null;
+  /** Only in the ranked view. */
+  band: RankBand | null;
+}
+
+export function parseView(sp: { status?: string; repo?: string; band?: string }, repos: string[]): ViewFilter {
+  const status = parseStatus(sp.status);
+  return {
+    status,
+    repo: sp.repo && repos.includes(sp.repo) ? sp.repo : null,
+    band: status === "ranked" && BANDS.includes(sp.band as RankBand) ? (sp.band as RankBand) : null,
+  };
+}
+
+/** One view of the queue: ranked rows in rank order (numbered within the filters), or unranked rows newest first. */
+export function selectView(queue: Queue, f: ViewFilter): QueueEntry[] {
+  const inRepo = (x: Score) => !f.repo || x.repo === f.repo;
+  const keep = (x: Score) => inRepo(x) && (!f.band || x.rank_band === f.band);
+  return f.status === "ranked"
+    ? flatten(queue.ranked.map((g) => ({ ...g, items: g.items.filter(keep) })).filter((g) => g.items.length), [])
+    : flatten([], queue.unranked.filter(inRepo));
+}
+
+/** The view and search as a query string ("?status=unranked&q=api"), carried from the queue to a PR and back. */
+export function viewQuery(f: ViewFilter, q: Query | null, page?: number): string {
+  const p = new URLSearchParams();
+  if (f.status === "unranked") p.set("status", "unranked");
+  if (f.repo) p.set("repo", f.repo);
+  if (f.band) p.set("band", f.band);
+  if (q) p.set("q", q.raw);
+  if (page && page > 1) p.set("page", String(page));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+/** A PR's place in a view: its index (or -1) and the PRs before and after it. */
+export function neighbours(entries: QueueEntry[], repo: string, n: number): { index: number; prev: Score | null; next: Score | null } {
+  const index = entries.findIndex((e) => e.s.repo === repo && e.s.pr_number === n);
+  if (index < 0) return { index, prev: null, next: null };
+  return { index, prev: entries[index - 1]?.s ?? null, next: entries[index + 1]?.s ?? null };
 }
 
 /** A page of entries back into sections: each mode group present on the page, then the unranked ones. */

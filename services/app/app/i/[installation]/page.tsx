@@ -28,7 +28,7 @@ import { config, installUrl } from "@/lib/github";
 import { stage } from "@/lib/onboarding";
 import { prMeta, prTitles, SEARCH_LIMIT, type CiRollup, type PrMeta } from "@/lib/pulls";
 import { openQueue, overview, PLAN_LABEL, QUEUE_DAYS, rankedRepos, type Overview } from "@/lib/queries";
-import { flatten, matches, needsText, paginate, parsePage, parseQuery, parseStatus, regroup, type QueueEntry, type QueueStatus } from "@/lib/queue-view";
+import { BANDS, matches, needsText, paginate, parsePage, parseQuery, parseView, regroup, selectView, viewQuery, type QueueEntry, type QueueStatus } from "@/lib/queue-view";
 import { BAND_LABEL, buildQueue, isRanked, MODE_LABEL, type Queue, type RankBand, type Score } from "@/lib/ranking";
 
 export async function generateMetadata() {
@@ -36,7 +36,6 @@ export async function generateMetadata() {
 }
 
 type Search = { welcome?: string; status?: string; repo?: string; band?: string; q?: string; page?: string };
-const BANDS: RankBand[] = ["senior_recommended", "review_first", "standard"];
 
 export default async function QueuePage({
   params,
@@ -72,22 +71,19 @@ export default async function QueuePage({
 
   // Views: ranked PRs (in rank order) and unranked ones (newest first) never share a list. Within a view, repo
   // (and in the ranked view, band) narrow it, and rank positions are counted within them.
-  const status = parseStatus(sp.status);
   const repos = [...new Set(all.map((x) => x.repo))].sort();
-  const repo = sp.repo && repos.includes(sp.repo) ? sp.repo : null;
-  const band = status === "ranked" && BANDS.includes(sp.band as RankBand) ? (sp.band as RankBand) : null;
+  const viewFilter = parseView(sp, repos);
+  const { status, repo, band } = viewFilter;
   const inRepo = (x: Score) => !repo || x.repo === repo;
-  const keep = (x: Score) => inRepo(x) && (!band || x.rank_band === band);
-  const filtered =
-    status === "ranked"
-      ? flatten(queue.ranked.map((g) => ({ ...g, items: g.items.filter(keep) })).filter((g) => g.items.length), [])
-      : flatten([], queue.unranked.filter(inRepo));
+  const filtered = selectView(queue, viewFilter);
   const rankedCount = queue.ranked.reduce((n, g) => n + g.items.filter(inRepo).length, 0);
   const unrankedCount = queue.unranked.filter(inRepo).length;
   const counts = Object.fromEntries(BANDS.map((b) => [b, all.filter((x) => isRanked(x) && x.rank_band === b && inRepo(x)).length]));
 
   // Search: repo and number on the rows; title and author from one light GitHub read, only while searching for text.
   const query = parseQuery(sp.q);
+  /** The view and search, carried to each PR page so it can step through this same list. */
+  const ctx = viewQuery(viewFilter, query);
   const titles = needsText(query) && filtered.length ? await prTitles(session.token, filtered.map((e) => e.s)) : null;
   const searched = query ? filtered.filter((e) => matches(e.s, query, titles?.get(`${e.s.repo}#${e.s.pr_number}`))) : filtered;
   const partial = needsText(query) && filtered.length > SEARCH_LIMIT;
@@ -263,7 +259,7 @@ export default async function QueuePage({
             </h2>
             {i === 0 && <OutcomeKey />}
           </div>
-          <QueueList id={id} items={g.items} meta={meta} ranked caption={`${MODE_LABEL[g.mode]}: open pull requests in rank order`} />
+          <QueueList id={id} ctx={ctx} items={g.items} meta={meta} ranked caption={`${MODE_LABEL[g.mode]}: open pull requests in rank order`} />
         </section>
       ))}
 
@@ -277,7 +273,7 @@ export default async function QueuePage({
               Riffle could not rank these, newest first; each row says why. They stay in the queue: review them as you normally would.
             </p>
           </div>
-          <QueueList id={id} items={view.unranked} meta={meta} ranked={false} caption="Open pull requests without a rank" />
+          <QueueList id={id} ctx={ctx} items={view.unranked} meta={meta} ranked={false} caption="Open pull requests without a rank" />
         </section>
       )}
 
@@ -408,7 +404,7 @@ const TD = "h-[3.75rem] border-b px-3 py-2.5 align-middle";
 const WIDE = "hidden xl:table-cell";
 
 /** One list of the queue: a table from lg, cards below it. */
-function QueueList({ id, items, meta, ranked, caption }: { id: string; items: QueueEntry[]; meta: Map<string, PrMeta>; ranked: boolean; caption: string }) {
+function QueueList({ id, ctx, items, meta, ranked, caption }: { id: string; ctx: string; items: QueueEntry[]; meta: Map<string, PrMeta>; ranked: boolean; caption: string }) {
   const now = new Date();
   const rows = items.map(({ s, n }) => ({ s, m: meta.get(`${s.repo}#${s.pr_number}`), n: ranked ? n : undefined }));
   return (
@@ -441,7 +437,7 @@ function QueueList({ id, items, meta, ranked, caption }: { id: string; items: Qu
               <tr key={s.delivery_id} className="group relative hover:bg-wash [&:last-child>td]:border-b-0">
                 <td className={`${TD} tabular text-right text-grey`}>{n ?? ""}</td>
                 <td className={TD}>
-                  <PrCell id={id} s={s} m={m} now={now} />
+                  <PrCell id={id} ctx={ctx} s={s} m={m} now={now} />
                 </td>
                 {isRanked(s) ? (
                   <>
@@ -488,7 +484,7 @@ function QueueList({ id, items, meta, ranked, caption }: { id: string; items: Qu
             <div className="flex items-start gap-3">
               {n !== undefined && <span className="tabular min-w-[1.5em] shrink-0 pt-px text-right text-sm text-grey">{n}</span>}
               <div className="min-w-0 flex-1">
-                <PrCell id={id} s={s} m={m} now={now} />
+                <PrCell id={id} ctx={ctx} s={s} m={m} now={now} />
               </div>
               <span className="relative z-10 shrink-0 hover:z-30 focus-within:z-30">
                 <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} mode={s.rank_mode} />
@@ -514,8 +510,8 @@ function QueueList({ id, items, meta, ranked, caption }: { id: string; items: Qu
 }
 
 /** Title, then repo#number · author · opened, then the explanation; the title's link covers the whole row. */
-function PrCell({ id, s, m, now }: { id: string; s: Score; m?: PrMeta; now: Date }) {
-  const href = `/i/${id}/${s.repo}/pull/${s.pr_number}`;
+function PrCell({ id, ctx, s, m, now }: { id: string; ctx: string; s: Score; m?: PrMeta; now: Date }) {
+  const href = `/i/${id}/${s.repo}/pull/${s.pr_number}${ctx}`;
   const ref = (
     <span className="whitespace-nowrap">
       {s.repo}

@@ -27,6 +27,19 @@ export function parseModelVersion(v: string | null): ModelInfo | null {
   return { name, version, bundle, scope };
 }
 
+/** "Own v2" or "Global v4" (the Repositories table's words); the full name goes in a title. */
+export function modelShort(v: string | null): string | null {
+  const m = parseModelVersion(v);
+  if (!m) return null;
+  const who = m.scope === "repo" ? "Own" : m.scope === "global" ? "Global" : m.name;
+  return m.version ? `${who} v${m.version}` : who;
+}
+
+/** A commit's short sha, or null when it is missing or all zeros (no real commit). */
+export function shortSha(sha: string | null | undefined): string | null {
+  return sha && !/^0+$/.test(sha) ? sha.slice(0, 7) : null;
+}
+
 export interface BandContext {
   /** Other PRs' latest rank scores in the repo, the ones the band was cut from. */
   compared: number;
