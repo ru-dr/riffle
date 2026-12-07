@@ -307,3 +307,20 @@ def test_unreadable_settings_keep_todays_behaviour_mode_active(fakes, loaded, me
     s = make(fakes, loaded, settings=settings.SettingsStore(Rows(), VALIDATOR))
     s.handle(json.dumps(message).encode())
     assert fakes["publisher"].sent[0][1]["mode"] == "active"
+
+
+def test_the_mode_merges_from_riffle_yml_per_repo():
+    org = {"schema_version": "5.4", "mode": "shadow"}
+    repo = {"schema_version": "5.4", "mode": "off"}
+    st = settings.SettingsStore(Rows((doc(mode="active"), [], files(org, web=repo))), VALIDATOR)
+    assert st.get("48213", "acme/web").mode == "off"            # repo file over org file over dashboard
+    assert st.get("48213", "acme/api").mode == "shadow"         # no repo file: the org's
+    assert st.get("48213").mode == "shadow"
+
+
+def test_a_repo_file_in_shadow_reaches_the_result(fakes, loaded, message):
+    repo = {"schema_version": "5.4", "mode": "shadow"}
+    rows = Rows((None, [], [{"repo": message["repo"], "scope": "repo", "config": repo}]))
+    s = make(fakes, loaded, settings=settings.SettingsStore(rows, VALIDATOR))
+    assert s.handle(json.dumps(message).encode()) == "ranked"
+    assert fakes["publisher"].sent[0][1]["mode"] == "shadow"
