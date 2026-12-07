@@ -1,7 +1,8 @@
 Riffle is configured on the dashboard's Settings page and with versioned
 YAML files: organisation-wide defaults, and per-repository overrides that merge
 on top. Settings never change what the model sees or learns. Anything that does
-belongs in rules, where it is hashed into `model_version`.
+belongs in rules, which are to be hashed into `model_version` (not built
+yet).
 
 ## What takes effect today
 
@@ -10,12 +11,16 @@ these, from the dashboard or a file:
 
 | Key | Does |
 | --- | --- |
+| `mode` | `active`, `shadow` or `off`; see [Shadow mode](/docs/concepts/shadow-mode) |
 | `ranking.mode` | Orders the queue: `merge_first` or `risk_first` |
 | `rank_bands.percentile.senior_recommended_top_fraction` | Share of a repository's recent ranks in Senior review |
 | `rank_bands.percentile.review_first_top_fraction` | Share in Review first or above |
 | `rank_bands.min_scored_prs` | Scored PRs a repository needs before bands start |
 
-Every other key is checked against the schema and stored, but not used yet.
+`app-github` also uses `pr_output.post_comment` and
+`pr_output.bands_with_comment` for the optional comment, but only as saved on
+the dashboard: it does not read the files. Every other key is checked
+against the schema and stored, but not used yet.
 
 ## On the dashboard
 
@@ -25,12 +30,14 @@ GitHub, can save them; everyone else sees them read-only.
 
 | Setting | Key | Default |
 | --- | --- | --- |
+| Mode | `mode`: `active`, `shadow` or `off` | `active` |
 | Ranking | `ranking.mode`: `merge_first` (likely to land first) or `risk_first` (likely to merge and then break first) | `merge_first` |
 | Senior review share | `rank_bands.percentile.senior_recommended_top_fraction` | 5% |
 | Review first share | `rank_bands.percentile.review_first_top_fraction` | 20% |
 | Scored PRs before bands start | `rank_bands.min_scored_prs` | 20 |
 | Repository on or off | per repository | on |
 | AI summary | opt-in per installation | off |
+| Comment on pull requests | `pr_output.post_comment`, and the bands in `pr_output.bands_with_comment` | off; Review first and Senior review |
 
 A `riffle.yml` file overrides the dashboard for the keys it sets; the
 Settings page lists the files in force and any that are invalid.
@@ -58,10 +65,10 @@ branch. The App needs the repository permission **Contents: read**, and the org
 file is read only if the installation covers the `.github` repository. Rules
 files are not read yet.
 
-> **What is read today.** On `main`, the settings that take effect are the ones
-> saved on the dashboard's Settings page. Reading `.github/riffle.yml` is being
-> added in [#259](https://github.com/ru-dr/riffle/pull/259), and no service
-> compiles the rules files yet (see [Rules](/docs/configuration/rules)).
+The dashboard's installation worker reads each file into Postgres
+(`repo_settings`), and the scorer merges them at read time, caching a
+tenant's settings for a minute. No service compiles the rules files yet (see
+[Rules](/docs/configuration/rules)).
 
 ## An organisation file
 

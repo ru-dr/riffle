@@ -24,7 +24,7 @@ acknowledgement do not change. Only `merge_first` scores get reasons today.
 
 ## The AI summary, on demand
 
-For an installation whose admin turned on "AI summary" on the Settings page,
+For an installation whose admin turned on "Ask AI button on PR pages" (Settings, AI review),
 the PR page shows an "Ask AI" button. A click asks the explainer for a three
 to four sentence summary of how the rank was built and a short review
 checklist. The answer is stored; asking again returns it, and "Regenerate"
@@ -46,7 +46,7 @@ stores nothing.
 | --- | --- |
 | The explainer running at all | The operator (its replica count) |
 | `LLM_ENABLED=true`, with a provider and key | The operator |
-| "AI summary" for the installation (`tenants.ai_review`) | The installation's admin, on the Settings page |
+| "Ask AI button on PR pages" for the installation (`tenants.ai_review`) | The installation's admin, on the Settings page (AI review) |
 
 The explainer ships running (one replica). The two switches that allow
 anything to be sent, `LLM_ENABLED` and the installation's opt-in, are off by
@@ -56,8 +56,8 @@ sent per score either: only a click sends anything.
 
 ## Where explanations are shown
 
-Only on the dashboard. The check run on GitHub shows the band and nothing
-else.
+Only on the dashboard. The check run on GitHub, and the optional comment,
+show the band and nothing else.
 
 ## Providers
 

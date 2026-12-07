@@ -21,7 +21,7 @@ writer) and a logs dashboard. Alerts go to Cloud Monitoring.
 | `riffle_scorer_explanations_total` | SHAP reasons written after a score, by result | Failures: reasons are missing, ranks are not affected |
 | `riffle_score_log_rows_total`, `riffle_score_log_write_failures_total`, `riffle_score_log_dropped_total` | The encrypted score log | Failures or dropped rows |
 | `riffle_outcome_labeler_events_total` | Outcome events labelled, by result | Failures: labels arrive late |
-| `riffle_app_github_messages_total`, `riffle_app_github_rate_limited_total` | Check runs posted, and GitHub rate limits hit | Rate limits: checks wait for GitHub's reset |
+| `riffle_app_github_messages_total`, `riffle_app_github_comments_total`, `riffle_app_github_rate_limited_total` | Score results handled (including those skipped in shadow or off mode), comment outcomes, and GitHub rate limits hit | Rate limits: checks wait for GitHub's reset |
 | `riffle_explainer_requests_total` | "Ask AI" requests, by result | Rising `no_summary`: the LLM is slow or failing |
 
 Each queue's backlog, oldest unacknowledged message and dead-letter count
@@ -42,8 +42,8 @@ The dashboard's PR page shows the same lines as "Activity".
 ## Model health
 
 The daily `model-health` job writes each repository's drift, live skill and
-calibration to the database; the dashboard's Settings page shows them in its
-Model section. See [Model lifecycle](/docs/architecture/model-lifecycle).
+calibration to the database; the dashboard's Repositories page shows them
+for each repository. See [Model lifecycle](/docs/architecture/model-lifecycle).
 
 ## Health signals
 

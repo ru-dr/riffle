@@ -18,7 +18,7 @@ can run by hand, which `infra/README.md` documents one by one:
 | 4 | The images, built at one commit | The `images` workflow, with the repository variables `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_CI_IMAGES_SERVICE_ACCOUNT` and `GCP_IMAGE_REGISTRY` |
 | 5 | Your values filled into the manifests | `infra/config.env` (from `config.env.example`) and `infra/configure.sh` |
 | 6 | Argo CD and its root Application | `infra/terraform/envs/bootstrap` |
-| 7 | A model: register `riffle-outcome-setup-g@champion`, or upload the mined dataset and unsuspend `global-training`; until then every pull request is unranked (`model_unavailable`) | MLflow, or `infra/k8s/platform/training/global-training.yaml` |
+| 7 | A model: register `riffle-outcome-setup-g@champion`, or upload the mined dataset and unsuspend `global-training` (the wizard does this when given a dataset); until then every pull request is unranked (`model_unavailable`) | MLflow, or `infra/k8s/platform/training/global-training.yaml` |
 
 Argo CD then deploys everything in the cluster from `infra/k8s/apps` in your
 fork, one Application per component, in sync waves. To deploy a new build,

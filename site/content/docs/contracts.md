@@ -8,9 +8,9 @@ format. **Any change to a schema is a breaking change.**
 | --- | --- | --- |
 | `pr_event` | `intake` | `pr-miner` |
 | `installation_event` | `intake` | `app` (install and uninstall workflow) |
-| `outcome_event` | `intake` | outcome labeler (PR closed or reopened, pushes and CI on the default branch) |
+| `outcome_event` | `intake` | outcome labeler (PR closed or reopened, pushes and CI on the default branch); `app` (a push to the default branch reloads `.github/riffle.yml`) |
 | `pr_features` | `pr-miner` | `scorer` |
-| `score_result` | `scorer` | `app` |
+| `score_result` | `scorer` | `app-github` (the check run and the optional comment) |
 | `score_log` | `scorer` | the score-log writer, training |
 | `explanation` | `scorer` (top SHAP reasons), `explainer` (optional AI summary) | the dashboard only |
 | `mined_features` | the repo miner | `scorer`, training |

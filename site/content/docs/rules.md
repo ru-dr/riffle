@@ -133,7 +133,7 @@ for example `riffle-outcome-setup-g/7/new_repos`.
 
 Of the rules contract, only `model.lifecycle` is in use: how a repository's
 own model is retrained, promoted, calibrated and rolled back. It is edited in
-the Model section of the dashboard's Settings page, on the pro plan, and
+the "Model lifecycle" section of the dashboard's Settings page, on the pro plan, and
 stored per installation, not read from a file. The health check, the promoter
 and the trainer read it. See
 [Model lifecycle](/docs/architecture/model-lifecycle).

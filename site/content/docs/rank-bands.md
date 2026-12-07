@@ -40,7 +40,8 @@ read by any service: each repository is ranked as a whole, with no tie-break.
 
 An installation's owners can change the two percentile shares, and how many
 scored pull requests a repository needs before bands start (`min_scored_prs`,
-default 20), on the dashboard's Settings page. A live preview shows what the
+default 20), on the dashboard's Settings page, or set them in the
+organisation's or a repository's `.github/riffle.yml`. A live preview shows what the
 new cut-offs would make of the open pull requests. Until a repository has that
 many other pull requests scored in the last 90 days, its pull requests are
 `standard`. Settings take effect on the next score of each pull request.

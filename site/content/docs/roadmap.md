@@ -10,17 +10,11 @@ carries only what ships.
 ## Current milestone: a working MVP
 
 The core loop is on `main`: intake, the pr-miner, the scorer, the
-scorelog-writer, the outcome labeller, the dashboard and the GitHub check
-run, with the model lifecycle jobs and the guided install
-(see the [changelog](/docs/reference/changelog)). What is still under way
-for it is in open pull requests:
-
-| Item | State | Source |
-| --- | --- | --- |
-| An optional comment on the pull request with the band only, off by default (ADR 0020, `org_config` 5.3). Existing installations must accept "Pull requests: write" | Draft | [#258](https://github.com/ru-dr/riffle/pull/258) |
-| `.github/riffle.yml` read into per-repository settings. Today the schema describes the file, but nothing reads it | Draft | [#259](https://github.com/ru-dr/riffle/pull/259) |
-| A live queue over server-sent events, keyboard shortcuts, inline reasons, first-run steps and a stale-score tag (ADR 0046) | Draft | [#261](https://github.com/ru-dr/riffle/pull/261) |
-| The dashboard changes above, brought to `dev` together | Merged into `dev`; not on `main` yet | [#262](https://github.com/ru-dr/riffle/pull/262) |
+scorelog-writer, the outcome labeller, the dashboard (with the live queue),
+the GitHub check run and the optional band comment, `.github/riffle.yml`,
+shadow and off modes, the model lifecycle jobs and the guided install (see
+the [changelog](/docs/reference/changelog)). No pull request for the MVP is
+open beyond those under "Next".
 
 ### The first model
 
@@ -36,8 +30,8 @@ promotes the first model ([#256](https://github.com/ru-dr/riffle/pull/256)).
 | Item | State | Source |
 | --- | --- | --- |
 | Drift for the global model, pooled over tenants, with a retrain when it drifts (ADR 0047). Global automatic rollback stays off | Merged into `dev`; not on `main` yet | [#263](https://github.com/ru-dr/riffle/pull/263) |
-| The live pr-miner producing the batch miner's rows, with LLM and vulnerability lookups opt-in per account and off by default; a git-only model for rows that are not enriched (`org_rules` 5.6, `pr_features` 1.1) | Draft | [#260](https://github.com/ru-dr/riffle/pull/260) |
-| A CronJob to train the git-only model | Planned (#260) | [#260](https://github.com/ru-dr/riffle/pull/260) |
+| The live pr-miner producing the batch miner's rows, with LLM and vulnerability lookups opt-in per account and off by default; a git-only model for rows that are not enriched (`org_rules` 5.6, `pr_features` 1.1) | Draft pull request, not merged yet | [#260](https://github.com/ru-dr/riffle/pull/260) |
+| A CronJob to train the git-only model | Planned, after #260 | [#260](https://github.com/ru-dr/riffle/pull/260) |
 | Notifications | Specified, not built (`x-riffle-phase: later`) | `contracts/org_config.schema.json`, `notifications` |
 | Test reports as a rule source, and test classes | Specified, not built (`x-riffle-phase: later`) | `contracts/org_rules.schema.json` |
 | A custom ranking formula beside `merge_first` and `risk_first` | Not built | `org_config` `ranking.mode` description; ADR 0019 |
@@ -67,8 +61,8 @@ or a change to the record settles it.
 **On GitHub**
 
 - Whether the comment shows the queue position or the band, and to whom
-  (ADR 0020). The draft in [#258](https://github.com/ru-dr/riffle/pull/258)
-  shows the band only.
+  (ADR 0020). The comment built in
+  [#258](https://github.com/ru-dr/riffle/pull/258) shows the band only.
 
 **Data and tenants**
 

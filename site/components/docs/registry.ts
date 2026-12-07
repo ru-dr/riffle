@@ -47,7 +47,7 @@ export const SECTIONS: DocSection[] = [
       { slug: "concepts/invariants", title: "Invariants", description: "Nine rules that outrank the tests, and where each is held.", file: "invariants.md" },
       { slug: "concepts/explanations", title: "Explanations", description: "SHAP reasons for every ranked PR, and an optional AI summary written only when asked.", file: "explanations.md" },
       { slug: "concepts/holdout-and-lift", title: "Holdout and lift", description: "How Riffle is measured against FIFO today, and the live holdout the settings reserve.", status: "planned", file: "holdout-and-lift.md" },
-      { slug: "concepts/shadow-mode", title: "Shadow mode", description: "Score and learn without posting anything: declared, and being built.", status: "planned", file: "shadow-mode.md" },
+      { slug: "concepts/shadow-mode", title: "Shadow mode", description: "Score, rank and learn without posting anything to GitHub; or turn Riffle off.", file: "shadow-mode.md" },
     ],
   },
   {
@@ -58,7 +58,7 @@ export const SECTIONS: DocSection[] = [
       { slug: "configuration/overview", title: "Overview", description: "Where the files live, how they merge, and how versions are checked.", file: "configuration.md" },
       { slug: "configuration/rules", title: "Rules", description: "Declare how your organisation manages its code, as typed rules the model reads.", status: "planned", file: "rules.md" },
       { slug: "configuration/reviewer-routing", title: "Reviewer routing", description: "Suggest or request reviewers by path, team and availability.", status: "planned", file: "reviewer-routing.md" },
-      { slug: "configuration/pull-request-output", title: "Pull request output", description: "What Riffle shows on a pull request: one neutral check run with the band.", file: "pull-request-output.md" },
+      { slug: "configuration/pull-request-output", title: "Pull request output", description: "What Riffle shows on a pull request: a neutral check run with the band, and an optional comment.", file: "pull-request-output.md" },
       { slug: "configuration/reference", title: "Reference", description: "Every rule kind, setting and default, generated from the schemas.", status: "generated", source: "../contracts/REFERENCE.md" },
     ],
   },
@@ -82,7 +82,7 @@ export const SECTIONS: DocSection[] = [
     title: "Integrations",
     blurb: "GitHub, LLM providers and notifications.",
     pages: [
-      { slug: "integrations/github", title: "GitHub App", description: "Events, permissions and the neutral check run.", file: "github.md" },
+      { slug: "integrations/github", title: "GitHub App", description: "Events, permissions, the neutral check run and the optional comment.", file: "github.md" },
       { slug: "integrations/llm-providers", title: "LLM providers", description: "Which models can write the optional AI summary, and what they are sent.", file: "llm-providers.md" },
       { slug: "integrations/notifications", title: "Notifications", description: "Operator alerts through Cloud Monitoring (email, Slack, PagerDuty, webhook), and where pull requests are shown.", file: "notifications.md" },
     ],

@@ -14,6 +14,7 @@ contracts, the repo miner and the trained model.
 | Repo miner 7.0.0: audit fixes to labels, leakage and null versus 0 ([#105](https://github.com/ru-dr/riffle/pull/105)) | Re-mine before retraining. A model trained on miner 6.x does not score rows from 7.x: the scorer marks them `invalid_input` |
 | Lean production `main` ([#242](https://github.com/ru-dr/riffle/pull/242)) | Architecture decision records, research tooling and long comments moved to the `dev` branch. Nothing to do for an installation |
 | `org_rules` 5.0: split from the combined organisation config ([#2](https://github.com/ru-dr/riffle/pull/2)) | Rename `scope` to `level`; move `per_repo_layer`, `disabled_features` and label weights out of settings |
+| The App's Pull requests permission is now read and write, for the optional comment ([#258](https://github.com/ru-dr/riffle/pull/258)) | Accept the new permission in each installation's settings on GitHub; until then no comment is posted, and the check run still is |
 | New database migrations (every month from November) | None: the `db-migrate` Job applies them on the next sync, before the services start |
 
 Every other contract change so far is a minor version: optional keys with
@@ -55,6 +56,23 @@ defaults, or a new unranked reason.
   on or off, model, health, retraining, backfill) on the Repositories page,
   the model lifecycle thresholds in a collapsed section of Settings, and one
   set of terms ([#257](https://github.com/ru-dr/riffle/pull/257)).
+- An optional comment on each pull request with its band only, edited in
+  place, off by default and turned on in Settings, On GitHub (ADR 0020,
+  `org_config` 5.3). The App now asks for Pull requests: write; existing
+  installations must accept it on GitHub
+  ([#258](https://github.com/ru-dr/riffle/pull/258)).
+- `.github/riffle.yml` read on install and on pushes to the default branch
+  into per-repository settings (`repo_settings`); the scorer merges the
+  dashboard's settings with the organisation's and the repository's file, and
+  the Settings page lists the files in force and their errors
+  ([#259](https://github.com/ru-dr/riffle/pull/259)).
+- A live queue over server-sent events, keyboard shortcuts, a row's top
+  reasons inline, first-run steps and a "stale" tag for a score behind the
+  PR's head ([#261](https://github.com/ru-dr/riffle/pull/261)).
+- Shadow and off modes: shadow ranks and learns but posts nothing to GitHub;
+  off lists new pull requests unranked with `mode_off` (`org_config` 5.4,
+  `score_result` and `score_log` 1.3)
+  ([#265](https://github.com/ru-dr/riffle/pull/265)).
 - The pr-miner: live pull request rows from the repo miner, used as a library
   ([#180](https://github.com/ru-dr/riffle/pull/180),
   [#182](https://github.com/ru-dr/riffle/pull/182)).
@@ -207,11 +225,11 @@ branch.
 | Contract | Current | History |
 | --- | --- | --- |
 | `org_rules` | 5.5 | 5.0 split from the combined config; 5.1 to 5.3 label and mining options; 5.4 the merge-outcome target; 5.5 `model.lifecycle` |
-| `org_config` | 5.2 | 5.0 first merged version; 5.1 `ranking.mode` and `rank_bands.min_scored_prs`; 5.2 `monitoring.drift` |
+| `org_config` | 5.4 | 5.0 first merged version; 5.1 `ranking.mode` and `rank_bands.min_scored_prs`; 5.2 `monitoring.drift`; 5.3 `pr_output.post_comment` off by default, for the band-only comment; 5.4 what each `mode` does |
 | `mined_dataset` | 1.3 | 1.0 miner 2.2.0's 199 columns; 1.1 provenance; 1.2 targets; 1.3 non-input and diff-derived keywords (miner 7.0.0) |
 | `mined_snapshot` | 1.4 | Follows `mined_dataset`; 1.3 snapshot weights |
 | `mined_commit_features` | 1.1 | 1.1 diff-derived keyword, no column change |
-| `score_result`, `score_log` | 1.2 | 1.1 unranked reason `plan_limit`; 1.2 `repo_disabled` |
+| `score_result`, `score_log` | 1.3 | 1.1 unranked reason `plan_limit`; 1.2 `repo_disabled`; 1.3 `mode_off`, and an optional `mode` on `score_result` |
 | `explanation` | 1.1 | 1.1 optional `attribution` |
 | `mined_history` | 1.1 | 1.1 marked deprecated, no key change |
 | `pr_event`, `pr_features`, `installation_event`, `outcome_event`, `outcome_import`, `mined_features` | 1.0 | First versions |

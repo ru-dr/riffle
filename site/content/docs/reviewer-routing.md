@@ -3,9 +3,9 @@ request by path, team and availability.
 
 **It is not built.** The keys below are declared in
 `contracts/org_config.schema.json`, but no service reads them, and Riffle does
-not suggest or request reviewers today. The GitHub App's permissions show it:
-Pull requests is read-only (`tools/setup/internal/ghapp/ghapp.go`), so the App
-could not request a review even if code asked it to. The band is the only
+not suggest or request reviewers today. The App's Pull requests write
+permission (`tools/setup/internal/ghapp/ghapp.go`) is used only for the
+optional band comment; no code asks GitHub for a review. The band is the only
 routing signal today: `senior_recommended` marks the pull requests worth a
 senior reviewer's eyes first.
 

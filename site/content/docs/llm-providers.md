@@ -38,7 +38,7 @@ lines redacted. See [Explanations](/docs/concepts/explanations).
 ## Turning it off
 
 It is off by default. Any one of these keeps it off: the explainer not
-running, `LLM_ENABLED` not `true`, or the installation's "AI summary" off on
+running, `LLM_ENABLED` not `true`, or the installation's "Ask AI button on PR pages" setting off on
 the Settings page. With it off, the PR page still shows the reasons and a
 sentence built from the numbers.
 

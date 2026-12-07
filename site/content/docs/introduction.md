@@ -33,7 +33,7 @@ repository's own merge, revert and follow-up-fix history, on top of
 | Nothing skips review | Riffle ranks; humans still review every pull request |
 | Fail open | If scoring fails, the PR still appears in the queue, unranked and flagged |
 | The LLM is never on the correctness path | A missing explanation lowers quality, never the rank |
-| Self-hosted | Code, diffs and author identities stay inside your installation |
+| Self-hosted | Code, diffs and author identities stay inside your installation by default; only the opt-in AI summary sends a PR's title and a redacted diff to your LLM provider |
 
 ## Where to go next
 

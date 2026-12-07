@@ -2,8 +2,9 @@ Riffle tells people about two different things, through two different
 routes:
 
 - **Pull requests** are shown where reviewers already look: one check run on
-  GitHub and the ranked queue on the dashboard. Riffle sends no chat message,
-  email or digest about a pull request.
+  GitHub (and, if an owner turns it on, one comment with the band) and the
+  ranked queue on the dashboard. Riffle sends no chat message, email or
+  digest about a pull request.
 - **The installation's own health** goes to whoever runs it, as Google Cloud
   Monitoring alerts: email, Slack, PagerDuty or a webhook.
 
@@ -12,11 +13,12 @@ routes:
 | Where | What it shows | Set up by |
 | --- | --- | --- |
 | GitHub check run named **Riffle** | The PR's band, or why it is unranked. Always neutral, so it never blocks a merge | `services/app-github`; see [GitHub App](/docs/integrations/github) |
-| The dashboard | The ranked queue, each PR's score, reasons and history | `services/app`; see [Dashboard](/docs/architecture/dashboard) |
+| GitHub comment (off by default) | The PR's band, when it was updated, and a link to the dashboard; edited in place | `services/app-github`, turned on in Settings, On GitHub; see [Pull request output](/docs/configuration/pull-request-output) |
+| The dashboard | The ranked queue, updated live as PRs are scored or closed, and each PR's score, reasons and history | `services/app`; see [Dashboard](/docs/architecture/dashboard) |
 
 Only the band reaches GitHub; the score, the probabilities and the reasons
 stay on the dashboard (ADR 0020). A model health warning (drift, live skill)
-is shown on the dashboard's Settings page, which is the only value
+is shown on the dashboard's Repositories page, which is the only value
 `monitoring.drift.notify` allows besides `none`.
 
 ### Not built: Slack and digests

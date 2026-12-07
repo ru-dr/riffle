@@ -15,8 +15,8 @@ of each model's skill on real outcomes.
 | `rank_bands.holdout_fraction` | `0.02`–`0.1` | `0.05` | Share of pull requests left unranked (FIFO) to measure lift and limit feedback-loop bias |
 
 The key is in `contracts/org_config.schema.json`. The scorer's settings
-reader (`services/scorer/scorer/settings.py`) takes only the ranking mode, the
-two band shares and `rank_bands.min_scored_prs`. How a held-out pull request
+reader (`services/scorer/scorer/settings.py`) takes only `mode`, the ranking
+mode, the two band shares and `rank_bands.min_scored_prs`. How a held-out pull request
 would be chosen, marked or shown is not specified anywhere yet.
 
 ## Lift against FIFO, offline

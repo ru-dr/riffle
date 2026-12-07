@@ -20,7 +20,8 @@ are the public training corpus.
 | `explanations` | The SHAP reasons for a score and, only if someone asked for one, the AI summary and checklist |
 | `mined_prs` | One row per mined PR, the model's training and history rows: features and labels, including author fields such as `author_email` |
 | `outcome_prs` | For each closed PR: title, merge commit, its own commits and changed file paths, and its labels so far |
-| `tenant_settings`, `model_health`, `repo_backfills`, `retrain_requests` | Settings edited on the dashboard, daily model health, backfill progress, "Retrain now" requests |
+| `tenant_settings`, `repo_settings` | Settings edited on the dashboard; each `.github/riffle.yml` as last read, with its error if invalid |
+| `model_health`, `repo_backfills`, `retrain_requests` | Daily model health, backfill progress, "Retrain now" requests |
 | `tenant_keys` | Each tenant's data key, wrapped by KMS (below) |
 
 ### Buckets
@@ -101,12 +102,13 @@ Each of these is off until the operator turns it on:
 
 | What | Sent where | Switch |
 | --- | --- | --- |
-| AI summary | The PR's title, file list and up to 12,000 characters of redacted patches, to the LLM provider, when someone clicks "Ask AI" | `LLM_ENABLED`, and each installation's "AI summary" setting. See [LLM providers](/docs/integrations/llm-providers) |
+| AI summary | The PR's title, file list and up to 12,000 characters of redacted patches, to the LLM provider, when someone clicks "Ask AI" | `LLM_ENABLED`, and each installation's "Ask AI button on PR pages" setting (Settings, AI review). See [LLM providers](/docs/integrations/llm-providers) |
 | Error tracking | An error and its stack, the environment and release; no request bodies, variables or PR content | `SENTRY_DSN` (`infra/README.md`, "Error tracking") |
 | Alerts | Alert text about the services, no PR content | The alert channels in [Notifications](/docs/integrations/notifications) |
 
-What Riffle writes to GitHub is the check run with the PR's band; see
-[GitHub App](/docs/integrations/github).
+What Riffle writes to GitHub is the check run with the PR's band and, if an
+owner turns it on, one comment with the same band and a link to the dashboard;
+in shadow or off mode, nothing. See [GitHub App](/docs/integrations/github).
 
 ## Deleting a tenant's data
 

@@ -31,7 +31,7 @@ hand so that no image is left at an older commit.
 | --- | --- |
 | Tags are `sha-<12 characters>`; there is no `latest` | `images.yml` |
 | Pushes on `main` and `dev` push images; pull requests only build | `images.yml` |
-| Tags are immutable in Artifact Registry: a tag is never overwritten | `infra/terraform/modules/artifact-registry` |
+| Tags are immutable in Artifact Registry: a tag is never overwritten. A run for a commit whose image is already there keeps it and skips the build | `infra/terraform/modules/artifact-registry`, `images.yml` |
 | `configure.sh` rewrites every image tag of `IMAGE_REGISTRY` on each run | `infra/configure.sh` |
 | `infra/configure.sh --check` lists placeholders still unset | `infra/README.md` |
 
@@ -45,7 +45,7 @@ database is not rolled back with it (see below).
 ## What Argo CD does on a sync
 
 Argo CD follows `main` of your fork (`targetRevision: main` in
-`infra/k8s/apps`). The apps are ordered by sync wave, and Argo CD is set up to
+`infra/k8s/apps`; the setup can point it at `dev` instead). The apps are ordered by sync wave, and Argo CD is set up to
 wait for each child Application to be healthy before the next wave
 (`infra/terraform/envs/bootstrap/values/argocd.yaml`):
 
@@ -99,6 +99,8 @@ Migrations on `main` today, in order:
 | `20261208000001_model_lifecycle` | The lifecycle role and model health |
 | `20261211000001_repo_backfills` | History backfill progress |
 | `20261212000001_retrain_requests` | "Retrain now" requests |
+| `20261213000001_repo_settings` | Each `.github/riffle.yml`, as last read |
+| `20261214000001_queue_changed_notify` | The notifications behind the dashboard's live queue |
 
 Cloud SQL keeps a daily backup (seven kept) with point-in-time recovery, so
 take note of the time before a sync that adds migrations.
@@ -115,13 +117,16 @@ The rules are in `contracts/README.md`:
   one commit.
 
 A `riffle.yml` declares `schema_version: "major.minor"`; the schema requires
-`5.x`. On `main` no service reads `riffle.yml` yet. On the dev branch the
-installation worker checks each file against the schema and keeps the last
-valid one in force when a file is invalid, showing the error on the Settings
-page. See
-[Configuration](/docs/configuration/overview) for the full rules. Current
-versions are `org_config` 5.2 and `org_rules` 5.5; every schema's history is
-in the [changelog](/docs/reference/changelog).
+`5.x`. The installation worker checks each file against the schema and keeps
+the last valid one in force when a file is invalid, showing the error on the
+Settings page. See [Configuration](/docs/configuration/overview) for the full
+rules. Current versions are `org_config` 5.4 and `org_rules` 5.5; every
+schema's history is in the [changelog](/docs/reference/changelog).
+
+A change of GitHub App permissions is an upgrade step of its own: since the
+optional comment, the App asks for Pull requests read and write, and each
+existing installation must accept it on GitHub before a comment can be
+posted.
 
 Settings saved on the dashboard live in `tenant_settings` and are laid over
 the contract defaults, so a minor bump that adds a key with a default needs
