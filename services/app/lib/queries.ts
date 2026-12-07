@@ -1,6 +1,4 @@
-// What the dashboard reads. Every function goes through withTenant (lib/db.ts), so row-level
-// security limits it to the one installation; the WHERE tenant_id = $1 below is for the index
-// (score_results_latest_per_pr is on tenant_id, repo, pr_number, scored_at DESC), not for safety.
+// What the dashboard reads, always through withTenant. WHERE tenant_id = $1 is for the index, not for safety.
 import { withTenant, type Connector } from "./db";
 import type { RepoBackfill } from "./backfill";
 import type { Score } from "./ranking";
@@ -27,11 +25,7 @@ export interface Overview {
   plan: Plan;
 }
 
-/**
- * A tenant's plan and what it gets. Defined once, in the view plan_entitlements
- * (infra/db/migrations/20261204000001_tenant_plan.sql); read here, never repeated. A tenant with no
- * row is on free. Set by hand for now: UPDATE tenants SET plan = 'pro' WHERE tenant_id = '...'.
- */
+/** A tenant's plan and what it gets, from the view plan_entitlements; free when there is no row. */
 export interface Plan {
   plan: "free" | "pro";
   /** Repositories ranked (the first ones with a ranked PR, then the earliest added); null: no limit. */
@@ -82,10 +76,7 @@ export function tenantPlan(tenantId: string, connector?: Connector): Promise<Pla
   );
 }
 
-/**
- * How many of the tenant's repositories are ranked: those with ranking on, up to the plan's limit
- * (the scorer leaves the rest unranked, repo_disabled or plan_limit).
- */
+/** How many of the tenant's repositories are ranked: those turned on, up to the plan's limit. */
 export function rankedRepos(o: Pick<Overview, "repos" | "plan"> & { enabled_repos?: number }): number {
   const on = o.enabled_repos ?? o.repos;
   return o.plan.max_repos === null ? on : Math.min(on, o.plan.max_repos);
@@ -105,11 +96,8 @@ function normalisePlan(p: Plan | undefined): Plan {
 export const QUEUE_DAYS = 60;
 export const QUEUE_LIMIT = 500;
 
-/**
- * The latest score of each PR that is not known to be closed. Nothing records PR state yet
- * (outcome-events are not published, services/intake/README.md), so "open" means: scored in the
- * last QUEUE_DAYS days and with no closed_at in the tenant's own mined_prs row.
- */
+/** The latest score of each PR scored in the last QUEUE_DAYS days, unless it closed after that score (outcome_prs
+ * gets the close first, mined_prs later). A reopened PR is ranked again, so it comes back. */
 export function openQueue(tenantId: string, connector?: Connector): Promise<Score[]> {
   return withTenant(
     tenantId,
@@ -122,9 +110,13 @@ export function openQueue(tenantId: string, connector?: Connector): Promise<Scor
             ORDER BY s.repo, s.pr_number, s.scored_at DESC
          ) latest
          WHERE NOT EXISTS (
+           SELECT 1 FROM outcome_prs o
+            WHERE o.tenant_id = $1 AND o.repo = latest.repo AND o.pr_number = latest.pr_number
+              AND o.closed_at IS NOT NULL AND o.closed_at >= latest.scored_at)
+           AND NOT EXISTS (
            SELECT 1 FROM mined_prs m
             WHERE m."tenant_id" = $1 AND m."repo" = latest.repo AND m."pr_number" = latest.pr_number
-              AND m."closed_at" IS NOT NULL)
+              AND m."closed_at" IS NOT NULL AND m."closed_at" >= latest.scored_at)
          ORDER BY latest.scored_at DESC
          LIMIT $3`,
         [tenantId, QUEUE_DAYS, QUEUE_LIMIT],
@@ -195,11 +187,7 @@ export function repoSummaries(tenantId: string, connector?: Connector): Promise<
   );
 }
 
-/**
- * Each repository's history backfill (repo_backfills, ADR 0040), by repository name. A repository with no
- * row is missing from the map: nothing was requested for it. The Repositories page calls this apart from
- * repoSummaries and shows the list without it when it fails (fail open).
- */
+/** Each repository's history backfill (repo_backfills) by name; a repository with none is absent. */
 export function repoBackfills(tenantId: string, connector?: Connector): Promise<Map<string, RepoBackfill>> {
   return withTenant(
     tenantId,
@@ -237,11 +225,7 @@ export function repoBackfills(tenantId: string, connector?: Connector): Promise<
   });
 }
 
-/**
- * The other PRs' rank scores this score's band was cut from, as the scorer saw them
- * (services/scorer/scorer/store.py RECENT): the latest score of each other PR of the repo in the same
- * mode, from the `days` days before this score, newest first, at most `limit`.
- */
+/** The other PRs' rank scores this score's band was cut from, as the scorer saw them, newest first. */
 export function bandPeers(
   tenantId: string,
   s: Pick<Score, "repo" | "pr_number" | "rank_mode" | "scored_at">,
@@ -268,4 +252,31 @@ export function bandPeers(
 // pg returns double precision as number and timestamptz as Date already; integer is number.
 function normalise(r: Score): Score {
   return { ...r, pr_number: Number(r.pr_number), scored_at: new Date(r.scored_at) };
+}
+
+/**
+ * How many pull requests changed in the queue since a moment: scored (first time or again) or closed. The live
+ * queue's polling fallback asks this every minute; it reads ids and times only.
+ */
+export function queueChangesSince(tenantId: string, since: Date, connector?: Connector): Promise<number> {
+  return withTenant(
+    tenantId,
+    async (q) => {
+      const [r] = await q<{ n: string }>(
+        `SELECT count(*) AS n FROM (
+           SELECT repo, pr_number FROM score_results WHERE tenant_id = $1 AND scored_at > $2
+           UNION
+           (SELECT repo, pr_number FROM outcome_prs WHERE tenant_id = $1 AND closed_at > $2
+            UNION
+            SELECT "repo", "pr_number" FROM mined_prs WHERE "tenant_id" = $1 AND "closed_at" > $2)
+           INTERSECT
+           SELECT repo, pr_number FROM score_results
+            WHERE tenant_id = $1 AND scored_at > now() - make_interval(days => $3)
+         ) changed`,
+        [tenantId, since, QUEUE_DAYS],
+      );
+      return Number(r?.n ?? 0);
+    },
+    { readOnly: true, connector },
+  );
 }

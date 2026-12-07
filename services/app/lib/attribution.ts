@@ -209,6 +209,8 @@ export interface Waterfall {
 
 /** How many inputs the waterfall names; the rest are one row. */
 export const WATERFALL_NAMED = 12;
+/** Inputs named in the short drivers list above the waterfall; the rest fold into "N other inputs". */
+export const DRIVERS_NAMED = 8;
 
 /**
  * The rank built up from a typical PR's: the `named` largest inputs, the other inputs together, then the rest of

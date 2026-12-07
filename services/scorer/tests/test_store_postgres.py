@@ -215,3 +215,27 @@ def test_a_tenants_settings_and_repos_turned_off_come_from_postgres(db):
         with psycopg.connect(URL, autocommit=True) as admin:
             admin.execute("DELETE FROM tenant_settings WHERE tenant_id = '99'")
             admin.execute("DELETE FROM repos WHERE tenant_id = '99' AND repo_id = 100")
+
+
+def test_riffle_yml_files_merge_per_repo_from_postgres(db):
+    import psycopg
+    from scorer import settings
+    validator = settings.org_config_validator(ROOT / "contracts")
+    org = {"schema_version": "5.2", "ranking": {"mode": "risk_first"}}
+    repo = {"schema_version": "5.2", "rank_bands": {"min_scored_prs": 50}}
+    with psycopg.connect(URL, autocommit=True) as admin:
+        admin.execute("INSERT INTO repo_settings (tenant_id, full_name, scope, config, file_sha) VALUES "
+                      "('99', 'other/.github', 'org', %s, 'a'), ('99', 'other/r1', 'repo', %s, 'b')",
+                      (json.dumps(org), json.dumps(repo)))
+        admin.execute("INSERT INTO repo_settings (tenant_id, full_name, scope, file_sha, error) VALUES "
+                      "('99', 'other/r2', 'repo', 'c', 'not valid YAML')")
+    try:
+        st = settings.SettingsStore(db, validator, cache_seconds=0)
+        r1, r2 = st.get("99", "other/r1"), st.get("99", "other/r2")
+        assert (r1.rank_mode, r1.min_scores) == ("risk_first", 50)
+        assert (r2.rank_mode, r2.min_scores) == ("risk_first", 20)       # an invalid file with no valid one yet
+        # Another tenant does not see them.
+        assert settings.SettingsStore(db, validator, cache_seconds=0).get("48213", "other/r1") == settings.DEFAULTS
+    finally:
+        with psycopg.connect(URL, autocommit=True) as admin:
+            admin.execute("DELETE FROM repo_settings WHERE tenant_id = '99'")

@@ -8,6 +8,19 @@ the PR's head commit, as the GitHub App.
 score-results ─► app-github ─► GitHub: check run "Riffle" on <head_sha>, conclusion neutral
                      │
                      └─ installation token per tenant (tenant_id = installation id), from the App's key
+
+**PR comment (optional, off by default).** When the tenant's `pr_output.post_comment` is true (Settings, On
+GitHub), PRs in a band listed in `pr_output.bands_with_comment` get one comment, found by a hidden marker and
+edited in place: the band, when and for which commit, and a link to the dashboard. Never the score, a
+probability, the reasons or the model. The comment is removed when the PR moves to an unlisted band or is
+unranked for a lasting reason (`repo_disabled`, `plan_limit`, `not_outside_contributor`); a passing failure
+leaves it. The setting is read from Postgres (`tenant_settings`, as the tenant, cached a minute); any read
+error means no comment. Without `DB_USER` and `DB_NAME` comments are off.
+
+The App needs the repository permissions **Checks: Read and write** and, for the comment, **Pull requests:
+Read and write**. Installations made before the comment must accept the new permission on GitHub; until then
+GitHub refuses the comment, which is logged once (checked again hourly) while the check run is still posted.
+
 ```
 
 ## What the check shows
@@ -64,6 +77,12 @@ when the permission is added.
 | `GITHUB_API_URL` | env | `https://api.github.com` |
 | `GITHUB_TIMEOUT_SECONDS` | env | `15` |
 | `RATE_LIMIT_INLINE_WAIT_SECONDS` | env | `10` |
+| `DASHBOARD_URL` | env | unset: Dashboard address, e.g. `https://riffle.example.com/app`: the comment's link and the check run's Details link; unset leaves both out |
+| `DB_HOST`, `DB_PORT` | env | `127.0.0.1`, `5432`: Postgres, for the comment setting |
+| `DB_USER`, `DB_NAME` | env | unset: Postgres login (a `riffle_app` role) and database; unset turns comments off |
+| `DB_PASSWORD` | env | empty: Empty for IAM login through the Cloud SQL Proxy |
+| `DB_SSLMODE` | env | `disable`: `require` for TLS |
+| `SETTINGS_CACHE_SECONDS` | env | `60`: How long a tenant's comment setting is cached |
 | `WORKERS` | env | `4` (messages handled at once) |
 | `HEALTH_PORT`, `METRICS_PORT` | env | `8080`, `9090` |
 | `LOG_LEVEL` | env | `INFO` |
@@ -87,6 +106,4 @@ subscription's backlog). Its header lists what must be set before the first star
 
 - **Installation events** (`app-installation-events`, the tenant workflow, ADR 0025/0032). The service
   account may read that subscription; this service does not consume it yet.
-- **The optional comment** with the PR's position in the queue and a dashboard link (ADR 0020): it needs
-  the dashboard's per-PR page and the `pr_output.rank_in_comment` setting.
 - **Per-repo settings** from `org_config`: every installation gets the check as above.

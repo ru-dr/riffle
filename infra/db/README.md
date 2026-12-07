@@ -16,6 +16,7 @@ Kubernetes Job before each deploy.
 | `model_health` | One row per tenant, day, repo and serving model version from the daily health job (`pipelines/training/outcome/health.py`, ADR 0037): drift (PSI of the predicted outcomes and the top inputs), live skill and calibration error on known outcomes, `status` (`ok`, `warn`, `drift`, `insufficient_data`), and the retrain and rollback that follow. Null is not measured, never 0 | `tenant_id`, `day`, `repo`, `model_version` |
 | `repo_backfills` | One history-backfill request per tenant and repo (ADR 0040): `pending`, `running`, `done` or `failed`, with attempts, rows written and PRs rescored. A trigger on `repos` sets it to `pending` when a repo is inserted enabled or switched on; the `repo-backfill` CronJob (`python -m pr_miner backfill`) claims it. Services may select, insert and update their own tenant's rows (migration `20261211000001`) | `tenant_id`, `repo_id` |
 | `retrain_requests` | "Retrain now" requests from the dashboard's Model section (ADR 0043): one row per request for one repo's own model, `pending`, `running`, `done`, `failed` or `refused`, with who asked, when, the version registered and a short error. At most one open (`pending` or `running`) request per repo (a partial unique index). The dashboard (`riffle_app`) may select and insert its own tenant's rows; only the retrain job's role `riffle_retrain_worker` (granted to the trainer login) may update them (migration `20261212000001`) | `id` |
+| `repo_settings` | Each `.github/riffle.yml` the app worker read (the org's and each repo's), with its parsed document, when it was read and, when invalid, the error; the last valid version stays in force (migration `20261213000001`) | `tenant_id`, `full_name` |
 | `global_model_health` | The global model's daily health from the health job (ADR 0047): pooled drift (`outcome_psi`, `input_psi`), the PRs and tenants it was measured on, `status` and whether a global retrain is due (`retrain_due`, `retrain_reason`); `dispatched_at` and `dispatched_job` record the one `global-training` Job the hourly dispatcher started for a due row. A platform table of aggregates: no `tenant_id` and no row-level security, the one exception to the rule below. `riffle_lifecycle` may select, insert and update it (migration `20261215000001`) | `day`, `model_version` |
 
 `plan_entitlements` is a view of constants, not a table: what each plan gets, the one place the
@@ -59,6 +60,10 @@ replaces the view.
   `rank_band` and `model_version` are all set, or `rank_score` and `rank_band` are null with
   `unranked_reason` set (fail open). Null means "not ranked", never 0. `risk_score` stays null
   until a `label_bad` model is served (migration `20261127000002`).
+- **Writes that change an installation's open queue send `pg_notify('queue_changed', ...)`** (migration
+  `20261214000001`): a score, or `closed_at` set on `outcome_prs`/`mined_prs` for a PR scored in the last 60 days.
+  The payload is ids only (`tenant`, `repo`, `pr`, `kind`), for the dashboard's live queue; rows without a tenant
+  say nothing.
 
 ## Adding a migration
 

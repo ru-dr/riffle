@@ -1,5 +1,5 @@
 Riffle is a GitHub App. GitHub sends it webhooks; it posts one check run per
-pull request; and the dashboard reads pull requests with the signed-in user's
+pull request, and optionally one comment; and the dashboard reads pull requests with the signed-in user's
 own token.
 
 ## Events
@@ -17,7 +17,7 @@ The App must subscribe to these events. Intake ignores everything else.
 
 | Permission | Why |
 | --- | --- |
-| Pull requests: read | The PR, its files and diff, for mining and for the dashboard |
+| Pull requests: read and write | Read: the PR, its files and diff, for mining and for the dashboard. Write: the optional PR comment |
 | Checks: read and write | Posting the Riffle check run; reading CI |
 | Commit statuses: read | The CI panel on the dashboard |
 | Metadata: read | Required by GitHub |
@@ -29,8 +29,10 @@ needs read access to repository contents as well. The complete permission set
 of the staging App is not yet recorded in one place in the repository.
 
 Each installation must accept a permission when it is added. Without
-Checks write, no check run appears; without Members read, the Settings page is
-read-only.
+Checks write, no check run appears; without Pull requests write, no comment
+appears (the check run is still posted); without Members read, the Settings
+page is read-only. Installations made before the comment existed must accept
+Pull requests write from the installation's settings on GitHub.
 
 ## The check run
 
@@ -45,6 +47,25 @@ The conclusion is always neutral, so the check never blocks a merge. Only the
 band is shown: the score, the probabilities and the reasons stay on the
 dashboard (ADR 0020). A later push gets a new check on its new head commit; a
 redelivered or older result never brings an old band back.
+
+## The comment
+
+Off by default. An owner turns it on in Settings, On GitHub (stored as
+`pr_output.post_comment` and `pr_output.bands_with_comment`). Then each PR in
+a chosen band (by default Review first and Senior review) gets one comment
+from the App:
+
+- The band, when it was last updated and for which commit, and a link to the
+  PR's page on the dashboard. Never the score, a probability, the reasons or
+  the model: the comment is public on open-source repositories.
+- One comment per PR, edited in place when the PR is rescored. A redelivered
+  or older result never edits it.
+- Removed when the PR moves to a band without a comment, or stops being ranked
+  for a lasting reason (ranking off for the repository, outside the plan, a
+  maintainer's PR). A passing failure (scoring failed, no model) leaves it as it
+  is.
+
+The check run's "Details" link opens the same dashboard page.
 
 ## Signing in
 
