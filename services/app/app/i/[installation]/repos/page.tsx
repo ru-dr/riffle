@@ -30,7 +30,7 @@ const STATUS_TAG: Record<HealthStatus, string> = {
 
 function StatusTag({ status, n, title }: { status: HealthStatus; n?: number; title?: string }) {
   return (
-    <span className={`${TAG} ${STATUS_TAG[status]}`} title={title}>
+    <span className={`${TAG} whitespace-nowrap ${STATUS_TAG[status]}`} title={title}>
       {n !== undefined && <span className="mr-1">{n}</span>}
       {STATUS_TEXT[status]}
     </span>
@@ -43,7 +43,7 @@ function Backfill({ b, now }: { b: RepoBackfill | undefined; now: Date }) {
   const l = backfillLabel(b, now);
   return (
     <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-grey">
-      <span className={`${TAG} ${BACKFILL_TONE[l.tone]}`} title={l.detail}>
+      <span className={`${TAG} max-w-full whitespace-normal ${BACKFILL_TONE[l.tone]}`} title={l.detail}>
         {l.text}
       </span>
       <When at={l.at} now={now} />
@@ -51,6 +51,9 @@ function Backfill({ b, now }: { b: RepoBackfill | undefined; now: Date }) {
     </p>
   );
 }
+
+/** The repo table's columns from xl: repository, model, health, skill, retrain, action. */
+const COLS = "xl:grid xl:grid-cols-[minmax(0,1fr)_6rem_8.5rem_7.5rem_11.5rem_11rem] xl:items-start xl:gap-x-5";
 
 const soft = <T,>(what: string, id: string, p: Promise<T>): Promise<T | null> =>
   p.catch((e) => {
@@ -129,6 +132,17 @@ export default async function ReposPage({ params }: { params: Promise<{ installa
         {repos.length === 0 ? (
           <Empty>No repositories yet. Choose some on GitHub; they appear here within a minute.</Empty>
         ) : (
+          <>
+          {model && (
+            <div className={`hidden border-b px-4 py-2 text-[11.5px] font-medium text-grey ${COLS}`} aria-hidden>
+              <span>Repository</span>
+              <span>Model</span>
+              <span>Health</span>
+              <span title="Live skill on PRs whose outcome is known / the model's validation skill">Skill, live / val.</span>
+              <span>Retrain</span>
+              <span />
+            </div>
+          )}
           <ul className="divide-y">
             {repos.map((r) => (
               <RepoRow
@@ -147,6 +161,7 @@ export default async function ReposPage({ params }: { params: Promise<{ installa
               />
             ))}
           </ul>
+          </>
         )}
       </Card>
     </div>
@@ -198,8 +213,8 @@ function RepoRow({
   const h = m?.health;
   const version = m?.model_version?.split("/")[1];
   return (
-    <li className="grid gap-3 px-4 py-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_9.5rem] lg:items-start lg:gap-6">
-      <div className="min-w-0">
+    <li className={`relative flex flex-col gap-3 px-4 py-3.5 ${COLS}`}>
+      <div className="min-w-0 sm:pr-48 xl:pr-0">
         <p className="flex flex-wrap items-center gap-2">
           <Link href={`/i/${id}?repo=${encodeURIComponent(r.full_name)}`} className="truncate font-medium hover:underline" title="Show its PRs in the queue">
             {r.full_name}
@@ -230,7 +245,7 @@ function RepoRow({
       </div>
 
       {modelRead ? (
-        <dl className="tabular grid grid-cols-2 gap-x-4 gap-y-2 text-[12.5px] sm:grid-cols-4 lg:grid-cols-[5.5rem_7rem_8rem_minmax(0,1fr)]">
+        <dl className="tabular grid grid-cols-2 gap-x-4 gap-y-2.5 text-[12.5px] sm:grid-cols-4 xl:contents">
           <Item label="Model">
             {!m?.model_version ? (
               <span className="text-grey">—</span>
@@ -246,7 +261,7 @@ function RepoRow({
           <Item label="Health">
             {h ? <StatusTag status={h.status} title={h.reasons.join("; ") || undefined} /> : <span className="text-grey">not checked yet</span>}
           </Item>
-          <Item label="Live / validation skill">
+          <Item label="Skill, live / val.">
             {h && h.live_skill !== null ? (
               <span title={`${h.n_outcomes} outcomes known; calibration error ${fmt(h.live_calibration_error)}`}>
                 <span className="text-ink">{fmt(h.live_skill)}</span> / {fmt(h.validation_skill)}
@@ -269,12 +284,12 @@ function RepoRow({
           </Item>
         </dl>
       ) : (
-        <p className="text-[12.5px] text-grey">
+        <p className="text-[12.5px] text-grey xl:col-span-4">
           {parseModelVersion(r.last_model)?.scope === "repo" ? "own model" : r.last_model ? "global model" : ""}
         </p>
       )}
 
-      <div className="lg:flex lg:justify-end lg:pt-0.5">
+      <div className="flex sm:absolute sm:right-4 sm:top-3.5 sm:justify-end xl:static">
         {retrain && <RetrainButton repo={r.full_name} controls={retrain} admin={admin} repoModels={repoModels} />}
       </div>
     </li>
@@ -284,8 +299,8 @@ function RepoRow({
 function Item({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-grey">{label}</dt>
-      <dd className="mt-0.5 text-nickel">{children}</dd>
+      <dt className="text-[11px] text-grey xl:sr-only">{label}</dt>
+      <dd className="mt-0.5 text-nickel xl:mt-0">{children}</dd>
     </div>
   );
 }
