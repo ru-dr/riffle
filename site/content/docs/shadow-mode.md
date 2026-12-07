@@ -1,9 +1,12 @@
 Shadow mode is meant to let Riffle score a repository and learn from it
 without posting anything on its pull requests.
 
-**It is not built yet.** The settings contract declares it, but no service
-reads the `mode` setting today. The implementation is in progress on the
-`app/shadow-mode` branch; this page will describe it once that lands.
+**It is not on `main` yet.** The settings contract declares it, but no
+service on `main` reads the `mode` setting. It is built in draft pull request
+[#265](https://github.com/ru-dr/riffle/pull/265), not merged yet: there,
+`shadow` scores and stores as usual but posts nothing to GitHub, and `off`
+stores each pull request unranked with `mode_off`. This page will describe it
+in full once that lands.
 
 ## What the schema declares
 

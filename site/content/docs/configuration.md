@@ -35,8 +35,8 @@ GitHub, can save them; everyone else sees them read-only.
 A `riffle.yml` file overrides the dashboard for the keys it sets; the
 Settings page lists the files in force and any that are invalid.
 
-A repository turned off is still scored and its pull requests are still
-listed, without a rank, so nothing is hidden. The AI summary is on demand: when
+A repository turned off is not scored, but its pull requests are still stored
+and listed, unranked with `repo_disabled`, so nothing is hidden. The AI summary is on demand: when
 it is on, the pull request page shows an "Ask AI" button, and only a click
 sends that pull request's title and diff
 (capped, with secrets redacted) to the configured LLM provider; nothing is sent

@@ -13,16 +13,19 @@ format. **Any change to a schema is a breaking change.**
 | `score_result` | `scorer` | `app` |
 | `score_log` | `scorer` | the score-log writer, training |
 | `explanation` | `scorer` (top SHAP reasons), `explainer` (optional AI summary) | the dashboard only |
-| `mined_features` | `scorer` (extractor) | the model, the narrator, training |
-| `outcome_import` | your systems (`POST /v1/outcomes`) | label mining |
-| `mined_history` | `miner` | pipelines, `scorer` |
+| `mined_features` | the repo miner | `scorer`, training |
+| `outcome_import` | your systems (`POST /v1/outcomes`, planned, not served yet) | label mining |
+| `mined_history` | none (deprecated) | none |
 | `mined_dataset` | the repo miner (one row per closed PR) | training |
 | `mined_snapshot` | the repo miner (one row per PR moment while open) | training |
 | `mined_commit_features` | the repo miner (one row per head commit) | training |
 
 ## PrEvent
 
-Published by `intake` for every verified delivery.
+Published by `intake` for each pull request trigger: a scored `pull_request`
+action, or a completed check suite on a pull request's commit (`ci_completed`).
+Push and installation deliveries become other messages, and other actions are
+ignored.
 
 ```json
 {
@@ -30,7 +33,7 @@ Published by `intake` for every verified delivery.
   "tenant_id":   "string, installation id",
   "repo":        "string, owner/name",
   "pr_number":   0,
-  "action":      "opened | synchronize | reopened",
+  "action":      "opened | synchronize | reopened | ready_for_review | edited | labeled | ci_completed",
   "head_sha":    "string",
   "received_at": "RFC3339 timestamp"
 }
@@ -84,5 +87,5 @@ score.
 | Check | Runs |
 | --- | --- |
 | Every schema against the draft 2020-12 meta-schema | CI, every change |
-| Every fixture config file against its schema; files under `invalid/` must fail | CI, every change |
+| Every example config file in `fixtures/config/` against `org_config` | CI, every change |
 | The generated reference matches the schemas | CI, `gen_reference.py --check` |

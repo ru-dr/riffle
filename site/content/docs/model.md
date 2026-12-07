@@ -61,16 +61,13 @@ on every change to the training code.
 
 The global model trains on the public data release mined by the
 [repo miner](/docs/architecture/repo-miner) from open-source repositories.
-The current release is **dataset-v0.2**:
-
-| Table | Rows |
-| --- | ---: |
-| Pull requests (one row per closed PR) | 182,503 |
-| Snapshots (one row per PR moment while open) | 225,004 |
-| Commit features (one row per head commit) | 145,374 |
-
-v0.2 is v0.1 with the rows mined by miner 6.x dropped. Trained on each and
-measured on the same test set, v0.2 is not worse:
+The current release is **dataset-v0.2**: 182,503 pull requests (one row per
+closed pull request). It is v0.1 (192,998 pull requests from 23 repositories
+in one domain, `web-ts`) with the 10,495 rows mined by miner 6.x dropped,
+because their revert and hotfix labels were wrong. Trained on each and
+measured on the same test set, v0.2 is not worse
+(`pipelines/training/outcome/experiments/dataset_compare_v02.md` on the dev
+branch, split by repository):
 
 | Measure | v0.1 | v0.2 |
 | --- | ---: | ---: |

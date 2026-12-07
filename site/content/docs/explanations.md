@@ -40,7 +40,7 @@ The answer must be a rephrasing. Every number in it must appear in its
 input, or nothing is stored. A timeout, a refusal or an answer cut off
 stores nothing.
 
-## Three switches, all off by default
+## Three switches
 
 | Switch | Who sets it |
 | --- | --- |
@@ -48,8 +48,11 @@ stores nothing.
 | `LLM_ENABLED=true`, with a provider and key | The operator |
 | "AI summary" for the installation (`tenants.ai_review`) | The installation's admin, on the Settings page |
 
-With any of them off there is no button and nothing is sent. Nothing is sent
-per score either: only a click sends anything.
+The explainer ships running (one replica). The two switches that allow
+anything to be sent, `LLM_ENABLED` and the installation's opt-in, are off by
+default. The "Ask AI" button shows once the installation opts in; if the
+explainer or the LLM is off, a click says so and nothing is sent. Nothing is
+sent per score either: only a click sends anything.
 
 ## Where explanations are shown
 

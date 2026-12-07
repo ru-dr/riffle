@@ -115,8 +115,10 @@ one fixed set of columns (`x-riffle-model-columns` in the schema):
 | `label_priority` | 0–3 from a `pr_label` priority; null if unlabelled |
 | `is_safe_change_only` | Every changed line is a declared safe change |
 
-Kinds such as `pattern`, `link`, `merge_signal`, `issue_label` and
-`label_source` feed the outcome labels instead of the inputs. A repository
+Kinds such as `merge_signal`, `issue_field`, `issue_label` and
+`label_source` feed the outcome labels instead of the inputs, and `link`
+connects pull requests to issues for them; `pattern` feeds both the labels and
+the inputs. A repository
 that writes no rules gets null in every declared column, never 0. Adding a
 column is a schema version bump and a retrain.
 

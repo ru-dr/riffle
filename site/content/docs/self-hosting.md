@@ -1,5 +1,7 @@
 Riffle is self-hosted: it runs in your own Google Cloud project, and code,
-diffs and author identities never leave it. Outcome sharing is off by
+diffs and author identities by default never leave it. The one exception is
+the opt-in AI summary, which sends the pull request's title and a capped,
+redacted diff to the LLM provider you configure. Outcome sharing is off by
 default.
 
 ## Installing
@@ -16,6 +18,7 @@ can run by hand, which `infra/README.md` documents one by one:
 | 4 | The images, built at one commit | The `images` workflow, with the repository variables `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_CI_IMAGES_SERVICE_ACCOUNT` and `GCP_IMAGE_REGISTRY` |
 | 5 | Your values filled into the manifests | `infra/config.env` (from `config.env.example`) and `infra/configure.sh` |
 | 6 | Argo CD and its root Application | `infra/terraform/envs/bootstrap` |
+| 7 | A model: register `riffle-outcome-setup-g@champion`, or upload the mined dataset and unsuspend `global-training`; until then every pull request is unranked (`model_unavailable`) | MLflow, or `infra/k8s/platform/training/global-training.yaml` |
 
 Argo CD then deploys everything in the cluster from `infra/k8s/apps` in your
 fork, one Application per component, in sync waves. To deploy a new build,
@@ -38,8 +41,10 @@ printed, run `infra/configure.sh` again, and push.
 | Observability | Loki, Grafana, Alloy and Tempo in the cluster; alerts in Cloud Monitoring |
 
 Only two addresses are public: the webhook endpoint, which accepts only
-GitHub's hook addresses, and the dashboard under `/app`. Everything else is
-reached with `kubectl port-forward`.
+GitHub's hook addresses, and the dashboard under `/app`. With the optional
+Identity-Aware Proxy (`IAP_ENABLED=true`), `/grafana` and `/argocd` are also
+served, behind Google sign-in. Everything else is reached with
+`kubectl port-forward`.
 
 Services log in to the database and the cloud as their own Google service
 accounts, with no passwords or key files. People get a read-only database

@@ -23,8 +23,9 @@ to run it.
 The webhook front door. It verifies the GitHub signature, claims the
 delivery in Redis, publishes a message, and returns inside ten seconds. No
 database writes, no feature extraction, no outbound calls to GitHub. It
-publishes three kinds of message: `PrEvent` on `pr-events` (a PR opened or
-pushed to), `OutcomeEvent` on `outcome-events` (a PR closed or reopened, a
+publishes three kinds of message: `PrEvent` on `pr-events` (a PR opened, pushed
+to, reopened, marked ready for review, edited or labelled, or a check suite
+completed on its commit), `OutcomeEvent` on `outcome-events` (a PR closed or reopened, a
 push or CI run on the default branch) and `InstallationEvent` on
 `installation-events`. If Redis is down it publishes anyway: a duplicate is
 caught by the scorer, a lost PR is not.

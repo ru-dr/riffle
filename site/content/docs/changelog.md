@@ -23,6 +23,11 @@ defaults, or a new unranked reason.
 
 **Production platform and setup**
 
+- The setup runs unattended on a fresh fork: it asks every question first,
+  retries Terraform on Google rate limits and turns on the fork's Actions.
+  Global training no longer trips Kueue's readiness timeout, and an optional
+  dataset question (`DATASET_FILE`) trains and promotes the first model
+  during setup ([#256](https://github.com/ru-dr/riffle/pull/256)).
 - A guided install, `./setup.sh`, as a Go terminal wizard, and a production
   README ([#244](https://github.com/ru-dr/riffle/pull/244)).
 - Optional alert channels for Slack, PagerDuty and webhooks
@@ -46,6 +51,10 @@ defaults, or a new unranked reason.
 
 **Services**
 
+- The dashboard with one place per thing: everything per repository (ranking
+  on or off, model, health, retraining, backfill) on the Repositories page,
+  the model lifecycle thresholds in a collapsed section of Settings, and one
+  set of terms ([#257](https://github.com/ru-dr/riffle/pull/257)).
 - The pr-miner: live pull request rows from the repo miner, used as a library
   ([#180](https://github.com/ru-dr/riffle/pull/180),
   [#182](https://github.com/ru-dr/riffle/pull/182)).
@@ -210,7 +219,7 @@ branch.
 ## Repo miner versions
 
 The version is in `pipelines/ingestion/repo_miner/version.py`; every version
-is described in the miner's `ARCHITECTURE.md` (section 21). Major versions,
+is described in the miner's `ARCHITECTURE.md` on the dev branch (section 21). Major versions,
 which change columns or their meaning and so need a retrain:
 
 | Version | Change |

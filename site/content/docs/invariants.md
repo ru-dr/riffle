@@ -46,7 +46,9 @@ says why. Settings or plans that cannot be read fall back to defaults.
 and published, with a two-second limit, and never change it. The AI summary is
 written only when someone asks. `explanation` on a score stays null.
 
-**Nothing leaves by default.** The LLM has three switches, all off. The
+**Nothing leaves by default.** The LLM has three switches; the two that
+allow sending anything (`LLM_ENABLED` and the installation's opt-in) are off
+by default. The
 pr-miner publishes only the row, never a diff. The score log is encrypted with
 each tenant's own key.
 

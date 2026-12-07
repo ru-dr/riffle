@@ -114,9 +114,11 @@ The rules are in `contracts/README.md`:
   consumer is bumped in the same change, which is why the images are built at
   one commit.
 
-A `riffle.yml` declares `schema_version: "major.minor"`. A file with the same
-major and a minor at or below the schema's is accepted; a different major is
-rejected with a notice, and the last valid file stays in force. See
+A `riffle.yml` declares `schema_version: "major.minor"`; the schema requires
+`5.x`. On `main` no service reads `riffle.yml` yet. On the dev branch the
+installation worker checks each file against the schema and keeps the last
+valid one in force when a file is invalid, showing the error on the Settings
+page. See
 [Configuration](/docs/configuration/overview) for the full rules. Current
 versions are `org_config` 5.2 and `org_rules` 5.5; every schema's history is
 in the [changelog](/docs/reference/changelog).
@@ -137,7 +139,7 @@ Every stored score keeps the `model_version` it was scored with.
 | --- | --- |
 | A training run finishes | The version is registered without an alias |
 | Daily 06:00 UTC, `promote-models` | Promotes a version only if it is not worse than the current champion; the old one becomes `@previous`; old versions are deleted |
-| Live skill falls too far below validation skill | `promote-models` rolls the champion back |
+| Live skill falls too far below validation skill | `promote-models` rolls a repository model's champion back; the global model's only with `RIFFLE_GLOBAL_AUTO_ROLLBACK=1`, off by default |
 
 See [Model lifecycle](/docs/architecture/model-lifecycle) for the jobs and
 their settings, and `pipelines/training/outcome/README.md` for promoting or

@@ -21,8 +21,9 @@ built.
 | Ranked | `Review queue band: Senior review recommended`, `Review first` or `Standard` | Neutral |
 | Unranked | `Not ranked`, with the reason and that the pull request stays in the queue | Neutral |
 
-The summary names the ranking mode, the commit and the model version, and
-ends by saying that Riffle only orders the review queue and never blocks,
+For a ranked pull request the summary names the band, the ranking mode, the
+commit and the model version; for an unranked one, the reason and the commit.
+Both end by saying that Riffle only orders the review queue and never blocks,
 approves or merges. The conclusion is always neutral, so the check can never
 block a merge. A redelivered result rewrites the same check; an older result
 never replaces a newer one. Without the App's Checks write permission, no

@@ -40,4 +40,4 @@ repository's own merge, revert and follow-up-fix history, on top of
 - [Quickstart](/docs/getting-started/quickstart): install Riffle with the setup wizard.
 - [How it works](/docs/getting-started/how-it-works): the path of one pull request.
 - [Rank bands](/docs/concepts/rank-bands): what each band means and how it is cut.
-- [Configuration](/docs/configuration/overview): tune bands, floors and routing per repository.
+- [Configuration](/docs/configuration/overview): the settings files, and which settings take effect today.

@@ -89,8 +89,11 @@ no effect today.
 organisation share anonymised feature vectors and outcomes, never code, diffs
 or identities, to improve the global model. Nothing reads it and there is no
 sharing path: a tenant's rows are read only as that tenant, under row-level
-security, by its own scoring, dashboard and repository training run. The
-global model is trained on the public corpus.
+security, by its own scoring, dashboard and repository training run, and by
+the daily model-health job, which reads each tenant's scored pull requests as
+that tenant and pools their outcomes into one live-skill figure for the global
+model. That figure is stored in the installation's own MLflow; nothing leaves
+the installation. The global model is trained on the public corpus.
 
 ## What can leave the installation
 

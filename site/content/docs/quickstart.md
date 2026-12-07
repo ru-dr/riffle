@@ -11,21 +11,24 @@ git clone https://github.com/<you>/riffle.git && cd riffle
 ./setup.sh            # or: make setup
 ```
 
-The wizard is an interactive terminal program. In order, it:
+The wizard is an interactive terminal program. It asks every question first,
+then runs its steps in order:
 
-1. Checks the prerequisites on your machine.
-2. Asks for the Google Cloud project, region and environment name, the
-   Terraform state bucket, your fork, the dashboard's public URL, and whether
-   to turn on the optional LLM summary.
-3. Creates the GitHub App for you through GitHub's manifest flow, or takes the
-   keys of an App you made by hand.
-4. Writes the Terraform variables, the backend settings and
-   `infra/config.env`.
-5. Runs Terraform for the platform and the cluster bootstrap, fills Secret
-   Manager, runs `infra/configure.sh`, and sets the repository variables the
-   image workflow needs.
-6. Builds the images, applies the Argo CD root Application, and checks that
-   the services are healthy.
+1. Asks for the Google Cloud project, region and environment name, the
+   Terraform state bucket, your fork and the branch Argo CD follows, the
+   public hostname, how to make the GitHub App, whether to turn on the
+   optional LLM summary, and, optionally, a mined dataset to train the first
+   model from.
+2. Checks the tools and your sign-in, the project and its APIs, and creates
+   the Terraform state bucket.
+3. Writes the Terraform variables and runs the platform Terraform.
+4. Creates the GitHub App for you through GitHub's manifest flow (or takes the
+   keys of an App you made by hand), fills Secret Manager, sets the App's
+   webhook and the repository variables the image workflow needs.
+5. Builds the images, writes `infra/config.env`, runs `infra/configure.sh` and
+   pushes the manifests to your fork.
+6. Applies the Argo CD bootstrap, trains and promotes the first model if you
+   gave it a dataset, and checks that the services are healthy.
 
 It is resumable: run it again after an interruption and it continues where
 it stopped.
@@ -43,8 +46,9 @@ each command. What gets deployed is described on
 ## The first model
 
 Until a model is registered as `riffle-outcome-setup-g@champion`, every pull
-request is shown unranked with `model_unavailable`: the queue still works,
-in arrival order. Either copy the mined data release to
+request from an outside contributor is shown unranked with
+`model_unavailable`: the queue still works, in arrival order. Either copy the
+mined data release to
 `gs://<project>-<env>-snapshots/releases/dataset_merged.parquet` and
 unsuspend the weekly `global-training` CronJob, or register a model by hand
 as `services/scorer/README.md` describes.

@@ -15,7 +15,7 @@ read-only transaction.
 | Queue | The latest ranking of each open PR, highest rank first, one list per ranking mode; band, the outcome bar (its three probabilities on hover), CI state, size and age. Filters by repository and band. Unranked PRs follow with their reason |
 | Pull request | How the rank and band were computed, the attribution waterfall and top reasons, the AI summary when asked for, the diff, CI, the services' log activity for this PR, and the rank history. The header leads with the band and a one-line meaning |
 | Repositories | The installation's repositories: ranking on or off, how much was ranked in each, each one's [history backfill](/docs/architecture/backfill) (queued, running, done with how many PRs, or failed with the error), which model serves it (own or global), its health (live and validation skill, drift), its last and next retrain, and a "Retrain now" button. The link to manage repository access on GitHub is here |
-| Settings | Mode (active; shadow: nothing posted to GitHub; or off), ranking mode, band shares, scored PRs before bands start, each repository on or off, the AI summary opt-in, the plan. A live preview recomputes the open PRs' bands. The retraining, promotion, rollback and drift thresholds sit in a collapsed "Advanced: model lifecycle" section |
+| Settings | Mode (active; shadow: nothing posted to GitHub; or off), ranking mode, band shares, scored PRs before bands start, each repository on or off, the AI summary opt-in, and what the plan allows. A live preview recomputes the open PRs' bands. The retraining, promotion, rollback and drift thresholds sit in a collapsed "Advanced: model lifecycle" section |
 
 ## Who may see and change what
 
@@ -43,7 +43,8 @@ repositories with the global model and shows 30 days of score history; pro
 ranks every repository, uses a repository's own model when one is
 registered (and can ask for one to be retrained now), and shows 365 days.
 PRs of repositories outside the plan are still listed, unranked. Riffle has
-no billing: the operator sets a plan in the database.
+no billing: the account itself, or an org admin, switches between Free and
+Pro in the dashboard's installation menu (marked "test only, no billing").
 
 ## Installing and uninstalling
 

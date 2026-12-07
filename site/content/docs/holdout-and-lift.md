@@ -5,8 +5,8 @@ the settings reserve for measuring it live.
 **The live holdout is not built.** `rank_bands.holdout_fraction` is declared
 in the settings contract, but the scorer does not read it, so every pull
 request it can rank is ranked. What exists today is an offline comparison
-with FIFO before a model is trained into service, and a daily check of each
-model's skill on real outcomes.
+with FIFO before the global model is trained into service, and a daily check
+of each model's skill on real outcomes.
 
 ## What the settings reserve
 
@@ -21,9 +21,12 @@ would be chosen, marked or shown is not specified anywhere yet.
 
 ## Lift against FIFO, offline
 
-Every model is evaluated with `pipelines/evaluation/eval_script.py` on pull
-requests it was not trained on. Its review-queue simulation replays each test
-repository: at random moments it takes the pull requests that were open then,
+The global model is evaluated with `pipelines/evaluation/eval_script.py` on
+pull requests it was not trained on. A repository's own model is not: it is
+checked only on its held-out skill (against the base rate), which must not
+fall too far below its current champion's or the global champion's on the same
+rows; there is no comparison with FIFO. The script's review-queue simulation
+replays each test repository: at random moments it takes the pull requests that were open then,
 orders them, and checks the order against what really happened. The model's
 order is compared with these:
 
