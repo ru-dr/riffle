@@ -1,0 +1,1281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://riffle.dev/contracts/org_config.schema.json",
+  "title": "Riffle settings",
+  "x-riffle-version": "5.2",
+  "description": "How the app behaves. Settings never change what the model sees or learns; those live in contracts/org_rules.schema.json and are pinned into model_version. Files: .github/riffle.yml in the org's .github repo (org defaults) and in each repo. Loading: built-in defaults, then org file, then repo file (repo wins), then organization.locked_keys restored from the org file. Files are read from the default branch only, so a PR cannot change the settings it is judged by. An invalid file never stops Riffle: the last valid settings stay in force and one neutral notice is posted. Arrays replace unless marked x-riffle-merge: union. Keys marked x-riffle-org-only are ignored in repo files. Every key has a default, so a file with only schema_version is valid.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version"
+  ],
+  "x-riffle-code-checks": [
+    "rank_bands.percentile.senior_recommended_top_fraction <= review_first_top_fraction",
+    "rank_bands.absolute.review_first_min_score <= senior_recommended_min_score",
+    "size.thresholds strictly increase xs < s < m < l < xl",
+    "scope.base_branches entries compile as regex",
+    "repo files cannot loosen locked or privacy keys (e.g. llm.send may only move toward features_only)",
+    "floors never lower a band; a floor that equals the model band is not shown"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^5\\.[0-9]+$",
+      "description": "major.minor. Minor adds optional keys; major renames or removes, with deprecated keys accepted for one minor version"
+    },
+    "mode": {
+      "enum": [
+        "active",
+        "shadow",
+        "off"
+      ],
+      "default": "active",
+      "description": "shadow scores, learns and logs but posts nothing"
+    },
+    "organization": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "outcome_sharing": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Anonymised feature vectors and outcomes only. Never code, diffs or identities"
+            }
+          },
+          "description": "Opt-in sharing of outcomes with the global model."
+        },
+        "data_retention": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "store_diffs": {
+              "type": "boolean",
+              "default": false,
+              "description": "Keep full diffs after features are computed"
+            },
+            "retention_days": {
+              "type": "integer",
+              "minimum": 30,
+              "maximum": 730,
+              "default": 365,
+              "description": "Days stored data is kept"
+            }
+          },
+          "description": "What data is stored, and for how long."
+        },
+        "label_prefix": {
+          "type": "string",
+          "maxLength": 20,
+          "default": "riffle",
+          "description": "Prefix of every label Riffle applies"
+        },
+        "locked_keys": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^/"
+          },
+          "default": [
+            "/organization",
+            "/llm/provider",
+            "/llm/send"
+          ],
+          "description": "JSON pointers a repo file may not change"
+        }
+      },
+      "description": "Org-only.",
+      "x-riffle-org-only": true
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "base_branches": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "regex"
+          },
+          "default": [],
+          "description": "Extra target branches besides the default branch"
+        },
+        "include_drafts": {
+          "type": "boolean",
+          "default": false,
+          "description": "Post on draft PRs too"
+        },
+        "quiet_authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "dependabot[bot]",
+            "renovate[bot]",
+            "github-actions[bot]"
+          ],
+          "x-riffle-merge": "union",
+          "description": "Scored and shown on the dashboard, but no comment or label. Nothing is left unscored"
+        },
+        "quiet_title_keywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "WIP",
+            "DO NOT MERGE"
+          ],
+          "x-riffle-merge": "union",
+          "description": "Same as quiet_authors, matched on the PR title"
+        }
+      },
+      "description": "Which PRs Riffle posts on. Every PR is still scored (fail open, and no gaps in training data)."
+    },
+    "ranking": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "merge_first",
+            "risk_first"
+          ],
+          "default": "merge_first",
+          "description": "How rank_score is made from the model's probabilities. merge_first: p_lands_clean + 0.6 x p_lands_after_rework, PRs likely to land first. risk_first: p_merge x p_label_bad, PRs likely to be merged and then break something first; a score without p_label_bad falls back to merge_first and records that mode. Ordering only, never a model input"
+        }
+      },
+      "description": "How the queue is ordered. Not hashed into model_version and needs no retrain. A custom formula is not built."
+    },
+    "rank_bands": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "percentile",
+            "absolute"
+          ],
+          "default": "percentile",
+          "description": "percentile cuts bands from the repo's score distribution; absolute cuts on fixed scores"
+        },
+        "percentile": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "senior_recommended_top_fraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.05,
+              "description": "Share of the highest-scoring PRs placed in senior_recommended"
+            },
+            "review_first_top_fraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.2,
+              "description": "Matches the top-20% effort-aware recall metric"
+            },
+            "window": {
+              "enum": [
+                "repo",
+                "component"
+              ],
+              "default": "repo",
+              "description": "component ranks each monorepo package against itself"
+            }
+          },
+          "description": "Band cut-offs as shares of PRs, used when mode is percentile."
+        },
+        "absolute": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "senior_recommended_min_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.8,
+              "description": "Lowest risk_score placed in senior_recommended"
+            },
+            "review_first_min_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.5,
+              "description": "Lowest risk_score placed in review_first"
+            }
+          },
+          "description": "Band cut-offs as fixed scores, used when mode is absolute."
+        },
+        "holdout_fraction": {
+          "type": "number",
+          "minimum": 0.02,
+          "maximum": 0.1,
+          "default": 0.05,
+          "description": "Share of PRs left unranked (FIFO) to measure lift and limit feedback-loop bias"
+        },
+        "tie_break": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 4,
+          "items": {
+            "enum": [
+              "similar_pr_bad_rate",
+              "path_detection_lag_days",
+              "revealed_path_scrutiny",
+              "path_size_pctile",
+              "release_cycle_position"
+            ]
+          },
+          "default": [
+            "similar_pr_bad_rate",
+            "path_detection_lag_days"
+          ],
+          "description": "Only for identical rounded scores; PR age is always the last key"
+        },
+        "min_scored_prs": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 500,
+          "default": 20,
+          "description": "Bands start once the repo has this many other PRs scored in the last 90 days (the latest score of each, same ranking mode); until then every ranked PR is standard"
+        }
+      },
+      "description": "Band order, lowest to highest: standard, review_first, senior_recommended."
+    },
+    "floors": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "false turns off every floor"
+        },
+        "paths": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "pattern": {
+                "type": "string",
+                "description": "Path glob"
+              },
+              "min_band": {
+                "$ref": "#/$defs/floor_band"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "x-riffle-merge": "union",
+          "default": [],
+          "description": "Minimum band for PRs that touch a path"
+        },
+        "ai_agents": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/floor_band"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Minimum band for PRs by AI agents; null for none"
+        },
+        "first_time_contributors": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/floor_band"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Minimum band for PRs by first-time contributors; null for none"
+        }
+      },
+      "description": "Minimum bands applied AFTER scoring. Never change risk_score, always named in the comment, logged, and excluded from backtest and per-repo layer evaluation. Pending team decision.",
+      "x-riffle-decision-pending": "band floors"
+    },
+    "size": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "thresholds": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "xs": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "description": "Lower bound of xs"
+            },
+            "s": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 10,
+              "description": "Lower bound of s"
+            },
+            "m": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 100,
+              "description": "Lower bound of m"
+            },
+            "l": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 500,
+              "description": "Lower bound of l"
+            },
+            "xl": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 1000,
+              "description": "Lower bound of xl"
+            }
+          },
+          "description": "Where each size label starts. Must strictly increase from xs to xl."
+        },
+        "count_files": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether changed files count toward the size label"
+        },
+        "ignore_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/*.lock",
+            "**/package-lock.json",
+            "**/go.sum"
+          ],
+          "description": "Excluded from the size label only; still counted for risk"
+        },
+        "apply_label": {
+          "type": "boolean",
+          "default": true,
+          "description": "Apply the size label"
+        },
+        "large_pr_note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200,
+          "default": null,
+          "description": "Note shown on large PRs; null for none"
+        }
+      },
+      "description": "Size labels for people. The model's size features are separate."
+    },
+    "authors": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agents": {
+          "$ref": "#/$defs/presence",
+          "default": "full"
+        },
+        "external": {
+          "$ref": "#/$defs/presence",
+          "default": "full"
+        },
+        "ai_agent_label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": "ai-authored",
+          "description": "Transparency label. Detection itself is configured in rules (author_class)"
+        },
+        "path_experience_note": {
+          "type": "boolean",
+          "default": true,
+          "description": "Mention when the author rarely touches these files"
+        }
+      },
+      "description": "How PRs by AI agents and external authors are presented."
+    },
+    "reviewer_routing": {
+      "$ref": "#/$defs/reviewer_routing"
+    },
+    "availability": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "users_unavailable": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/handle"
+          },
+          "default": [],
+          "description": "Users or teams currently unavailable to review"
+        },
+        "timezone": {
+          "type": "string",
+          "default": "UTC",
+          "description": "IANA name"
+        },
+        "working_days": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ]
+          },
+          "default": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ],
+          "description": "Days that count as working days"
+        },
+        "working_hours": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "default": "09:00-17:00",
+          "description": "Working hours on a working day, HH:MM-HH:MM in timezone"
+        }
+      },
+      "description": "Who is unavailable, and the working days and hours."
+    },
+    "review_targets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "senior_recommended_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 720,
+          "default": 4,
+          "description": "Target for senior_recommended PRs, in working hours"
+        },
+        "review_first_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 720,
+          "default": 4,
+          "description": "Target for review_first PRs, in working hours"
+        },
+        "standard_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 720,
+          "default": 8,
+          "description": "Target for standard PRs, in working hours"
+        }
+      },
+      "description": "Working hours to first review. Shown on the dashboard; PRs past target move up within their band."
+    },
+    "reminders": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Send reminders"
+        },
+        "min_age_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 720,
+          "default": 24,
+          "description": "Hours a PR must be open before a reminder"
+        },
+        "min_staleness_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 720,
+          "default": 8,
+          "description": "Hours without activity before a reminder"
+        },
+        "ignore_drafts": {
+          "type": "boolean",
+          "default": true,
+          "description": "No reminders on draft PRs"
+        },
+        "ignore_approved_with": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 1,
+          "description": "No reminders on PRs with at least this many approvals"
+        },
+        "ignored_labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "PR labels that stop reminders"
+        }
+      },
+      "description": "Reminders on open PRs."
+    },
+    "rescore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "push",
+              "ready_for_review",
+              "ci_completed",
+              "reopened",
+              "edited",
+              "labeled"
+            ]
+          },
+          "default": [
+            "push",
+            "ready_for_review",
+            "ci_completed",
+            "reopened"
+          ],
+          "description": "PR events that trigger a rescore"
+        },
+        "max_rescores_per_pr": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20,
+          "description": "Most rescores one PR gets"
+        },
+        "min_minutes_between_edits": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60,
+          "default": 2,
+          "description": "Minutes between rescores triggered by edits"
+        }
+      },
+      "description": "Stage 2 (scanners, dependency check) also triggers one rescore."
+    },
+    "commands": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Accept /riffle commands"
+        },
+        "prefix": {
+          "type": "string",
+          "pattern": "^/[a-z-]+$",
+          "default": "/riffle",
+          "description": "Command prefix"
+        },
+        "override": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allowed": {
+              "enum": [
+                "write_access",
+                "maintainers",
+                "codeowners"
+              ],
+              "default": "write_access",
+              "description": "Who may override a band"
+            },
+            "require_reason": {
+              "type": "boolean",
+              "default": true,
+              "description": "The reason is stored with the route_override training label"
+            },
+            "allow_downgrade": {
+              "type": "boolean",
+              "default": true,
+              "description": "Floors still apply"
+            }
+          },
+          "x-riffle-org-only": true,
+          "description": "Who may change a PR's band with /riffle band, and how."
+        },
+        "disable_label": {
+          "type": "string",
+          "default": "riffle:disabled",
+          "description": "Stops comments on that PR; it is still scored"
+        }
+      },
+      "description": "/riffle rescore, /riffle band <band> <reason>, /riffle explain."
+    },
+    "pr_output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "post_comment": {
+          "type": "boolean",
+          "default": true,
+          "description": "Post a comment on the PR"
+        },
+        "update_existing_comment": {
+          "type": "boolean",
+          "default": true,
+          "description": "Edit the existing comment rather than posting a new one"
+        },
+        "apply_labels": {
+          "type": "boolean",
+          "default": true,
+          "description": "Apply band labels"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "review_first": {
+              "type": "string",
+              "maxLength": 30,
+              "default": "review first",
+              "description": "Label for review_first"
+            },
+            "standard": {
+              "type": "string",
+              "maxLength": 30,
+              "default": "standard",
+              "description": "Label for standard"
+            },
+            "senior_recommended": {
+              "type": "string",
+              "maxLength": 30,
+              "default": "senior recommended",
+              "description": "Label for senior_recommended"
+            },
+            "override": {
+              "type": "string",
+              "maxLength": 30,
+              "default": "wrong route",
+              "description": "Label for a PR whose band was overridden"
+            }
+          },
+          "description": "Text after organization.label_prefix; full label capped at 50 characters by code check"
+        },
+        "component_label_prefix": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "description": "Prefix of component labels; null for none"
+        },
+        "bands_with_comment": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/band"
+          },
+          "default": [
+            "review_first",
+            "senior_recommended"
+          ],
+          "description": "Bands whose PRs get a comment"
+        },
+        "show_top_factors": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "default": 3,
+          "description": "From SHAP; explains the rank even with the LLM off"
+        },
+        "show_score": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show risk_score in the comment"
+        },
+        "show_component": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the component in the comment"
+        },
+        "collapse": {
+          "type": "boolean",
+          "default": true,
+          "description": "Collapse the comment"
+        },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cite_similar_prs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5,
+              "default": 3,
+              "description": "Most similar past PRs cited"
+            },
+            "failure_mode": {
+              "type": "boolean",
+              "default": true,
+              "description": "Cite failure_mode_top"
+            },
+            "scrutiny": {
+              "type": "boolean",
+              "default": true,
+              "description": "Cite scrutiny_top_path"
+            },
+            "path_size": {
+              "type": "boolean",
+              "default": true,
+              "description": "Cite size_context"
+            },
+            "release_cycle": {
+              "type": "boolean",
+              "default": true,
+              "description": "Cite release_context"
+            }
+          },
+          "description": "Mined evidence the narrator may cite (contracts/mined_features.schema.json)"
+        }
+      },
+      "description": "What Riffle posts on a PR."
+    },
+    "explanation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Turning off never stops scoring"
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
+          "default": "en-US",
+          "description": "Language of the explanation, e.g. en-US"
+        },
+        "max_bullets": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7,
+          "default": 3,
+          "description": "Most bullets in the explanation"
+        },
+        "show_review_effort": {
+          "type": "boolean",
+          "default": true,
+          "description": "Mention review effort"
+        },
+        "mention_missing_tests": {
+          "type": "boolean",
+          "default": true,
+          "description": "Mention missing tests"
+        },
+        "mention_missing_issue": {
+          "type": "boolean",
+          "default": false,
+          "description": "Mention a missing linked issue"
+        },
+        "show_effective_config": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show the effective settings"
+        },
+        "known_fragile": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Paths the narrator names explicitly"
+        },
+        "house_terms": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "maxProperties": 50,
+          "default": {},
+          "description": "Up to 50 organisation terms for the narrator, as term to text"
+        }
+      },
+      "description": "Narrator output only. Phrases what the score and evidence contain; invents nothing."
+    },
+    "llm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "enum": [
+            "none",
+            "hosted",
+            "self_hosted"
+          ],
+          "default": "none",
+          "description": "none = SHAP template explanations only"
+        },
+        "endpoint": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri",
+          "default": null,
+          "description": "URL of the LLM endpoint"
+        },
+        "send": {
+          "enum": [
+            "features_only",
+            "diff_hunks",
+            "full_files"
+          ],
+          "default": "features_only",
+          "description": "Repos may only make this stricter"
+        },
+        "excluded_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/.env*",
+            "**/*.pem",
+            "**/*.key",
+            "**/*secret*"
+          ],
+          "x-riffle-merge": "union",
+          "description": "Paths never sent to the LLM"
+        },
+        "max_calls_per_hour": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 60,
+          "description": "Most LLM calls per hour"
+        }
+      },
+      "description": "Secrets are always redacted before any call. Fixed, not a setting."
+    },
+    "queue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "epic_priority": {
+          "type": "boolean",
+          "default": false,
+          "description": "Linked issue priority breaks ties inside a band"
+        },
+        "manual_boosts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Apply manual boosts"
+            },
+            "areas": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Path globs the boost applies to"
+                  },
+                  "boost": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 0.2,
+                    "default": 0.05,
+                    "description": "Moves queue position, never risk_score"
+                  }
+                },
+                "required": [
+                  "paths"
+                ]
+              },
+              "default": [],
+              "description": "Paths whose PRs move up the queue"
+            }
+          },
+          "description": "Off by default; excluded from backtest numbers"
+        }
+      },
+      "description": "Ordering applied after scoring."
+    },
+    "stacks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "score_as": {
+          "enum": [
+            "each_pr",
+            "whole_stack"
+          ],
+          "default": "each_pr",
+          "description": "Score each PR in a stack on its own, or the stack as a whole"
+        },
+        "comment_on": {
+          "enum": [
+            "each_pr",
+            "stack_top"
+          ],
+          "default": "each_pr",
+          "description": "Comment on each PR in a stack, or only the top one"
+        }
+      },
+      "description": "How stacked PRs are scored and commented on."
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_comments_per_hour": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 120,
+          "description": "Most comments Riffle posts per hour"
+        }
+      },
+      "description": "Caps on what Riffle posts."
+    },
+    "overrides": {
+      "type": "array",
+      "maxItems": 200,
+      "description": "Per component or path, inside a monorepo. Most specific match wins.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "match": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "component": {
+                "type": "string",
+                "description": "Component name from a component rule"
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Path globs"
+              }
+            },
+            "minProperties": 1,
+            "description": "Where the override applies: a component, or path globs. At least one key."
+          },
+          "rank_bands": {
+            "$ref": "#/properties/rank_bands"
+          },
+          "pr_output": {
+            "$ref": "#/properties/pr_output"
+          },
+          "reviewer_routing": {
+            "$ref": "#/$defs/reviewer_routing"
+          },
+          "review_targets": {
+            "$ref": "#/properties/review_targets"
+          }
+        },
+        "required": [
+          "match"
+        ]
+      }
+    },
+    "dashboard": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "visibility": {
+          "enum": [
+            "org_members",
+            "repo_writers",
+            "admins"
+          ],
+          "default": "repo_writers",
+          "description": "Who can see the dashboard"
+        },
+        "show_individual_metrics": {
+          "type": "boolean",
+          "default": false,
+          "description": "Per-person statistics stay hidden unless on"
+        },
+        "group_by": {
+          "enum": [
+            "band",
+            "component",
+            "owner",
+            "author_type"
+          ],
+          "default": "band",
+          "description": "How the dashboard groups PRs"
+        }
+      },
+      "x-riffle-org-only": true,
+      "description": "Who sees the dashboard and how it groups PRs."
+    },
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Keep the audit log"
+        },
+        "retention_days": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 1095,
+          "default": 365,
+          "description": "Days audit entries are kept"
+        }
+      },
+      "description": "Logs overrides, config changes, floors applied and scores shown.",
+      "x-riffle-org-only": true
+    },
+    "notifications": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "slack_webhook_secret_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "description": "Secret reference for a Slack webhook, never the value; null for none"
+        },
+        "digest": {
+          "enum": [
+            "off",
+            "daily",
+            "weekly"
+          ],
+          "default": "off",
+          "description": "How often a digest is sent"
+        }
+      },
+      "x-riffle-phase": "later",
+      "description": "Notifications outside GitHub."
+    },
+    "monitoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "x-riffle-org-only": true,
+      "description": "Watching the serving model. Monitoring only: it never changes which model serves or what it sees; what may follow from it is set in org_rules model.lifecycle.",
+      "properties": {
+        "drift": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Daily population stability index (PSI) of the model's inputs and predicted outcomes, per repo: the last window_days of PRs against the reference_days before them. Written to the model_health table.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "false skips the drift numbers; live calibration and skill are still measured"
+            },
+            "metric": {
+              "enum": [
+                "psi"
+              ],
+              "default": "psi",
+              "description": "How two distributions are compared. Only psi for now"
+            },
+            "threshold": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 2,
+              "default": 0.2,
+              "description": "PSI of the predicted outcomes at or above which a repo's status is drift; half of it is warn. An input feature at or above it is listed and gives warn"
+            },
+            "window_days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90,
+              "default": 7,
+              "description": "Days of recent PRs compared"
+            },
+            "reference_days": {
+              "type": "integer",
+              "minimum": 7,
+              "maximum": 365,
+              "default": 90,
+              "description": "Days before the window that serve as the reference"
+            },
+            "min_prs": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 100000,
+              "default": 50,
+              "description": "PRs needed in both the window and the reference before PSI is computed; fewer leaves it null (not enough data)"
+            },
+            "notify": {
+              "enum": [
+                "none",
+                "dashboard"
+              ],
+              "default": "dashboard",
+              "description": "Where a warn or drift status is shown"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "band": {
+      "enum": [
+        "review_first",
+        "standard",
+        "senior_recommended"
+      ]
+    },
+    "floor_band": {
+      "enum": [
+        "review_first",
+        "senior_recommended"
+      ],
+      "description": "standard is the lowest band, so it is not a floor"
+    },
+    "presence": {
+      "enum": [
+        "full",
+        "label_only",
+        "silent"
+      ],
+      "description": "silent still scores and shows on the dashboard"
+    },
+    "handle": {
+      "type": "string",
+      "pattern": "^@[A-Za-z0-9-]+(/[A-Za-z0-9._-]+)?$"
+    },
+    "reviewer_routing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "off",
+            "suggest",
+            "request"
+          ],
+          "default": "suggest",
+          "description": "off, suggest reviewers, or request them on the PR"
+        },
+        "use_codeowners": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use CODEOWNERS when choosing reviewers"
+        },
+        "senior_reviewers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/handle"
+          },
+          "default": [],
+          "description": "Reviewers for senior_recommended PRs"
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 50,
+          "default": [],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Group name"
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Path globs the group reviews"
+              },
+              "reviewers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/handle"
+                },
+                "description": "Reviewers in the group"
+              }
+            },
+            "required": [
+              "name",
+              "paths",
+              "reviewers"
+            ]
+          },
+          "description": "Reviewers by path"
+        },
+        "reviewers_per_pr": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "default": 1,
+          "description": "Reviewers chosen per PR"
+        },
+        "algorithm": {
+          "enum": [
+            "load_balance",
+            "round_robin",
+            "random"
+          ],
+          "default": "load_balance",
+          "description": "How reviewers are picked"
+        },
+        "max_open_reviews_per_reviewer": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "default": null,
+          "description": "Most open reviews per reviewer; null for no limit"
+        },
+        "skip_title_keywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "wip"
+          ],
+          "description": "PR title keywords that skip reviewer routing"
+        }
+      },
+      "description": "The PR author is never suggested. Fixed behaviour."
+    }
+  }
+}

@@ -7,6 +7,8 @@ import { Client, Pool } from "pg";
 import { withTenant, type Connector } from "../lib/db";
 import { openQueue, overview, prHistory, tenantPlan } from "../lib/queries";
 import { applyEvent, type InstallationEvent } from "../worker/installations";
+import { storeFile } from "../worker/config-files";
+import { readConfigFiles } from "../lib/config-files";
 import { readSettingsPage, writeSettings } from "../lib/settings";
 import { toOrgConfig, type SettingsInput } from "../lib/settings-model";
 import { MODEL_DEFAULTS } from "../lib/model-settings";
@@ -64,6 +66,30 @@ describe.skipIf(!URL_)("on Postgres", () => {
     expect(o.tenant?.account_login).toBe("acme-corp");
     expect(o.repos).toBe(1);
     expect(o.scores).toBe(0);
+  });
+
+  test("riffle.yml files: stored as the tenant, an invalid one keeps the last valid, 404 clears", async () => {
+    const valid = { status: "found" as const, text: 'schema_version: "5.2"\nranking: { mode: risk_first }\n', sha: "s1" };
+    expect(await storeFile("48213", "acme-corp/web", valid, db)).toBe("stored");
+    expect(await storeFile("48213", "acme-corp/.github", { ...valid, sha: "s0" }, db)).toBe("stored");
+    expect(await storeFile("48213", "acme-corp/web", { status: "found", text: "ranking: [", sha: "s2" }, db)).toBe("invalid");
+    let files = await readConfigFiles("48213", db);
+    expect(files.map((f) => [f.full_name, f.scope, f.in_force, f.error !== null])).toEqual([
+      ["acme-corp/.github", "org", true, false],
+      ["acme-corp/web", "repo", true, true],
+    ]);
+    const { rows } = await admin.query("SELECT config, file_sha FROM repo_settings WHERE full_name = 'acme-corp/web'");
+    expect(rows[0]).toEqual({ config: { schema_version: "5.2", ranking: { mode: "risk_first" } }, file_sha: "s2" });
+    expect(await readConfigFiles("99", db)).toEqual([]);
+    // A renamed account replaces the org row; an unregistered tenant stores nothing.
+    expect(await storeFile("48213", "acme-renamed/.github", valid, db)).toBe("stored");
+    expect((await readConfigFiles("48213", db)).filter((f) => f.scope === "org").map((f) => f.full_name)).toEqual(["acme-renamed/.github"]);
+    await storeFile("77", "ghost/web", valid, db);
+    expect((await admin.query("SELECT count(*)::int AS n FROM repo_settings WHERE tenant_id = '77'")).rows[0].n).toBe(0);
+    expect(await storeFile("48213", "acme-corp/web", { status: "missing", why: "404" }, db)).toBe("cleared");
+    files = await readConfigFiles("48213", db);
+    expect(files.map((f) => f.full_name)).toEqual(["acme-renamed/.github"]);
+    await admin.query("DELETE FROM repo_settings");
   });
 
   test("the queue: latest score per PR, own tenant only, closed PRs left out", async () => {

@@ -28,6 +28,9 @@ spec:
         metricsPort: 0
         cloudSql:
           enabled: true
+        secrets: true # GITHUB_APP_PRIVATE_KEY, to read .github/riffle.yml
+        env:
+          GITHUB_APP_ID: '__GITHUB_APP_ID__'
         resources:
           requests:
             cpu: 50m

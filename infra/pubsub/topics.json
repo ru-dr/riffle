@@ -97,11 +97,21 @@
     },
     {
       "name": "outcome-events",
-      "about": "What happened to PRs after scoring (closed or merged, pushes to the default branch, check results), for the outcome labeler",
+      "about": "What happened to PRs after scoring (closed or merged, pushes to the default branch, check results), for the outcome labeler; pushes also reload .github/riffle.yml",
       "subscriptions": [
         {
           "name": "outcome-labeler-outcome-events",
           "consumer": "outcome labeler",
+          "ack_deadline_seconds": 60,
+          "message_ordering": true,
+          "retry_backoff_seconds": [
+            10,
+            600
+          ]
+        },
+        {
+          "name": "app-outcome-events",
+          "consumer": "app",
           "ack_deadline_seconds": 60,
           "message_ordering": true,
           "retry_backoff_seconds": [

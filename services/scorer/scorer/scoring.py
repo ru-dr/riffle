@@ -120,7 +120,7 @@ class Scorer:
         row = msg["row"]
         if not predict.is_outside_contributor(row):
             return unranked(record, "not_outside_contributor")
-        conf = self.settings.get(msg["tenant_id"]) if self.settings is not None else tenant_settings.DEFAULTS
+        conf = self.settings.get(msg["tenant_id"], msg["repo"]) if self.settings is not None else tenant_settings.DEFAULTS
         if not conf.enabled(msg["repo"]):
             return unranked(record, "repo_disabled")
         plan = self.plans.get(msg["tenant_id"]) if self.plans is not None else None

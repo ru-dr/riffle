@@ -29,15 +29,16 @@ class Rows:
         self.calls += 1
         if self.answer is None:
             raise RuntimeError("postgres down")
-        assert params == (tenant_id, tenant_id)
-        return ["config", "disabled_repos"], [self.answer]
+        assert params == (tenant_id, tenant_id, tenant_id)
+        answer = self.answer if len(self.answer) == 3 else (*self.answer, [])
+        return ["config", "disabled_repos", "files"], [answer]
 
 
 class Fixed:
     def __init__(self, s):
         self.s = s
 
-    def get(self, tenant_id):
+    def get(self, tenant_id, repo=None):
         return self.s
 
 
@@ -96,6 +97,96 @@ def test_settings_are_cached_per_tenant():
     assert r.calls == 3
 
 
+# ---- riffle.yml files merged per repo
+
+MARKS = settings.marks(VALIDATOR.schema)
+
+
+def files(org=None, **repos):
+    out = [{"repo": "acme/.github", "scope": "org", "config": org}] if org is not None else []
+    return out + [{"repo": f"acme/{k}", "scope": "repo", "config": v} for k, v in repos.items()]
+
+
+def test_the_schema_marks_are_found():
+    assert "/organization" in MARKS.org_only and "/dashboard" in MARKS.org_only
+    assert "/commands/override" in MARKS.org_only
+    assert "/scope/quiet_authors" in MARKS.union and "/floors/paths" in MARKS.union
+    assert MARKS.locked_default == ("/organization", "/llm/provider", "/llm/send")
+
+
+def test_merge_order_defaults_dashboard_org_then_repo():
+    dash = doc(ranking={"mode": "merge_first"})
+    org = {"schema_version": "5.2", "ranking": {"mode": "risk_first"}, "rank_bands": {"min_scored_prs": 30}}
+    repo = {"schema_version": "5.2", "rank_bands": {"min_scored_prs": 50}}
+    st = settings.SettingsStore(Rows((dash, [], files(org, web=repo))), VALIDATOR)
+    web, api = st.get("48213", "Acme/Web"), st.get("48213", "acme/api")
+    assert (web.rank_mode, web.min_scores, web.senior_top) == ("risk_first", 50, 0.05)   # repo over org over dashboard
+    assert (api.rank_mode, api.min_scores) == ("risk_first", 30)                          # no repo file: the org's
+    assert st.get("48213").min_scores == 30                                              # no repo: dashboard + org
+
+
+def test_files_without_a_dashboard_document():
+    web = {"schema_version": "5.2", "ranking": {"mode": "risk_first"}}
+    st = settings.SettingsStore(Rows((None, [], files(None, web=web))), VALIDATOR)
+    assert st.get("48213", "acme/web").rank_mode == "risk_first"
+    assert st.get("48213", "acme/api") == settings.DEFAULTS
+
+
+def test_org_only_keys_are_ignored_in_a_repo_file():
+    org = {"schema_version": "5.2", "organization": {"label_prefix": "org"}}
+    repo = {"schema_version": "5.2", "organization": {"label_prefix": "repo"}, "dashboard": {"x": 1},
+            "commands": {"override": {"enabled": False}}}
+    merged = settings.resolve(None, org, repo, MARKS)
+    assert merged["organization"] == {"label_prefix": "org"} and "dashboard" not in merged
+    assert "override" not in merged.get("commands", {})
+
+
+def test_locked_keys_are_restored_from_before_the_repo_file():
+    org = {"schema_version": "5.2", "organization": {"locked_keys": ["/rank_bands/min_scored_prs"]},
+           "rank_bands": {"min_scored_prs": 30}, "llm": {"provider": "none"}}
+    repo = {"schema_version": "5.2", "rank_bands": {"min_scored_prs": 99}, "llm": {"provider": "hosted"},
+            "ranking": {"mode": "risk_first"}}
+    merged = settings.resolve(None, org, repo, MARKS)
+    assert merged["rank_bands"]["min_scored_prs"] == 30          # locked by the org file
+    assert merged["llm"]["provider"] == "hosted"                 # the org's list replaced the default one
+    assert merged["ranking"]["mode"] == "risk_first"
+    by_default = settings.resolve(None, {"schema_version": "5.2", "llm": {"provider": "none"}},
+                                  {"schema_version": "5.2", "llm": {"provider": "hosted", "send": "x"}}, MARKS)
+    assert by_default["llm"] == {"provider": "none"}             # /llm/provider and /llm/send locked by default
+
+
+def test_union_arrays_add_and_other_arrays_replace():
+    org = {"schema_version": "5.2", "scope": {"quiet_authors": ["bot-a"], "quiet_title_keywords": ["wip"]},
+           "rank_bands": {"x": [1, 2]}}
+    repo = {"schema_version": "5.2", "scope": {"quiet_authors": ["bot-b", "bot-a"]}, "rank_bands": {"x": [3]}}
+    merged = settings.resolve(None, org, repo, MARKS)
+    assert merged["scope"]["quiet_authors"] == ["bot-a", "bot-b"]
+    assert merged["scope"]["quiet_title_keywords"] == ["wip"]
+    assert merged["rank_bands"]["x"] == [3]
+
+
+def test_a_file_that_breaks_the_merge_is_dropped_repo_first_then_org():
+    dash = doc(rank_bands={"percentile": {"senior_recommended_top_fraction": 0.05,
+                                          "review_first_top_fraction": 0.2}, "min_scored_prs": 40})
+    org = {"schema_version": "5.2", "ranking": {"mode": "risk_first"}}
+    bad_repo = {"schema_version": "5.2", "rank_bands": {"percentile": {"senior_recommended_top_fraction": 0.5}}}
+    st = settings.SettingsStore(Rows((dash, [], files(org, web=bad_repo))), VALIDATOR)
+    web = st.get("48213", "acme/web")
+    assert (web.rank_mode, web.senior_top, web.min_scores) == ("risk_first", 0.05, 40)   # org kept, repo dropped
+    bad_org = {"schema_version": "5.2", "rank_bands": {"percentile": {"review_first_top_fraction": 0.01}}}
+    st = settings.SettingsStore(Rows((dash, [], files(bad_org))), VALIDATOR)
+    assert st.get("48213", "acme/web").min_scores == 40                                  # dashboard only
+
+
+def test_per_repo_settings_share_one_read():
+    r = Rows((doc(), [], files(None, web={"schema_version": "5.2", "ranking": {"mode": "risk_first"}})))
+    st = settings.SettingsStore(r, VALIDATOR)
+    assert st.get("48213", "acme/web").rank_mode == "risk_first"
+    assert st.get("48213", "acme/api").rank_mode == "merge_first"
+    st.get("48213", "acme/web")
+    assert r.calls == 1
+
+
 # ---- ranking
 
 def test_modes():
@@ -142,6 +233,14 @@ def test_the_tenants_band_cut_offs_are_used(fakes, loaded, message):
     wide = settings.Settings(senior_top=0.05, review_top=0.5, min_scores=10)
     make(fakes, loaded, settings=Fixed(wide)).handle(json.dumps({**message, "delivery_id": "d-2"}).encode())
     assert fakes["publisher"].sent[0][1]["rank_band"] == "review_first"
+
+
+def test_the_scorer_ranks_with_the_repos_settings(fakes, loaded, message):
+    class PerRepo:
+        def get(self, tenant_id, repo=None):
+            return settings.Settings(rank_mode="risk_first" if repo == message["repo"] else "merge_first")
+    assert make(fakes, loaded, settings=PerRepo()).handle(json.dumps(message).encode()) == "ranked"
+    assert fakes["publisher"].sent[0][1]["rank_mode"] == "risk_first"
 
 
 def test_unreadable_settings_still_rank_with_the_defaults(fakes, loaded, message):

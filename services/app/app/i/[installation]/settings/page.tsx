@@ -1,6 +1,7 @@
 // The installation's settings. Everyone who can see it sees them; only the account owner or an org owner may save.
 import { SettingsForm } from "@/components/settings/settings-form";
 import { ago, Notice } from "@/components/ui";
+import { readConfigFiles, type ConfigFile } from "@/lib/config-files";
 import { requireInstallation } from "@/lib/auth";
 import { config } from "@/lib/github";
 import { PLAN_LABEL, tenantPlan, type Plan } from "@/lib/queries";
@@ -18,8 +19,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
   let plan: Plan;
   let check: AdminCheck;
   let model: ModelPage | null;
+  let files: ConfigFile[];
   try {
-    [data, plan, check, model] = await Promise.all([
+    [data, plan, check, model, files] = await Promise.all([
       readSettingsPage(id),
       tenantPlan(id),
       canAdminister(c, session, installation),
@@ -27,6 +29,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
       readModelPage(id).catch((e) => {
         console.error(JSON.stringify({ level: "error", msg: "model status read failed", tenant_id: id, error: String(e) }));
         return null;
+      }),
+      // The riffle.yml list fails on its own too: then it is not shown.
+      readConfigFiles(id).catch((e) => {
+        console.error(JSON.stringify({ level: "error", msg: "riffle.yml files read failed", tenant_id: id, error: String(e) }));
+        return [] as ConfigFile[];
       }),
     ]);
   } catch (e) {
@@ -66,7 +73,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
   ) : undefined;
 
   return (
-    <div className="w-full">
+    <div className="w-full space-y-6">
+      {files.length > 0 && <FilesNotice files={files} />}
       <SettingsForm
         action={saveSettings.bind(null, id)}
         canEdit={canEdit}
@@ -81,5 +89,33 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
         model={model ? { settings: model.settings } : null}
       />
     </div>
+  );
+}
+
+/** Which .github/riffle.yml files are in force, and any that are invalid. */
+function FilesNotice({ files }: { files: ConfigFile[] }) {
+  const now = new Date();
+  const bad = files.filter((f) => f.error);
+  const name = (f: ConfigFile) => (f.scope === "org" ? `${f.full_name} (organisation defaults)` : f.full_name);
+  return (
+    <Notice title=".github/riffle.yml in force" tone={bad.length ? "alert" : "neutral"}>
+      <p>
+        A riffle.yml on the default branch overrides these settings for the keys it sets. The organisation file applies
+        to every repository; a repository&apos;s own file wins over it.
+      </p>
+      <ul className="space-y-1">
+        {files.map((f) => (
+          <li key={f.full_name}>
+            <code className="font-mono text-[13px] text-ink">{name(f)}</code>
+            <span className="text-grey"> · read {ago(f.updated_at, now)}</span>
+            {f.error && (
+              <span className="block text-alert">
+                Invalid: {f.error}. {f.in_force ? "Its last valid version is still in force." : "Nothing from it is in force."}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Notice>
   );
 }

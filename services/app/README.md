@@ -4,14 +4,15 @@ The GitHub App's dashboard and its installation worker, in one image. The dashbo
 users in with GitHub and shows each installation's PRs ranked from `score_results`, with how each
 score was made; every read runs in a read-only transaction under the tenant's row-level security.
 The worker reads `installation-events` from Pub/Sub and keeps the `tenants` and `repos` rows in step
-with GitHub. Riffle never merges, approves or hides a PR: no page offers such an action.
+with GitHub. As the App, it also reads each `.github/riffle.yml` (on install, and on pushes to the default branch
+from `outcome-events`) into `repo_settings`; the scorer merges them at read time. Riffle never merges, approves or hides a PR: no page offers such an action.
 
 Two processes run from the image:
 
 | Process | Command | What it does |
 | --- | --- | --- |
 | Dashboard | `node server.js` (port 3000, base path `/app`) | Sign-in, ranked queue, PR pages, repositories, settings |
-| Worker | `node worker.mjs` | Applies installation events to `tenants` and `repos` |
+| Worker | `node worker.mjs` | Applies installation events to `tenants` and `repos`; reads `riffle.yml` files |
 
 ## Run locally
 
@@ -29,7 +30,7 @@ PUBSUB_PROJECT_ID=example-project SUBSCRIPTION_APP_INSTALLATION_EVENTS=app-insta
 
 The GitHub App needs Callback URL `<APP_BASE_URL>/auth/callback`, Setup URL `<APP_BASE_URL>/setup`
 and "Expire user authorization tokens" on; read permissions for Pull requests, Checks, Commit
-statuses and Metadata, and organisation Members (read) for the settings admin check.
+statuses, Contents (for `riffle.yml`) and Metadata, and organisation Members (read) for the settings admin check.
 
 ## Test
 
@@ -61,6 +62,8 @@ APP_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:5432/postgres bun test 
 | `DB_POOL_MAX` | `5` | Connection pool size |
 | `PUBSUB_PROJECT_ID` | required (worker) | GCP project of the Pub/Sub subscription |
 | `SUBSCRIPTION_APP_INSTALLATION_EVENTS` | required (worker) | Subscription to `installation-events` |
+| `SUBSCRIPTION_APP_OUTCOME_EVENTS` | unset | Subscription to `outcome-events`; unset: files are read only on install |
+| `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` | unset (worker) | The App's id and private key (PEM); unset: `riffle.yml` files are not read |
 | `PUBSUB_EMULATOR_HOST` | unset | `host:port` of a Pub/Sub emulator; unset uses the metadata server's credentials |
 | `NODE_ENV` | set by Next.js | `production` makes `APP_BASE_URL` required |
 | `PORT`, `HOSTNAME` | `3000`, `0.0.0.0` (image) | Where the dashboard listens |
