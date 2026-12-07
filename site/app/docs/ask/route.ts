@@ -17,8 +17,8 @@ const TOKEN = process.env.CLOUDFLARE_AI_TOKEN;
 // question - roughly 300 a day inside the free allowance - and it cites
 // well. Its reasoning arrives in reasoning_content, which is not streamed.
 // DOCS_ASK_REASONING sets reasoning_effort for models that take it.
-const MODEL = process.env.DOCS_ASK_MODEL ?? "@cf/qwen/qwen3-30b-a3b-fp8";
-const REASONING = process.env.DOCS_ASK_REASONING ?? "";
+const MODEL = process.env.DOCS_ASK_MODEL ?? "@cf/openai/gpt-oss-20b";
+const REASONING = process.env.DOCS_ASK_REASONING ?? "low";
 const MAX_QUESTION = 400;
 
 // Our own limits, on top of Cloudflare's allowance: per visitor a minute and
@@ -121,6 +121,8 @@ export async function POST(req: Request) {
     console.error("docs ask:", res.status, detail.slice(0, 500));
     // Workers AI answers 429 (or a neuron-limit error) once the day's free
     // allowance is used up.
+    // A retired model answers 410; the log names it so DOCS_ASK_MODEL can be changed.
+    if (res.status === 410 || /deprecated/i.test(detail)) return fail(503, "Ask AI's model was retired by Cloudflare. Try search for now.");
     if (/not available on the Workers Free plan/i.test(detail)) return fail(503, "Ask AI's model is not available on this account's plan.");
     if (res.status === 429 || /neuron|limit|quota/i.test(detail)) return fail(429, "Ask AI has used today's free allowance. Try again tomorrow, or use search.");
     return fail(502, "The model did not respond. Try again, or use search.");
