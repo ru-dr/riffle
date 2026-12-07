@@ -78,7 +78,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ insta
       <SettingsForm
         action={saveSettings.bind(null, id)}
         canEdit={canEdit}
-        initial={{ settings: stored.settings, aiReview: data.aiReview, prComment: data.prComment }}
+        initial={{ settings: stored.settings, riffleMode: stored.riffleMode, aiReview: data.aiReview, prComment: data.prComment }}
         savedMode={stored.settings.mode}
         repos={data.repos}
         prs={data.prs}

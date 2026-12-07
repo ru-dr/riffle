@@ -40,6 +40,23 @@ export const MODE_TEXT: Record<RankingMode, { title: string; formula: string; bo
   },
 };
 
+/** org_config `mode`: what Riffle does on GitHub. Never a model input (settings never change what the model sees). */
+export type RiffleMode = "active" | "shadow" | "off";
+export const RIFFLE_MODES: RiffleMode[] = ["active", "shadow", "off"];
+export const DEFAULT_RIFFLE_MODE: RiffleMode = "active";
+
+export const RIFFLE_MODE_TEXT: Record<RiffleMode, { title: string; line: string }> = {
+  active: { title: "Active", line: "Ranks pull requests and posts the band to GitHub." },
+  shadow: { title: "Shadow", line: "Ranks and learns as usual, but posts nothing to GitHub." },
+  off: { title: "Off", line: "Lists pull requests unranked and posts nothing." },
+};
+
+/** The stored document's mode; missing or unknown is active, as the scorer reads it. */
+export function riffleModeOf(doc: unknown): RiffleMode {
+  const m = doc && typeof doc === "object" ? (doc as { mode?: unknown }).mode : undefined;
+  return RIFFLE_MODES.includes(m as RiffleMode) ? (m as RiffleMode) : DEFAULT_RIFFLE_MODE;
+}
+
 /** The org_config document stored in tenant_settings.config: only the keys this page edits. */
 export interface OrgConfigDoc {
   schema_version: string;
@@ -62,8 +79,16 @@ export function toOrgConfig(s: RankingSettings): OrgConfigDoc {
 }
 
 /** The stored org_config document with this page's keys set; every other key is kept. */
-export function mergeOrgConfig(stored: unknown, s: RankingSettings, extra?: Record<string, unknown>): Record<string, unknown> {
-  const doc = mergeInto(isPlainObject(stored) ? stored : {}, toOrgConfig(s) as unknown as Record<string, unknown>);
+export function mergeOrgConfig(
+  stored: unknown,
+  s: RankingSettings,
+  extra?: Record<string, unknown>,
+  mode?: RiffleMode,
+): Record<string, unknown> {
+  const doc = mergeInto(isPlainObject(stored) ? stored : {}, {
+    ...(toOrgConfig(s) as unknown as Record<string, unknown>),
+    ...(mode ? { mode } : {}),
+  });
   return extra ? mergeInto(doc, extra) : doc;
 }
 
@@ -120,6 +145,8 @@ export const toPrOutputPatch = (c: PrComment) => ({ pr_output: { post_comment: c
 /** What the form sends. */
 export interface SettingsInput {
   settings: RankingSettings;
+  /** org_config mode; undefined: the form did not send it, and the stored one is kept. */
+  riffleMode?: RiffleMode;
   aiReview: boolean;
   /** Absent when the form had no comment section: then the stored pr_output is kept. */
   prComment?: PrComment;
@@ -129,13 +156,18 @@ export interface SettingsInput {
   reposOn: number[];
 }
 
-export type FieldErrors = Partial<Record<"mode" | "senior_top" | "review_top" | "min_scored" | "repos" | "pr_comment", string>>;
+export type FieldErrors = Partial<
+  Record<"riffle_mode" | "mode" | "senior_top" | "review_top" | "min_scored" | "repos" | "pr_comment", string>
+>;
 
 const MAX_REPOS = 5000;
 
 /** Parse and check the form. Percentages arrive as 0..100; they are stored as fractions. */
 export function parseForm(form: Pick<FormData, "get" | "getAll">): { ok: true; value: SettingsInput } | { ok: false; errors: FieldErrors } {
   const errors: FieldErrors = {};
+  const rawRiffle = form.get("riffle_mode");
+  const riffleMode = rawRiffle === null ? undefined : (String(rawRiffle) as RiffleMode);
+  if (riffleMode !== undefined && !RIFFLE_MODES.includes(riffleMode)) errors.riffle_mode = "Choose Active, Shadow or Off.";
   const mode = String(form.get("mode") ?? "");
   if (!RANKING_MODES.includes(mode as RankingMode)) errors.mode = "Choose a ranking.";
   const pct = (name: string, field: "senior_top" | "review_top") => {
@@ -178,6 +210,7 @@ export function parseForm(form: Pick<FormData, "get" | "getAll">): { ok: true; v
     ok: true,
     value: {
       settings: { mode: mode as RankingMode, seniorTop, reviewTop, minScored },
+      ...(riffleMode !== undefined ? { riffleMode } : {}),
       aiReview: form.get("ai_review") === "on",
       ...(prComment ? { prComment } : {}),
       reposShown: [...new Set(reposShown)],

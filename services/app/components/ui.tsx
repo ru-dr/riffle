@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, CircleAlert, Info, LoaderCircle, type Lucide
 import { BASE_PATH } from "@/lib/base-path";
 import { REWORK_WEIGHT } from "@/lib/explain";
 import { BAND_LABEL, pct, UNRANKED_LABEL, type RankBand, type RankMode, type UnrankedReason } from "@/lib/ranking";
+import type { RiffleMode } from "@/lib/settings-model";
 
 /** Band colours mean urgency: red needs a senior reviewer, amber goes first, neutral is the rest. */
 const BAND_TONE: Record<RankBand, Tone> = {
@@ -244,6 +245,42 @@ export function Notice({
         {children && <div className="mt-1.5 space-y-3 text-sm leading-6 text-nickel">{children}</div>}
       </div>
     </section>
+  );
+}
+
+/** What the account's mode means on the queue and PR pages; nothing when active. settingsHref: the Settings page. */
+export const MODE_NOTICE: Record<Exclude<RiffleMode, "active">, { title: string; body: string; tag: string }> = {
+  shadow: {
+    title: "Shadow mode: nothing is posted to GitHub",
+    body: "Riffle scores, ranks and learns from every pull request as usual and shows it all here, but posts no check run or comment on GitHub.",
+    tag: "Shadow: not posted to GitHub",
+  },
+  off: {
+    title: "Riffle is off for this account",
+    body: "New pull requests are listed unranked and nothing is posted to GitHub. Earlier ranks stay as they were.",
+    tag: "Riffle is off",
+  },
+};
+
+export function ModeNotice({ mode, settingsHref }: { mode: RiffleMode; settingsHref?: string }) {
+  if (mode === "active") return null;
+  const n = MODE_NOTICE[mode];
+  return (
+    <Notice title={n.title} tone={mode === "off" ? "neutral" : "progress"}>
+      <p>{n.body}</p>
+      {settingsHref && <ButtonLink href={settingsHref}>Change in Settings</ButtonLink>}
+    </Notice>
+  );
+}
+
+/** The same, as a tag for a header. */
+export function ModeTag({ mode }: { mode: RiffleMode }) {
+  if (mode === "active") return null;
+  const n = MODE_NOTICE[mode];
+  return (
+    <span title={n.title} className={`${TAG} ${mode === "off" ? "bg-wash text-nickel" : "bg-accent-wash text-accent"}`}>
+      {n.tag}
+    </span>
   );
 }
 

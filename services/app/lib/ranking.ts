@@ -9,7 +9,8 @@ export type UnrankedReason =
   | "scoring_failed"
   | "invalid_input"
   | "plan_limit"
-  | "repo_disabled";
+  | "repo_disabled"
+  | "mode_off";
 
 /** One row of score_results, the columns the dashboard shows (contracts/score_result.schema.json). */
 export interface Score {
@@ -52,6 +53,7 @@ export const UNRANKED_LABEL: Record<UnrankedReason, string> = {
   invalid_input: "Could not read this PR's features",
   plan_limit: "Outside the free plan's 5 repositories",
   repo_disabled: "Ranking turned off for this repository",
+  mode_off: "Riffle is off for this account",
 };
 
 export function isRanked(s: Score): boolean {

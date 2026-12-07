@@ -52,7 +52,14 @@ export async function saveSettings(tenantId: string, _prev: SaveState, form: For
     return fail("Riffle could not save right now. Nothing was changed; try again in a minute.");
   }
   console.log(
-    JSON.stringify({ level: "info", msg: "settings saved", tenant_id: tenantId, user: session.user.login, mode: parsed.value.settings.mode }),
+    JSON.stringify({
+      level: "info",
+      msg: "settings saved",
+      tenant_id: tenantId,
+      user: session.user.login,
+      mode: parsed.value.settings.mode,
+      riffle_mode: parsed.value.riffleMode ?? null,
+    }),
   );
   revalidatePath(`/i/${tenantId}`, "layout");
   return { status: "saved", message: "Settings saved. New scores use them within a minute.", at: Date.now() };

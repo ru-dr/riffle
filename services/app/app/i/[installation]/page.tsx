@@ -19,6 +19,7 @@ import {
   EmptyState,
   SELECT,
   LineDelta,
+  ModeNotice,
   LINK,
   Notice,
   OutcomeBar,
@@ -41,6 +42,7 @@ import { prMeta, prTitles, SEARCH_LIMIT, type CiRollup, type PrMeta } from "@/li
 import { openQueue, overview, PLAN_LABEL, QUEUE_DAYS, rankedRepos, type Overview } from "@/lib/queries";
 import { BANDS, matches, needsText, paginate, parsePage, parseQuery, parseView, regroup, selectView, viewQuery, type QueueEntry, type QueueStatus } from "@/lib/queue-view";
 import { BAND_LABEL, buildQueue, isRanked, MODE_LABEL, type Queue, type RankBand, type Score } from "@/lib/ranking";
+import { readMode } from "@/lib/settings";
 
 export async function generateMetadata() {
   return { title: "Queue" };
@@ -61,6 +63,7 @@ export default async function QueuePage({
 
   let info: Overview;
   let queue: Queue = { ranked: [], unranked: [] };
+  const mode = readMode(id); // never rejects: a failed read shows no notice
   try {
     info = await overview(id);
     if (stage(info) !== "registering") queue = buildQueue(await openQueue(id));
@@ -74,6 +77,7 @@ export default async function QueuePage({
   }
 
   const s = stage(info);
+  const riffleMode = await mode;
   const ranked = rankedRepos(info);
   const all = [...queue.ranked.flatMap((g) => g.items), ...queue.unranked];
   const total = all.length;
@@ -169,6 +173,8 @@ export default async function QueuePage({
           </StatCard>
         </dl>
       )}
+
+      {s !== "registering" && <ModeNotice mode={riffleMode} settingsHref={`${BASE_PATH}/i/${id}/settings#general`} />}
 
       {s === "registering" && (
         <Notice title="Setting up" tone="progress">
