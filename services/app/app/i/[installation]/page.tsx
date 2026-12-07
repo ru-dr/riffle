@@ -9,7 +9,7 @@ import { config, installUrl } from "@/lib/github";
 import { stage } from "@/lib/onboarding";
 import { prMeta, type CiRollup, type PrMeta } from "@/lib/pulls";
 import { openQueue, overview, PLAN_LABEL, QUEUE_DAYS, rankedRepos, type Overview } from "@/lib/queries";
-import { BAND_LABEL, buildQueue, MODE_LABEL, type Queue, type RankBand, type Score } from "@/lib/ranking";
+import { BAND_LABEL, buildQueue, isRanked, MODE_LABEL, type Queue, type RankBand, type Score } from "@/lib/ranking";
 
 export async function generateMetadata() {
   return { title: "Queue" };
@@ -173,40 +173,26 @@ export default async function QueuePage({
       )}
 
       {groups.map((g) => (
-        <section key={g.mode} aria-labelledby={`mode-${g.mode}`} className="space-y-2">
+        <section key={g.mode} aria-labelledby={`mode-${g.mode}`} className="space-y-2.5">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 id={`mode-${g.mode}`} className="text-sm font-semibold text-nickel">
+            <h2 id={`mode-${g.mode}`} className="text-sm font-semibold text-ink">
               {MODE_LABEL[g.mode]} <span className="tabular font-normal text-grey">{g.items.length}</span>
             </h2>
             <OutcomeKey />
           </div>
-          <div className="rounded-lg border bg-surface">
-            <ColumnHeads />
-            <ol className="divide-y">
-              {g.items.map((x, i) => (
-                <PrRow key={x.delivery_id} id={id} s={x} meta={meta.get(`${x.repo}#${x.pr_number}`)} position={i + 1} />
-              ))}
-            </ol>
-          </div>
+          <QueueList id={id} items={g.items} meta={meta} ranked caption={`${MODE_LABEL[g.mode]}: open pull requests in rank order`} />
         </section>
       ))}
 
       {unranked.length > 0 && (
-        <section aria-labelledby="unranked" className="space-y-2">
+        <section aria-labelledby="unranked" className="space-y-2.5">
           <div>
-            <h2 id="unranked" className="text-sm font-semibold text-nickel">
+            <h2 id="unranked" className="text-sm font-semibold text-ink">
               Not ranked <span className="tabular font-normal text-grey">{unranked.length}</span>
             </h2>
-            <p className="text-sm text-grey">Still in the queue; review them as you normally would.</p>
+            <p className="mt-0.5 text-[13px] text-grey">Still in the queue; review them as you normally would.</p>
           </div>
-          <div className="rounded-lg border bg-surface">
-            <ColumnHeads />
-            <ul className="divide-y">
-              {unranked.map((x) => (
-                <PrRow key={x.delivery_id} id={id} s={x} meta={meta.get(`${x.repo}#${x.pr_number}`)} />
-              ))}
-            </ul>
-          </div>
+          <QueueList id={id} items={unranked} meta={meta} ranked={false} caption="Open pull requests without a rank" />
         </section>
       )}
 
@@ -268,112 +254,151 @@ function OutcomeKey() {
   );
 }
 
-/** The queue's columns: a card below xl, a grid row from xl, with size and CI columns from 3xl. */
-const COLS =
-  "xl:grid xl:items-center xl:gap-x-4 xl:grid-cols-[1.5rem_minmax(0,1fr)_8.75rem_9rem_4.25rem_4.75rem] " +
-  "3xl:gap-x-5 3xl:grid-cols-[1.75rem_minmax(0,1fr)_7rem_6.5rem_9rem_8rem_4.5rem_5.5rem]";
+/** Header cells: sticky under the top bar; CI and size join from xl. */
+const TH = "sticky top-14 z-20 border-b bg-surface px-3 py-2.5 text-left text-[12px] font-medium text-grey";
+const TD = "h-[3.75rem] border-b px-3 py-2.5 align-middle";
+const WIDE = "hidden xl:table-cell";
 
-function ColumnHeads() {
+/** One list of the queue: a table from lg, cards below it. */
+function QueueList({ id, items, meta, ranked, caption }: { id: string; items: Score[]; meta: Map<string, PrMeta>; ranked: boolean; caption: string }) {
+  const now = new Date();
+  const rows = items.map((s, i) => ({ s, m: meta.get(`${s.repo}#${s.pr_number}`), n: ranked ? i + 1 : undefined }));
   return (
-    <div className={`eyebrow hidden border-b px-4 py-2 text-grey xl:grid ${COLS}`} aria-hidden>
-      <span className="text-right">#</span>
-      <span>Pull request</span>
-      <span className="hidden 3xl:block">Size</span>
-      <span className="hidden 3xl:block">CI</span>
-      <span>Band</span>
-      <span>Outcome</span>
-      <span className="text-right">Rank</span>
-      <span className="text-right">Ranked</span>
-    </div>
+    <>
+      <div className="hidden rounded-lg border bg-surface lg:block">
+        <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr>
+              <th scope="col" className={`${TH} w-12 rounded-tl-lg text-right`}>#</th>
+              <th scope="col" className={TH}>Pull request</th>
+              <th scope="col" className={`${TH} w-36`}>Band</th>
+              <th scope="col" className={`${TH} w-36`}>Outcome</th>
+              <th scope="col" className={`${TH} w-20 text-right`}>Rank</th>
+              <th scope="col" className={`${TH} ${WIDE} w-28`}>CI</th>
+              <th scope="col" className={`${TH} ${WIDE} w-28 text-right`}>Size</th>
+              <th scope="col" className={`${TH} w-24 rounded-tr-lg text-right`}>Ranked</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ s, m, n }) => (
+              <tr key={s.delivery_id} className="group relative hover:bg-wash [&:last-child>td]:border-b-0">
+                <td className={`${TD} tabular text-right text-grey`}>{n ?? ""}</td>
+                <td className={TD}>
+                  <PrCell id={id} s={s} m={m} now={now} />
+                </td>
+                {isRanked(s) ? (
+                  <>
+                    <td className={TD}>
+                      <Band band={s.rank_band} />
+                    </td>
+                    <td className={`${TD} relative z-10`}>
+                      <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-28" />
+                    </td>
+                    <td className={`${TD} relative z-10 text-right`}>
+                      <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} mode={s.rank_mode} />
+                    </td>
+                  </>
+                ) : (
+                  <td className={TD} colSpan={3}>
+                    <Unranked reason={s.unranked_reason} />
+                  </td>
+                )}
+                <td className={`${TD} ${WIDE}`}>{m?.ci ? <CiBadge ci={m.ci} /> : <span className="text-grey">–</span>}</td>
+                <td className={`${TD} ${WIDE} text-right`}>
+                  {m ? (
+                    <span className="flex flex-col items-end text-[12.5px]">
+                      <LineDelta add={m.additions} del={m.deletions} />
+                      <span className="tabular text-grey">
+                        {m.files} {m.files === 1 ? "file" : "files"}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="text-grey">–</span>
+                  )}
+                </td>
+                <td className={`${TD} tabular whitespace-nowrap text-right text-[13px] text-grey`}>
+                  <When at={s.scored_at} now={now} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <ul className="divide-y rounded-lg border bg-surface lg:hidden" aria-label={caption}>
+        {rows.map(({ s, m, n }) => (
+          <li key={s.delivery_id} className="relative flex flex-col gap-2.5 px-4 py-3.5 hover:bg-wash">
+            <div className="flex items-start gap-3">
+              {n !== undefined && <span className="tabular w-5 shrink-0 pt-px text-right text-sm text-grey">{n}</span>}
+              <div className="min-w-0 flex-1">
+                <PrCell id={id} s={s} m={m} now={now} />
+              </div>
+              <span className="relative z-10 shrink-0">
+                <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} mode={s.rank_mode} />
+              </span>
+            </div>
+            <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${n !== undefined ? "pl-8" : ""}`}>
+              {isRanked(s) ? <Band band={s.rank_band} /> : <Unranked reason={s.unranked_reason} />}
+              {isRanked(s) && (
+                <span className="relative z-10">
+                  <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-24" />
+                </span>
+              )}
+              {m?.ci && <CiBadge ci={m.ci} />}
+              <span className="tabular ml-auto text-[12.5px] text-grey">
+                <When at={s.scored_at} now={now} />
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
-function PrRow({ id, s, meta, position }: { id: string; s: Score; meta?: PrMeta; position?: number }) {
-  const now = new Date();
-  const ranked = position !== undefined;
+/** Title, then repo#number · author · opened, then the explanation; the title's link covers the whole row. */
+function PrCell({ id, s, m, now }: { id: string; s: Score; m?: PrMeta; now: Date }) {
   const href = `/i/${id}/${s.repo}/pull/${s.pr_number}`;
-  return (
-    <li className={`group relative flex flex-col gap-3 px-4 py-3.5 hover:bg-wash sm:flex-row sm:items-center sm:gap-4 xl:py-3 ${COLS}`}>
-      <span
-        className="tabular hidden w-6 shrink-0 text-right text-sm text-grey sm:block xl:w-auto"
-        aria-label={ranked ? `Position ${position}` : undefined}
-      >
-        {position ?? ""}
+  const ref = (
+    <span className="whitespace-nowrap">
+      {s.repo}
+      <span className="text-grey">#{s.pr_number}</span>
+    </span>
+  );
+  const sub = [
+    m?.title ? ref : null,
+    m?.author ? <span key="a">{m.author}</span> : null,
+    m ? (
+      <span key="o" className="whitespace-nowrap">
+        opened <When at={m.createdAt} now={now} />
       </span>
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <Avatar src={meta?.avatar} alt="" size={28} />
-        <div className="min-w-0 flex-1">
-          <Link href={href} className="block truncate text-[15px] font-medium text-ink after:absolute after:inset-0 group-hover:underline">
-            {meta?.title ?? (
-              <span className="whitespace-nowrap">
-                {s.repo}#{s.pr_number}
+    ) : null,
+  ].filter(Boolean);
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      {m?.avatar && <Avatar src={m.avatar} alt="" size={24} />}
+      <div className="min-w-0">
+        <Link
+          href={href}
+          className="block truncate font-medium text-ink after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-accent group-hover:underline"
+        >
+          {m?.title ?? ref}
+          {m?.draft && <span className="ml-2 rounded-full border px-1.5 py-px align-middle text-[11px] font-normal text-grey">Draft</span>}
+        </Link>
+        {sub.length > 0 && (
+          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-[12.5px] text-nickel">
+            {sub.map((x, i) => (
+              <span key={i} className="flex items-center gap-1.5">
+                {i > 0 && <span className="text-grey" aria-hidden>·</span>}
+                {x}
               </span>
-            )}
-            {meta?.draft && <span className="ml-2 rounded-full border px-1.5 py-px align-middle text-[11px] font-normal text-grey">Draft</span>}
-          </Link>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-grey">
-            {meta?.title && (
-              <span className="whitespace-nowrap text-nickel">
-                {s.repo}
-                <span className="text-grey">#{s.pr_number}</span>
-              </span>
-            )}
-            {meta?.author && <span className="whitespace-nowrap">by {meta.author}</span>}
-            {meta && (
-              <span className="whitespace-nowrap">
-                opened <When at={meta.createdAt} now={now} />
-              </span>
-            )}
-            {meta && (
-              <span className="3xl:hidden">
-                <LineDelta add={meta.additions} del={meta.deletions} />
-              </span>
-            )}
-            {meta?.ci && (
-              <span className="3xl:hidden">
-                <CiBadge ci={meta.ci} />
-              </span>
-            )}
-            {s.explanation && <span className="block w-full truncate">{s.explanation}</span>}
+            ))}
           </p>
-        </div>
-      </div>
-      <div className="hidden text-[12px] text-grey 3xl:block">
-        {meta ? (
-          <>
-            <LineDelta add={meta.additions} del={meta.deletions} />
-            <p className="tabular mt-0.5">
-              {meta.files} {meta.files === 1 ? "file" : "files"}
-            </p>
-          </>
-        ) : (
-          "–"
         )}
+        {s.explanation && <p className="mt-0.5 truncate text-[12.5px] text-grey">{s.explanation}</p>}
       </div>
-      <div className="hidden 3xl:block">{meta?.ci ? <CiBadge ci={meta.ci} /> : <span className="text-[12px] text-grey">–</span>}</div>
-      <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-2 pl-10 sm:justify-end sm:gap-3 sm:pl-0 xl:contents">
-        {ranked ? (
-          <>
-            <span className="relative z-10">
-              <Band band={s.rank_band} />
-            </span>
-            <div className="relative z-10 xl:flex">
-              <OutcomeBar clean={s.p_lands_clean} rework={s.p_lands_after_rework} nowhere={s.p_goes_nowhere} className="w-16 sm:w-24 xl:w-28" />
-            </div>
-            <span className="relative z-10 xl:text-right">
-              <ScoreChip score={s.rank_score} clean={s.p_lands_clean} rework={s.p_lands_after_rework} mode={s.rank_mode} />
-            </span>
-          </>
-        ) : (
-          <span className="relative z-10 xl:col-span-3">
-            <Unranked reason={s.unranked_reason} />
-          </span>
-        )}
-        <span className="hidden whitespace-nowrap text-[12px] text-grey sm:inline sm:w-20 sm:text-right xl:w-auto" title="Ranked">
-          <When at={s.scored_at} now={now} />
-        </span>
-      </div>
-    </li>
+    </div>
   );
 }
 

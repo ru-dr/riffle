@@ -23,7 +23,7 @@ export function RetrainButton({ repo, controls, admin, repoModels }: { repo: str
   const cell = retrainCell(controls.latest[repo], controls, { admin, repoModels });
   return (
     <div className="flex flex-col items-start gap-1 sm:items-end">
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex items-center gap-1.5">
         {cell.text && (
           <span className={`${TAG} ${RETRAIN_TONE[cell.tone]}`} title={cell.detail}>
             {cell.text}
