@@ -1,7 +1,7 @@
 // Files changed: one collapsible block per file, highlighted on the server. Large diffs are cut
 // (lib/diff.ts planDiff) and link to GitHub for the rest.
-import { ArrowRight, ChevronRight } from "lucide-react";
-import { Card, Empty, LineDelta } from "@/components/ui";
+import { ArrowRight, ChevronRight, FileDiff as FileDiffIcon } from "lucide-react";
+import { Card, Empty, LineDelta, LINK, Tag } from "@/components/ui";
 import { langFor, planDiff, type DiffLine, type PlannedFile } from "@/lib/diff";
 import { tokenize, type Token } from "@/lib/highlight";
 import { getFiles, MAX_FILE_PAGES } from "@/lib/pulls";
@@ -20,12 +20,12 @@ export async function DiffPanel({ token, repo, number, prUrl }: { token: string;
   const r = await getFiles(token, repo, number);
   if (!r.ok) {
     return (
-      <Card title="Files changed" id="files">
+      <Card title="Files changed" icon={FileDiffIcon} id="files">
         <Empty>
           {r.status === 403 || r.status === 404
             ? "GitHub did not let Riffle read this pull request's files with your sign-in."
             : "GitHub did not answer. The files are on GitHub."}{" "}
-          <a href={`${prUrl}/files`} className="text-accent hover:underline">
+          <a href={`${prUrl}/files`} className={LINK}>
             View on GitHub
           </a>
         </Empty>
@@ -39,9 +39,10 @@ export async function DiffPanel({ token, repo, number, prUrl }: { token: string;
 
   return (
     <Card
+      icon={FileDiffIcon}
       title={
         <span className="flex items-center gap-2">
-          Files changed <span className="tabular rounded-full bg-wash px-1.5 text-[12px] font-medium text-nickel">{r.data.files.length}{r.data.more ? "+" : ""}</span>
+          Files changed <Tag tone="neutral" className="tabular">{r.data.files.length}{r.data.more ? "+" : ""}</Tag>
         </span>
       }
       aside={<LineDelta add={add} del={del} />}
@@ -57,9 +58,9 @@ export async function DiffPanel({ token, repo, number, prUrl }: { token: string;
         </div>
       )}
       {r.data.more && (
-        <p className="border-t px-4 py-3 text-[13px] text-grey">
+        <p className="border-t px-4 py-3 text-ui text-grey">
           Showing the first {MAX_FILE_PAGES * 100} files.{" "}
-          <a href={`${prUrl}/files`} className="text-accent hover:underline">
+          <a href={`${prUrl}/files`} className={LINK}>
             See every file on GitHub
           </a>
         </p>
@@ -74,19 +75,19 @@ function FileDiff({ p, tokens, prUrl, open }: { p: PlannedFile; tokens: Token[][
   const link = f.blob_url ?? `${prUrl}/files`;
   return (
     <details open={open} className="group/file">
-      <summary className="sticky top-[6.5rem] z-10 lg:top-0 flex cursor-pointer list-none items-center gap-2 bg-surface px-4 py-2.5 text-[13px] hover:bg-wash">
+      <summary className="sticky top-[6.5rem] z-10 lg:top-0 flex cursor-pointer list-none items-center gap-2 bg-surface px-4 py-2.5 text-ui hover:bg-wash">
         <ChevronRight className="chev size-3.5 shrink-0 text-grey transition-transform" aria-hidden />
         <span className="min-w-0 flex-1 truncate font-mono" title={f.filename}>
           {f.previous_filename && f.status === "renamed" && <span className="text-grey">{f.previous_filename} <ArrowRight className="inline size-3 align-[-2px]" aria-label="renamed to" /> </span>}
           {f.filename}
         </span>
-        {st && <span className={`text-[12px] ${st.cls}`}>{st.label}</span>}
+        {st && <span className={`text-xs ${st.cls}`}>{st.label}</span>}
         <LineDelta add={f.additions} del={f.deletions} />
         <DeltaBlocks add={f.additions} del={f.deletions} />
       </summary>
       {p.lines.length > 0 && (
         <div className="overflow-x-auto border-t">
-          <table className="hl w-full border-collapse font-mono text-[13px] [&_td]:py-px [&_td]:leading-6">
+          <table className="hl w-full border-collapse font-mono text-ui [&_td]:py-px [&_td]:leading-6">
             <tbody>
               {p.lines.map((l, i) => (
                 <Line key={i} l={l} tokens={tokens[i]} />
@@ -96,7 +97,7 @@ function FileDiff({ p, tokens, prUrl, open }: { p: PlannedFile; tokens: Token[][
         </div>
       )}
       {p.cut && (
-        <p className="border-t bg-wash px-4 py-2.5 text-[13px] text-nickel">
+        <p className="border-t bg-wash px-4 py-2.5 text-ui text-nickel">
           {p.cut === "no_patch"
             ? "GitHub does not show this diff here (binary or very large)."
             : p.cut === "file_too_large"
@@ -104,7 +105,7 @@ function FileDiff({ p, tokens, prUrl, open }: { p: PlannedFile; tokens: Token[][
               : p.lines.length
                 ? `Showing ${p.lines.length} of ${p.total} diff lines: this page's diff budget ran out.`
                 : "Not shown: this page's diff budget ran out."}{" "}
-          <a href={link} className="text-accent hover:underline">
+          <a href={link} className={LINK}>
             View on GitHub
           </a>
         </p>
@@ -125,7 +126,7 @@ function Line({ l, tokens }: { l: DiffLine; tokens?: Token[] }) {
   if (l.kind === "hunk" || l.kind === "note") {
     return (
       <tr className={ROW[l.kind]}>
-        <td colSpan={3} className="px-4 py-1 text-[12px]">
+        <td colSpan={3} className="px-4 py-1 text-xs">
           {l.text}
         </td>
       </tr>

@@ -1,6 +1,7 @@
 // Why this PR ranks where it does: the waterfall of every input, a plain-words summary (or the opt-in AI one) and the
 // top reasons. Renders `fallback` when there is no explanation (fail open).
-import { ArrowRight, ChevronRight, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowRight, ChevronRight, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
+import { Tag } from "@/components/ui";
 import type { ReactNode } from "react";
 import { AskAi } from "@/components/pr/ask-ai";
 import { AttributionWaterfall } from "@/components/pr/attribution";
@@ -50,9 +51,9 @@ export async function ExplanationSlot({
 
       <div className="px-4 py-4">
         <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-[12px] font-medium uppercase tracking-wider text-grey">What moved the rank</h3>
+          <h3 className="text-xs font-medium text-grey">What moved the rank</h3>
           {a && (
-            <p className="tabular text-[12px] text-grey">
+            <p className="tabular text-xs text-grey">
               typical PR <span className="text-nickel">{a.base.rank.toFixed(2)}</span> <ArrowRight className="inline size-3 align-[-2px]" aria-label="to" /> this PR{" "}
               <span className="font-semibold text-ink">{a.final.rank.toFixed(2)}</span>
             </p>
@@ -71,7 +72,7 @@ export async function ExplanationSlot({
 
       {a && (
         <details className="group border-t">
-          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[12px] font-medium uppercase tracking-wider text-grey hover:text-ink">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-xs font-medium text-grey hover:text-ink">
             All {a.n_features} inputs
             <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
           </summary>
@@ -92,11 +93,11 @@ function Drivers({ a }: { a: NonNullable<Explanation["attribution"]> }) {
   const Row = ({ label, value, rank, muted }: { label: string; value?: string; rank: number; muted?: boolean }) => {
     const up = rank >= 0;
     return (
-      <li className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(8rem,1.4fr)_3.5rem] items-center gap-3 py-1.5 text-[13px]">
+      <li className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(8rem,1.4fr)_3.5rem] items-center gap-3 py-1.5 text-ui">
         <span className={`truncate ${muted ? "text-grey" : "text-ink"}`} title={label}>
           {label}
         </span>
-        <span className="tabular truncate font-mono text-[12px] text-nickel" title={value}>
+        <span className="tabular truncate font-mono text-xs text-nickel" title={value}>
           {value ?? ""}
         </span>
         <span className="relative h-2" aria-hidden>
@@ -106,7 +107,7 @@ function Drivers({ a }: { a: NonNullable<Explanation["attribution"]> }) {
             style={{ width: `${(Math.abs(rank) / max) * 50}%` }}
           />
         </span>
-        <span className={`tabular text-right font-mono text-[12px] ${up ? "text-clean" : "text-alert"} ${muted ? "opacity-60" : ""}`}>
+        <span className={`tabular text-right font-mono text-xs ${up ? "text-clean" : "text-alert"} ${muted ? "opacity-60" : ""}`}>
           {up ? "+" : "−"}
           {Math.abs(rank).toFixed(3)}
         </span>
@@ -129,42 +130,33 @@ function Summary({ explanation }: { explanation: Explanation }) {
   const ai = offered ? explanation.ai : null;
   const a = explanation.attribution;
   return (
-    <section
-      aria-label="In plain words"
-      className="rounded-lg border border-transparent px-4 py-3.5"
-      style={{
-        background:
-          "linear-gradient(var(--color-surface), var(--color-surface)) padding-box, linear-gradient(120deg, #27187E, #758BFD, #AEB8FE) border-box",
-      }}
-    >
-      <h4 className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#3f4fcf] dark:text-[#AEB8FE]">
-        <span aria-hidden>✦</span> In plain words
-        <span className="rounded-full border px-2 py-px text-[10.5px] font-medium normal-case tracking-normal text-grey">
-          {ai ? "AI summary · on request" : "From the numbers above · no AI"}
-        </span>
+    <section aria-label="In plain words" className="brand-ring rounded-lg px-4 py-3.5">
+      <h4 className="flex flex-wrap items-center gap-2 text-ui font-semibold text-pro">
+        <Sparkles className="size-3.5" aria-hidden /> In plain words
+        <Tag tone="muted">{ai ? "AI summary · on request" : "From the numbers above · no AI"}</Tag>
       </h4>
       {ai ? (
         <>
-          <p className="mt-1.5 max-w-[75ch] text-[14.5px] leading-7 text-ink">{ai.summary}</p>
+          <p className="mt-1.5 max-w-[75ch] text-sm leading-7 text-ink">{ai.summary}</p>
           {ai.checklist.length > 0 && (
             <>
-              <h5 className="mt-3 text-[12px] font-medium text-nickel">When reviewing, check</h5>
-              <ul className="mt-1 list-disc space-y-1 pl-5 text-[13.5px] leading-6 text-nickel">
+              <h5 className="mt-3 text-xs font-medium text-nickel">When reviewing, check</h5>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-6 text-nickel">
                 {ai.checklist.map((c, i) => (
                   <li key={i}>{c}</li>
                 ))}
               </ul>
             </>
           )}
-          <p className="mt-2 text-[12px] text-grey">
-            Written by <code className="font-mono text-[11px]">{ai.model}</code> from the attribution and the PR&apos;s diff.
+          <p className="mt-2 text-xs text-grey">
+            Written by <code className="font-mono text-2xs">{ai.model}</code> from the attribution and the PR&apos;s diff.
             It can be wrong; the numbers are what the rank is made of.
           </p>
           <AskAi tenantId={explanation.tenant_id} deliveryId={explanation.delivery_id} regenerate />
         </>
       ) : (
         <>
-          {a && <p className="mt-1.5 max-w-[75ch] text-[14.5px] leading-7 text-ink">{plainSentence(a)}</p>}
+          {a && <p className="mt-1.5 max-w-[75ch] text-sm leading-7 text-ink">{plainSentence(a)}</p>}
           {offered && <AskAi tenantId={explanation.tenant_id} deliveryId={explanation.delivery_id} />}
         </>
       )}

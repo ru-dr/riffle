@@ -1,5 +1,5 @@
 // "Why it ranks here": this score's numbers, what moved it (ExplanationSlot) and the model.
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, ScanSearch } from "lucide-react";
 import { ExplanationSlot } from "@/components/explanation-slot";
 import { Band, Card } from "@/components/ui";
 import { bandContext, n2, parseModelVersion, rankTerms, RECENT_DAYS, RECENT_LIMIT, REWORK_WEIGHT, riskTerms } from "@/lib/explain";
@@ -45,22 +45,22 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
       : null;
 
   return (
-    <Card title="Why it ranks here" aside={s.rank_mode ? MODE_LABEL[s.rank_mode] : undefined} id="explain">
+    <Card title="Why it ranks here" icon={ScanSearch} aside={s.rank_mode ? MODE_LABEL[s.rank_mode] : undefined} id="explain">
       <div className="grid gap-px bg-stroke @3xl:grid-cols-[minmax(10rem,auto)_1fr_1fr]">
         {/* Rank and band */}
         <div className="flex items-center gap-4 bg-surface px-4 py-4">
           <div>
-            <p className="text-[11.5px] font-medium uppercase tracking-wider text-grey">Rank</p>
-            <p className="tabular brand-text text-[34px] font-semibold leading-none">
+            <p className="text-xs font-medium text-grey">Rank</p>
+            <p className="tabular text-display font-semibold leading-none text-ink">
               {s.rank_score !== null ? n2(s.rank_score) : "–"}
             </p>
           </div>
-          <div className="min-w-0">{ranked ? <Band band={s.rank_band} /> : <span className="text-[13px] text-grey">Unranked</span>}</div>
+          <div className="min-w-0">{ranked ? <Band band={s.rank_band} /> : <span className="text-ui text-grey">Unranked</span>}</div>
         </div>
 
         {/* Where it stands in the repository */}
-        <div className="bg-surface px-4 py-4 text-[13px]">
-          <p className="mb-1.5 text-[11.5px] font-medium uppercase tracking-wider text-grey">In this repository</p>
+        <div className="bg-surface px-4 py-4 text-ui">
+          <p className="mb-1.5 text-xs font-medium text-grey">In this repository</p>
           {!ranked ? (
             <p className="text-nickel">
               {s.unranked_reason ? UNRANKED_LABEL[s.unranked_reason] : "Not ranked"}. It stays in the queue.
@@ -91,8 +91,8 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
         </div>
 
         {/* The model's three outcome chances */}
-        <div className="bg-surface px-4 py-4 text-[13px]">
-          <p className="mb-1.5 text-[11.5px] font-medium uppercase tracking-wider text-grey">Predicted outcome</p>
+        <div className="bg-surface px-4 py-4 text-ui">
+          <p className="mb-1.5 text-xs font-medium text-grey">Predicted outcome</p>
           {hasP ? (
             <>
               <div className="flex h-1.5 overflow-hidden rounded-full bg-wash" aria-hidden>
@@ -117,14 +117,14 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
         tenantId={tenantId}
         fallback={
           ranked ? (
-            <div className="border-t px-4 py-3.5 text-[13px] text-grey">
+            <div className="border-t px-4 py-3.5 text-ui text-grey">
               {s.explanation ?? "Rank drivers were not recorded for this ranking. They appear after the next push or /riffle rescore."}
             </div>
           ) : null
         }
       />
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2.5 text-[12px] text-grey">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2.5 text-xs text-grey">
         {model ? (
           <span>
             {model.scope === "repo" ? "Repository model" : model.scope === "global" ? "Global model" : model.name}
@@ -142,7 +142,7 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
             <summary className="cursor-pointer list-none text-nickel hover:text-ink">
               How the rank is computed <ChevronRight className="inline size-3.5 transition-transform group-open:rotate-90" aria-hidden />
             </summary>
-            <p className="tabular mt-1.5 font-mono text-[11.5px] text-nickel">{formula}</p>
+            <p className="tabular mt-1.5 font-mono text-xs text-nickel">{formula}</p>
           </details>
         )}
       </div>
@@ -154,11 +154,11 @@ export async function ExplainPanel({ tenantId, s }: { tenantId: string; s: Score
 function Stat({ dot, label, value }: { dot?: string; label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="flex items-center gap-1.5 truncate text-[11.5px] text-grey">
+      <dt className="flex items-center gap-1.5 truncate text-xs text-grey">
         {dot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} aria-hidden />}
         {label}
       </dt>
-      <dd className="truncate text-[15px] font-semibold text-ink">{value}</dd>
+      <dd className="truncate text-title font-semibold text-ink">{value}</dd>
     </div>
   );
 }

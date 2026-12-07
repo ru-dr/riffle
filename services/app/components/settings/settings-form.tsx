@@ -1,7 +1,9 @@
 "use client";
 // The Settings page's form: one <form> posting to the saveSettings Server Action, so it works before hydration.
 // Controls are controlled only for the live preview, the unsaved-changes bar and "Restore defaults".
-import { Check, ChevronRight, CircleAlert, Minus, Plus, Search, X } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, FolderGit2, X } from "lucide-react";
+import { BlockRow, Dot, FieldError, RadioCard, RangeSlider, Row, SearchField, Section, Stepper, Switch } from "@/components/form";
+import { button, LINK, SEGMENT, SEGMENTED, Tag } from "@/components/ui";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { SaveState } from "@/app/i/[installation]/settings/actions";
 import Link from "next/link";
@@ -228,7 +230,7 @@ export function SettingsForm(p: Props) {
     <>
       <header className="mb-8">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1.5 text-[13px] text-grey">
+        <p className="mt-1.5 text-ui text-grey">
           <span className="font-medium text-nickel">{p.plan.label} plan</span>
           <Dot />
           {rankedCount} {rankedCount === 1 ? "repo" : "repos"} ranked
@@ -248,7 +250,7 @@ export function SettingsForm(p: Props) {
       </header>
 
       <div className="grid items-start gap-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-12">
-        <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto lg:sticky lg:top-8 lg:mx-0 lg:overflow-visible">
+        <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto lg:sticky lg:top-20 lg:mx-0 lg:overflow-visible">
           <ul className="flex gap-1 px-1 lg:flex-col lg:px-0">
             {SECTIONS.map((s) => (
               <li key={s.id}>
@@ -256,7 +258,7 @@ export function SettingsForm(p: Props) {
                   href={`#${s.id}`}
                   onClick={s.id === "model" ? () => modelRef.current && (modelRef.current.open = true) : undefined}
                   aria-current={active === s.id ? "location" : undefined}
-                  className={`block whitespace-nowrap rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${active === s.id ? "bg-wash font-medium text-ink" : "text-grey hover:bg-wash hover:text-ink"}`}
+                  className={`flex h-control items-center whitespace-nowrap rounded-md px-2.5 text-ui transition-colors ${active === s.id ? "bg-wash font-medium text-ink" : "text-grey hover:bg-wash hover:text-ink"}`}
                 >
                   {s.title}
                 </a>
@@ -272,12 +274,8 @@ export function SettingsForm(p: Props) {
 
             {/* General */}
             <Section id="general" title="General" description="How Riffle orders each repository's open pull requests.">
-              <div className="px-4 py-4 sm:px-5">
-                <p id="mode-label" className="text-[13.5px] font-medium">
-                  Ranking order
-                </p>
-                <p className="mt-0.5 text-[12.5px] text-grey">Which PRs rise to the top of the queue.</p>
-                <div role="radiogroup" aria-labelledby="mode-label" className="mt-3 grid gap-2 sm:grid-cols-2">
+              <BlockRow id="mode" label="Ranking order" help="Which PRs rise to the top of the queue.">
+                <div role="radiogroup" aria-labelledby="mode-label" className="grid gap-2 sm:grid-cols-2">
                   {RANKING_MODES.map((m) => (
                     <RadioCard
                       key={m}
@@ -292,26 +290,26 @@ export function SettingsForm(p: Props) {
                   ))}
                 </div>
                 {v.mode !== savedMode && (
-                  <p className="mt-3 text-[12.5px] leading-5 text-warn" role="status">
+                  <p className="mt-3 text-ui leading-5 text-warn" role="status">
                     Switching restarts the bands: each repo needs {lastGood.current.minScored} PRs scored in the new order first.
                   </p>
                 )}
                 <details className="group mt-3">
-                  <summary className="inline-flex cursor-pointer select-none items-center gap-1 text-[12.5px] text-grey hover:text-ink">
+                  <summary className="inline-flex cursor-pointer select-none items-center gap-1 text-ui text-grey hover:text-ink">
                     <Chevron />
                     How it&apos;s computed
                   </summary>
-                  <dl className="mt-2 space-y-1.5 rounded-md bg-wash px-3 py-2.5 text-[12px] leading-5">
+                  <dl className="mt-2 space-y-1.5 rounded-md bg-wash px-3 py-2.5 text-xs leading-5">
                     {RANKING_MODES.map((m) => (
                       <div key={m} className="flex flex-col gap-x-3 sm:flex-row">
                         <dt className="shrink-0 text-grey sm:w-36">{MODE_TEXT[m].title}</dt>
-                        <dd className="font-mono text-[11.5px] text-nickel">{MODE_TEXT[m].formula}</dd>
+                        <dd className="font-mono text-xs text-nickel">{MODE_TEXT[m].formula}</dd>
                       </div>
                     ))}
                     <p className="pt-1 text-grey">Only the order changes. The model and its predictions are the same either way.</p>
                   </dl>
                 </details>
-              </div>
+              </BlockRow>
             </Section>
 
             {/* Bands */}
@@ -321,16 +319,18 @@ export function SettingsForm(p: Props) {
                 htmlFor="senior_top_pct"
                 help={`Top share of PRs, worth a senior reviewer first. Default ${asPct(DEFAULTS.seniorTop)}%.`}
                 error={errors.senior_top}
+                slider={<RangeSlider value={v.senior} onChange={(x) => set("senior", x)} min={0} max={50} step={0.5} />}
               >
-                <PercentField id="senior_top_pct" value={v.senior} onChange={(x) => set("senior", x)} error={errors.senior_top} />
+                <Stepper id="senior_top_pct" value={v.senior} onChange={(x) => set("senior", x)} min={0} max={100} step={0.5} unit="%" error={errors.senior_top} decimal />
               </Row>
               <Row
                 label={<BandLabel dot="bg-warn">Review first</BandLabel>}
                 htmlFor="review_top_pct"
                 help={`Top share reviewed before the rest, senior included. Default ${asPct(DEFAULTS.reviewTop)}%.`}
                 error={errors.review_top}
+                slider={<RangeSlider value={v.review} onChange={(x) => set("review", x)} min={0} max={50} step={0.5} />}
               >
-                <PercentField id="review_top_pct" value={v.review} onChange={(x) => set("review", x)} error={errors.review_top} />
+                <Stepper id="review_top_pct" value={v.review} onChange={(x) => set("review", x)} min={0} max={100} step={0.5} unit="%" error={errors.review_top} decimal />
               </Row>
               <Row
                 label="Minimum scored PRs"
@@ -338,7 +338,7 @@ export function SettingsForm(p: Props) {
                 help={`A repo's PRs stay Standard until it has this many. Default ${DEFAULTS.minScored}.`}
                 error={errors.min_scored}
               >
-                <NumberBox
+                <Stepper
                   id="min_scored"
                   value={v.minScored}
                   onChange={(x) => set("minScored", x)}
@@ -358,7 +358,7 @@ export function SettingsForm(p: Props) {
             </div>
 
             {/* AI review */}
-            <Section id="ai-review" title="AI review">
+            <Section id="ai-review" title="AI review" description="An optional written summary on PR pages. The ranking never uses it.">
               <Row label="Ask AI button on PR pages" htmlFor="ai_review" help="Off by default. An explanation is generated only when someone clicks; free test models may log prompts.">
                 <Switch id="ai_review" name="ai_review" checked={v.aiReview} onChange={(x) => set("aiReview", x)} describedBy="ai_review-hint" />
               </Row>
@@ -366,14 +366,14 @@ export function SettingsForm(p: Props) {
 
             {/* Model lifecycle: expert thresholds, collapsed. Its fields post even while closed. */}
             <details ref={modelRef} id="model" className="group min-w-0 scroll-mt-8 2xl:col-span-2">
-              <summary className="flex cursor-pointer select-none items-center gap-2 rounded-md text-[15px] font-semibold focus-visible:outline-2 focus-visible:outline-accent">
+              <summary className="flex cursor-pointer select-none items-center gap-2 rounded-md text-title font-semibold">
                 <Chevron />
                 Advanced: model lifecycle
-                {modelError && <span className="text-[12.5px] font-normal text-alert">has errors</span>}
+                {modelError && <Tag tone="alert">has errors</Tag>}
               </summary>
-              <p className="mt-1 text-[12.5px] text-grey">
+              <p className="mt-1 text-ui text-grey">
                 Retraining, promotion, rollback and drift. Each repo&apos;s model and its health are on the{" "}
-                <Link href={p.reposUrl} className="text-accent hover:underline">
+                <Link href={p.reposUrl} className={LINK}>
                   Repositories page
                 </Link>
                 .
@@ -382,7 +382,7 @@ export function SettingsForm(p: Props) {
                 {p.model && v.model ? (
                   <ModelSettingsSections v={v.model} set={setModel} errors={errors} repoModels={p.plan.repoModels} />
                 ) : (
-                  <p className="text-[12.5px] text-grey">
+                  <p className="text-ui text-grey">
                     The model settings could not be loaded, so they are hidden and kept as they are. Try again in a minute.
                   </p>
                 )}
@@ -391,14 +391,14 @@ export function SettingsForm(p: Props) {
           </fieldset>
 
           {p.canEdit && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-[12.5px] text-grey">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-ui text-grey">
               <span>{savedLabel}</span>
               <button
                 type="button"
                 onClick={restoreDefaults}
                 disabled={pending || atDefaults}
                 title="Ranking, bands and model settings back to Riffle's defaults (not saved until you save)"
-                className="rounded-md px-2 py-1 font-medium text-nickel hover:bg-wash hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+                className={button("ghost", "sm")}
               >
                 Restore defaults
               </button>
@@ -407,7 +407,7 @@ export function SettingsForm(p: Props) {
 
           {p.canEdit && (dirty || pending) && (
             <div className="toast-in shadow-pop sticky bottom-4 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-raised/95 px-4 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-raised/85">
-              <p className="mr-auto flex items-center gap-2 text-[13px] text-nickel" aria-live="polite">
+              <p className="mr-auto flex items-center gap-2 text-ui text-nickel" aria-live="polite">
                 <span className="h-2 w-2 shrink-0 rounded-full bg-warn" aria-hidden />
                 {pending ? "Saving changes" : valid ? "Unsaved changes" : "Fix the highlighted values to save"}
               </p>
@@ -416,14 +416,14 @@ export function SettingsForm(p: Props) {
                   type="button"
                   onClick={() => setV(baseline)}
                   disabled={pending}
-                  className="rounded-md border bg-surface px-3 py-1.5 text-[13px] font-medium text-ink hover:border-nickel disabled:opacity-40"
+                  className={button("secondary")}
                 >
                   Discard
                 </button>
                 <button
                   type="submit"
                   disabled={!dirty || !valid || pending}
-                  className="inline-flex min-w-[7.5rem] items-center justify-center gap-2 rounded-md border border-ink bg-ink px-3.5 py-1.5 text-[13px] font-medium text-bg hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                  className={button("primary", "md", "min-w-[8.5em]")}
                 >
                   {pending && <Spinner />}
                   {pending ? "Saving…" : "Save changes"}
@@ -461,55 +461,6 @@ function useScrollSpy(ids: readonly string[]) {
   return active;
 }
 
-export function Section({ id, title, description, aside, children }: { id: string; title: string; description?: string; aside?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-8">
-      <div className="mb-3 flex items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h2 id={`${id}-title`} className="text-[15px] font-semibold">
-            {title}
-          </h2>
-          {description && <p className="mt-0.5 text-[12.5px] text-grey">{description}</p>}
-        </div>
-        {aside}
-      </div>
-      <div className="divide-y rounded-lg border bg-surface">{children}</div>
-    </section>
-  );
-}
-
-/** One setting: label and one help line on the left, the control on the right (stacked when narrow). */
-export function Row({
-  label,
-  htmlFor,
-  help,
-  error,
-  children,
-}: {
-  label: React.ReactNode;
-  htmlFor: string;
-  help: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="px-4 py-3.5 sm:px-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
-        <div className="min-w-0">
-          <label htmlFor={htmlFor} className="block cursor-pointer text-[13.5px] font-medium">
-            {label}
-          </label>
-          <p id={`${htmlFor}-hint`} className="mt-0.5 text-[12.5px] leading-5 text-grey">
-            {help}
-          </p>
-        </div>
-        <div className="shrink-0">{children}</div>
-      </div>
-      {error && <FieldError id={`${htmlFor}-error`}>{error}</FieldError>}
-    </div>
-  );
-}
-
 function BandLabel({ dot, children }: { dot: string; children: React.ReactNode }) {
   return (
     <span className="inline-flex items-center gap-2">
@@ -519,113 +470,12 @@ function BandLabel({ dot, children }: { dot: string; children: React.ReactNode }
   );
 }
 
-const inputClass = (bad: boolean, extra = "") =>
-  `tabular rounded-md border bg-bg px-2.5 py-1.5 text-[13.5px] text-ink shadow-[inset_0_1px_0_var(--rf-wash)] placeholder:text-grey hover:border-nickel focus-visible:border-transparent disabled:opacity-60 ${bad ? "border-alert" : ""} ${extra}`;
-
-function FieldError({ id, children }: { id: string; children: React.ReactNode }) {
-  return (
-    <p id={id} className="mt-2 text-[12.5px] text-alert sm:text-right">
-      {children}
-    </p>
-  );
-}
-
-/** A percentage: a slider for the glance (hidden from assistive tech) and the number input that is the value. */
-function PercentField({ id, value, onChange, error }: { id: string; value: string; onChange: (v: string) => void; error?: string }) {
-  const n = Number(value);
-  const clamped = Number.isFinite(n) ? Math.min(50, Math.max(0, n)) : 0;
-  return (
-    <div className="flex items-center gap-4">
-      <input
-        type="range"
-        min={0}
-        max={50}
-        step={0.5}
-        value={clamped}
-        onChange={(e) => onChange(e.target.value)}
-        aria-hidden
-        tabIndex={-1}
-        className="rf-range w-full min-w-0 sm:w-52"
-        style={{ "--p": `${(clamped / 50) * 100}%` } as React.CSSProperties}
-      />
-      <NumberBox id={id} value={value} onChange={onChange} min={0} max={100} step={0.5} unit="%" error={error} decimal />
-    </div>
-  );
-}
-
-/** A number in a field box: the input, its unit, and small steppers. The input is the value. */
-export function NumberBox({
-  id,
-  value,
-  onChange,
-  min,
-  max,
-  step,
-  unit,
-  error,
-  decimal,
-  decimals = 2,
-  wide,
-}: {
-  id: string;
-  value: string;
-  onChange: (v: string) => void;
-  min: number;
-  max: number;
-  step: number;
-  unit: string;
-  error?: string;
-  decimal?: boolean;
-  /** Decimal places the steppers round to. */
-  decimals?: number;
-  /** A wider input, for values like 100000 or 0.005. */
-  wide?: boolean;
-}) {
-  const bump = (d: number) => {
-    const n = Number(value);
-    const next = Math.min(max, Math.max(min, (Number.isFinite(n) ? n : min) + d));
-    const f = 10 ** decimals;
-    onChange(String(Math.round(next * f) / f));
-  };
-  const btn =
-    "flex h-full w-7 items-center justify-center text-grey transition-colors hover:bg-wash hover:text-ink disabled:pointer-events-none disabled:opacity-40";
-  return (
-    <div
-      className={`flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border bg-bg transition-colors focus-within:border-transparent focus-within:shadow-[0_0_0_2px_var(--rf-focus)] hover:border-nickel ${error ? "border-alert" : ""}`}
-    >
-      <button type="button" tabIndex={-1} aria-hidden onClick={() => bump(-step)} className={`${btn} border-r`}>
-        <Minus className="size-3" aria-hidden />
-      </button>
-      <input
-        id={id}
-        name={id}
-        type="number"
-        inputMode={decimal ? "decimal" : "numeric"}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={!!error}
-        aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
-        className={`rf-num tabular ${wide ? "w-16" : "w-12"} bg-transparent px-1 text-right text-[13.5px] text-ink outline-none disabled:opacity-60`}
-      />
-      <span className="flex items-center pl-1 pr-2 text-[12.5px] text-grey" aria-hidden>
-        {unit}
-      </span>
-      <button type="button" tabIndex={-1} aria-hidden onClick={() => bump(step)} className={`${btn} border-l`}>
-        <Plus className="size-3" aria-hidden />
-      </button>
-    </div>
-  );
-}
-
 /** The bands these settings would give the open PRs now, as one line. */
 function BandsPreview({ pv, minScored, changed }: { pv: ReturnType<typeof preview>; minScored: number; changed: boolean }) {
   const { counts, open } = pv;
   const unranked = counts.repo_disabled + counts.plan_limit;
   return (
-    <div className="rounded-b-lg bg-wash/60 px-4 py-3 text-[12.5px] leading-5 sm:px-5" aria-live="polite">
+    <div className="rounded-b-lg bg-wash/60 px-4 py-3 text-ui leading-5 sm:px-5" aria-live="polite">
       {open === 0 ? (
         <p className="text-grey">No open PRs with a prediction yet. The preview fills in as PRs are scored.</p>
       ) : (
@@ -668,98 +518,6 @@ function Count({ dot, n, label }: { dot: string; n: number; label: string }) {
   );
 }
 
-/** One choice of a radio group, as a card: a ring, a title with an optional tag, and one line. */
-export function RadioCard({
-  name,
-  value,
-  checked,
-  onChange,
-  title,
-  tag,
-  line,
-}: {
-  name: string;
-  value: string;
-  checked: boolean;
-  onChange: () => void;
-  title: string;
-  tag?: string;
-  line: string;
-}) {
-  return (
-    <label
-      className={`relative flex cursor-pointer items-start gap-3 rounded-md border px-3.5 py-3 transition-colors has-[:disabled]:cursor-default has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--rf-focus)] ${checked ? "border-accent bg-accent-wash shadow-[0_0_0_1px_var(--rf-accent)]" : "hover:border-nickel/60 hover:bg-wash"}`}
-    >
-      <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="sr-only" />
-      <span
-        aria-hidden
-        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors ${checked ? "border-accent" : "border-grey"}`}
-      >
-        {checked && <span className="h-2 w-2 rounded-full bg-accent" />}
-      </span>
-      <span className="min-w-0">
-        <span className="flex items-center gap-2">
-          <span className="text-[13.5px] font-medium">{title}</span>
-          {tag && <span className="text-[11.5px] text-grey">{tag}</span>}
-        </span>
-        <span className="mt-0.5 block text-[12.5px] leading-5 text-nickel">{line}</span>
-      </span>
-    </label>
-  );
-}
-
-export function Dot() {
-  return (
-    <span className="mx-1.5 text-grey/70" aria-hidden>
-      ·
-    </span>
-  );
-}
-
-export function Switch({
-  id,
-  name,
-  value,
-  checked,
-  onChange,
-  label,
-  describedBy,
-}: {
-  id: string;
-  name: string;
-  value?: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  /** An accessible name, when no <label> points at the switch. */
-  label?: string;
-  describedBy?: string;
-}) {
-  return (
-    <span className="relative inline-flex shrink-0">
-      <input
-        id={id}
-        name={name}
-        value={value ?? "on"}
-        type="checkbox"
-        role="switch"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        aria-label={label}
-        aria-describedby={describedBy}
-        className="peer absolute inset-0 z-10 cursor-pointer opacity-0 disabled:cursor-default"
-      />
-      <span
-        aria-hidden
-        className="block h-6 w-11 rounded-full bg-stroke shadow-[inset_0_1px_2px_rgba(0,0,0,0.15)] transition-colors duration-200 peer-hover:bg-nickel/40 peer-checked:bg-accent peer-checked:peer-hover:bg-accent/90 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--rf-focus)] peer-disabled:opacity-50"
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-transform duration-200 ease-out peer-checked:translate-x-5 motion-reduce:transition-none"
-      />
-    </span>
-  );
-}
-
 function ReposSection({
   repos,
   on,
@@ -795,35 +553,33 @@ function ReposSection({
       title="Repositories"
       description="A repo turned off is still listed in the queue, without a rank or band."
       aside={
-        <Link href={reposUrl} className="shrink-0 text-[12.5px] font-medium text-grey hover:text-ink hover:underline">
+        <Link href={reposUrl} className={button("ghost", "sm", "-mb-1")}>
+          <FolderGit2 className="size-3.5" aria-hidden />
           Repositories page
         </Link>
       }
     >
       {repos.length === 0 ? (
-        <p className="px-4 py-8 text-center text-[13px] text-grey">No repositories yet. Choose them on GitHub; they appear here within a minute.</p>
+        <p className="px-4 py-8 text-center text-ui text-grey">No repositories yet. Choose them on GitHub; they appear here within a minute.</p>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:px-4">
-            <div className="relative min-w-0 flex-1 basis-48">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-grey" aria-hidden />
-              <input
-                type="search"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder={`Search ${repos.length} ${repos.length === 1 ? "repo" : "repos"}`}
-                aria-label="Search repositories"
-                className={inputClass(false, "h-8 w-full py-0 pl-8 text-[13px]")}
-              />
-            </div>
-            <span className="tabular text-[12.5px] text-grey" aria-live="polite">
+            <SearchField
+              className="flex-1 basis-48"
+              value={q}
+              onChange={setQ}
+              onClear={() => setQ("")}
+              placeholder={`Search ${repos.length} ${repos.length === 1 ? "repo" : "repos"}`}
+              label="Search repositories"
+            />
+            <span className="tabular text-xs text-grey" aria-live="polite">
               {onCount} of {repos.length} on
             </span>
-            <span className="inline-flex h-8 overflow-hidden rounded-md border bg-bg text-[12.5px] font-medium">
-              <button type="button" onClick={() => all(true)} className="px-3 text-nickel transition-colors hover:bg-wash hover:text-ink">
+            <span className={`${SEGMENTED} inline-flex`} role="group" aria-label="Turn many on or off">
+              <button type="button" onClick={() => all(true)} className={SEGMENT}>
                 {needle ? "Shown on" : "All on"}
               </button>
-              <button type="button" onClick={() => all(false)} className="border-l px-3 text-nickel transition-colors hover:bg-wash hover:text-ink">
+              <button type="button" onClick={() => all(false)} className={SEGMENT}>
                 {needle ? "Shown off" : "All off"}
               </button>
             </span>
@@ -836,16 +592,16 @@ function ReposSection({
                 return (
                   <li key={r.repo_id} hidden={!visible(r)} className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-wash/60 sm:px-4">
                     <input type="hidden" name="repo_shown" value={r.repo_id} />
-                    <label htmlFor={`repo-${r.repo_id}`} className={`min-w-0 flex-1 cursor-pointer truncate font-mono text-[12.5px] ${isOn ? "text-ink" : "text-grey"}`}>
+                    <label htmlFor={`repo-${r.repo_id}`} className={`min-w-0 flex-1 cursor-pointer truncate font-mono text-ui ${isOn ? "text-ink" : "text-grey"}`}>
                       {r.full_name}
                     </label>
                     {isOn && plan.maxRepos !== null && (
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-px text-[11.5px] ${inPlan ? "bg-accent-wash text-accent" : "bg-wash text-grey"}`}
+                      <Tag
+                        tone={inPlan ? "accent" : "muted"}
                         title={inPlan ? undefined : `The ${plan.label} plan ranks ${plan.maxRepos} repos: those ranked first, then the earliest added.`}
                       >
                         {inPlan ? "ranked" : `outside ${plan.label}'s ${plan.maxRepos}`}
-                      </span>
+                      </Tag>
                     )}
                     <Switch
                       id={`repo-${r.repo_id}`}
@@ -862,7 +618,7 @@ function ReposSection({
                   </li>
                 );
               })}
-              {shown.length === 0 && <li className="px-4 py-6 text-center text-[13px] text-grey">No repository matches &ldquo;{q}&rdquo;.</li>}
+              {shown.length === 0 && <li className="px-4 py-6 text-center text-ui text-grey">No repository matches &ldquo;{q}&rdquo;.</li>}
             </ul>
           </div>
           {error && (
@@ -882,13 +638,15 @@ function Toast({ toast, onClose }: { toast: SaveState | null; onClose: () => voi
       {toast && (
         <div
           key={toast.at}
-          className={`toast-in shadow-pop pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border border-l-2 bg-raised px-4 py-3 text-[13px] ${toast.status === "error" ? "border-l-alert" : "border-l-accent"}`}
+          className={`toast-in shadow-pop pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border border-l-2 bg-raised px-4 py-3 text-sm ${toast.status === "error" ? "border-l-alert" : "border-l-accent"}`}
         >
-          <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-bg ${toast.status === "error" ? "bg-alert" : "bg-accent"}`} aria-hidden>
-            {toast.status === "error" ? <CircleAlert className="size-3.5" aria-hidden /> : <Check className="size-3.5" aria-hidden />}
-          </span>
+          {toast.status === "error" ? (
+            <CircleAlert className="mt-0.5 size-4 text-alert" aria-hidden />
+          ) : (
+            <Check className="mt-0.5 size-4 text-accent" aria-hidden />
+          )}
           <p className="min-w-0 flex-1 leading-5 text-ink">{toast.message}</p>
-          <button type="button" onClick={onClose} className="-m-1 rounded p-1 text-grey hover:text-ink" aria-label="Dismiss">
+          <button type="button" onClick={onClose} className="-m-1 flex size-6 items-center justify-center rounded text-grey hover:bg-wash hover:text-ink" aria-label="Dismiss">
             <X className="size-3.5" aria-hidden />
           </button>
         </div>

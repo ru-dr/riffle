@@ -1,9 +1,9 @@
 // The installation's repositories: ranking state, scoring, history backfill, and which model serves each and how it is doing.
 // Each read fails on its own: without the model or retrain data the list still shows.
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Boxes, FolderGit2 } from "lucide-react";
 import Link from "next/link";
 import { RetrainButton, type RetrainControls } from "@/components/repos/retrain-button";
-import { Card, Empty, Notice, TAG, When } from "@/components/ui";
+import { button, EmptyState, LINK, Notice, Tag, When, type Tone } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
 import { backfillLabel, type BackfillTone, type RepoBackfill } from "@/lib/backfill";
 import { config } from "@/lib/github";
@@ -14,26 +14,17 @@ import { readRetrainRequests } from "@/lib/retrain";
 import { canAdminister } from "@/lib/settings";
 import { retrainNow } from "./retrain-action";
 
-const BACKFILL_TONE: Record<BackfillTone, string> = {
-  progress: "bg-accent/15 text-accent",
-  done: "bg-grey/15 text-nickel",
-  alert: "bg-alert/15 text-alert",
-};
+const BACKFILL_TONE: Record<BackfillTone, Tone> = { progress: "accent", done: "neutral", alert: "alert" };
 
 /** Health tags, tinted like the bands. */
-const STATUS_TAG: Record<HealthStatus, string> = {
-  ok: "bg-accent/15 text-accent",
-  warn: "bg-warn/15 text-warn",
-  drift: "bg-alert/15 text-alert",
-  insufficient_data: "bg-wash font-normal text-grey",
-};
+const STATUS_TONE: Record<HealthStatus, Tone> = { ok: "accent", warn: "warn", drift: "alert", insufficient_data: "muted" };
 
 function StatusTag({ status, n, title }: { status: HealthStatus; n?: number; title?: string }) {
   return (
-    <span className={`${TAG} whitespace-nowrap ${STATUS_TAG[status]}`} title={title}>
+    <Tag tone={STATUS_TONE[status]} title={title ?? STATUS_TEXT[status]}>
       {n !== undefined && <span className="mr-1">{n}</span>}
       {STATUS_TEXT[status]}
-    </span>
+    </Tag>
   );
 }
 
@@ -44,9 +35,9 @@ function Backfill({ b, now }: { b: RepoBackfill | undefined; now: Date }) {
   if (!b) return <span className="text-grey">–</span>;
   const l = backfillLabel(b, now);
   return (
-    <span className={`${TAG} ${BACKFILL_TONE[l.tone]}`} title={`${l.text}${l.detail ? `: ${l.detail}` : ""}`}>
+    <Tag tone={BACKFILL_TONE[l.tone]} title={`${l.text}${l.detail ? `: ${l.detail}` : ""}`}>
       {BACKFILL_SHORT[b.status]}
-    </span>
+    </Tag>
   );
 }
 
@@ -106,13 +97,10 @@ export default async function ReposPage({ params }: { params: Promise<{ installa
           <h1 className="text-2xl font-semibold tracking-tight">Repositories</h1>
           <p className="mt-1 text-sm text-nickel">
             {repos.length} {repos.length === 1 ? "repository" : "repositories"} the App can see on {installation.account_login}.
-            Turn ranking on or off in <Link href={`/i/${id}/settings#repositories`} className="text-accent hover:underline">Settings</Link>.
+            Turn ranking on or off in <Link href={`/i/${id}/settings#repositories`} className={LINK}>Settings</Link>.
           </p>
         </div>
-        <a
-          href={settings}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-surface px-3 py-1.5 text-[13px] font-medium text-ink hover:border-nickel"
-        >
+        <a href={settings} className={button("secondary")}>
           Manage repositories on GitHub <ArrowUpRight className="size-3.5" aria-hidden />
         </a>
       </div>
@@ -120,13 +108,13 @@ export default async function ReposPage({ params }: { params: Promise<{ installa
       {model ? (
         <GlobalModel g={model.global} />
       ) : (
-        <p className="text-[13px] text-grey">Model health could not be loaded; try again in a minute.</p>
+        <p className="text-ui text-grey">Model health could not be loaded; try again in a minute.</p>
       )}
 
       {repos.length === 0 ? (
-        <Card>
-          <Empty>No repositories yet. Choose some on GitHub; they appear here within a minute.</Empty>
-        </Card>
+        <EmptyState icon={FolderGit2} title="No repositories yet">
+          Choose some on GitHub; they appear here within a minute.
+        </EmptyState>
       ) : (
         <RepoList
           rows={repos.map((r) => {
@@ -153,9 +141,10 @@ export default async function ReposPage({ params }: { params: Promise<{ installa
 function GlobalModel({ g }: { g: GlobalModelStatus }) {
   const counted = (Object.keys(g.statuses) as HealthStatus[]).filter((k) => g.statuses[k] > 0);
   return (
-    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-nickel">
+    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-ui text-nickel">
+      <Boxes className="size-3.5 text-grey" aria-hidden />
       <span className="text-grey">Global model</span>
-      <span className="font-mono text-[12px] text-ink">{g.name}</span>
+      <span className="font-mono text-xs text-ink">{g.name}</span>
       {g.version ? <span>v{g.version}</span> : <span className="text-grey">not serving any of your repos yet</span>}
       {counted.length > 0 && <span className="text-grey">·</span>}
       {counted.map((k) => (
@@ -169,9 +158,13 @@ function GlobalModel({ g }: { g: GlobalModelStatus }) {
 
 type Row = { r: RepoSummary; m: RepoModelStatus | undefined; next: string | null; backfill: RepoBackfill | undefined };
 
-/** Header and body cells; the table shows from 75rem, cards below it. */
-const TH = "whitespace-nowrap border-b px-3 py-2.5 text-left text-[12px] font-medium text-grey";
-const TD = "border-b px-3 py-3 align-baseline";
+/**
+ * Header and body cells; the table shows from 75rem, cards below it. Auto layout: every short column (counts,
+ * dates, states) is as wide as its content and never wraps or truncates; only the repository name is capped
+ * and truncated. The table scrolls sideways rather than squeeze when the text is very large.
+ */
+const TH = "whitespace-nowrap border-b px-3 py-2.5 text-left text-xs font-medium text-grey";
+const TD = "whitespace-nowrap border-b px-3 py-3 align-middle";
 const NUM = "tabular text-right";
 
 function RepoList({
@@ -195,25 +188,25 @@ function RepoList({
     retrain ? <RetrainButton repo={repo} controls={retrain} admin={admin} repoModels={repoModels} /> : null;
   return (
     <>
-      <div className="hidden rounded-lg border bg-surface min-[75rem]:block">
-        <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
+      <div className="hidden overflow-x-auto rounded-lg border bg-surface min-[75rem]:block">
+        <table className="w-full border-separate border-spacing-0 text-sm">
           <caption className="sr-only">Repositories, their ranking, model and history backfill</caption>
           <thead>
             <tr>
               <th scope="col" className={TH}>Repository</th>
-              <th scope="col" className={`${TH} w-24 text-right`} title="Pull requests ranked in the last 90 days">Ranked PRs</th>
-              <th scope="col" className={`${TH} w-[5.5rem] text-right`}>Last ranked</th>
+              <th scope="col" className={`${TH} text-right`} title="Pull requests ranked in the last 90 days">PRs</th>
+              <th scope="col" className={`${TH} text-right`}>Last ranked</th>
               {modelRead && (
                 <>
-                  <th scope="col" className={`${TH} w-[5.5rem]`}>Model</th>
-                  <th scope="col" className={`${TH} w-32`}>Health</th>
-                  <th scope="col" className={`${TH} w-20 text-right`} title="Skill on ranked PRs whose outcome is known">Live skill</th>
-                  <th scope="col" className={`${TH} w-[5.5rem] text-right`} title="The model version's skill on held-out PRs">Validation</th>
-                  <th scope="col" className={`${TH} w-28`}>Last retrain</th>
+                  <th scope="col" className={TH}>Model</th>
+                  <th scope="col" className={TH}>Health</th>
+                  <th scope="col" className={`${TH} text-right`} title="Live skill: skill on ranked PRs whose outcome is known">Skill</th>
+                  <th scope="col" className={`${TH} text-right`} title="The model version's skill on held-out PRs">Validation</th>
+                  <th scope="col" className={TH}>Last retrain</th>
                 </>
               )}
-              <th scope="col" className={`${TH} w-[5.5rem]`} title="Mining of the repository's recent closed PRs">History</th>
-              <th scope="col" className={`${TH} w-48`}>
+              <th scope="col" className={TH} title="Mining of the repository's recent closed PRs">History</th>
+              <th scope="col" className={`${TH} text-right`}>
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -221,8 +214,8 @@ function RepoList({
           <tbody>
             {rows.map(({ r, m, next, backfill }) => (
               <tr key={r.full_name} className="hover:bg-wash [&:last-child>td]:border-b-0">
-                <td className={TD}>
-                  <RepoName id={id} r={r} />
+                <td className={`${TD} w-full`}>
+                  <RepoName id={id} r={r} capped />
                 </td>
                 <td className={`${TD} ${NUM}`}>{r.scores > 0 ? r.prs : <span className="text-grey">0</span>}</td>
                 <td className={`${TD} ${NUM} text-nickel`}>
@@ -265,7 +258,7 @@ function RepoList({
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
               <div className="min-w-0 flex-1 basis-48">
                 <RepoName id={id} r={r} />
-                <p className="mt-0.5 text-[12.5px] text-grey">
+                <p className="mt-0.5 text-ui text-grey">
                   {r.scores > 0 ? (
                     <>
                       {r.prs} {r.prs === 1 ? "PR" : "PRs"} ranked in 90 days · last <When at={r.last_scored as Date} now={now} />
@@ -277,7 +270,7 @@ function RepoList({
               </div>
               <div className="shrink-0">{action(r.full_name)}</div>
             </div>
-            <dl className="tabular grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px] sm:grid-cols-3 md:grid-cols-6">
+            <dl className="tabular grid grid-cols-2 gap-x-4 gap-y-2.5 text-ui sm:grid-cols-3 md:grid-cols-6">
               {modelRead && (
                 <>
                   <Field label="Model">
@@ -308,19 +301,19 @@ function RepoList({
   );
 }
 
-function RepoName({ id, r }: { id: string; r: RepoSummary }) {
+function RepoName({ id, r, capped }: { id: string; r: RepoSummary; capped?: boolean }) {
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      <Link href={`/i/${id}?repo=${encodeURIComponent(r.full_name)}`} className="break-all font-medium text-ink hover:underline" title="Show its PRs in the queue">
+    <span className={`flex min-w-0 items-center gap-2 ${capped ? "" : "flex-wrap"}`}>
+      <Link
+        href={`/i/${id}?repo=${encodeURIComponent(r.full_name)}`}
+        className={`font-medium text-ink hover:underline ${capped ? "block max-w-[18rem] truncate" : "break-all"}`}
+        title={`${r.full_name}: show its PRs in the queue`}
+      >
         {r.full_name}
       </Link>
       {!r.enabled && (
-        <Link
-          href={`/i/${id}/settings#repositories`}
-          title="Ranking is off for this repository: its PRs are listed without a rank"
-          className="shrink-0 rounded-full border border-dashed px-2 py-px text-[11px] text-grey hover:text-ink"
-        >
-          ranking off
+        <Link href={`/i/${id}/settings#repositories`} title="Ranking is off for this repository: its PRs are listed without a rank" className="hover:text-ink">
+          <Tag tone="outline">ranking off</Tag>
         </Link>
       )}
     </span>
@@ -331,7 +324,7 @@ function ModelCell({ m, repoModels }: { m: RepoModelStatus | undefined; repoMode
   if (!m?.model_version) return <span className="text-grey">–</span>;
   const v = m.model_version.split("/")[1];
   return (
-    <span className="whitespace-nowrap text-nickel" title={!m.own_model && !repoModels ? "Own models come with the Pro plan" : undefined}>
+    <span className="text-nickel" title={!m.own_model && !repoModels ? "Own models come with the Pro plan" : `${m.own_model ? "Own" : "Global"} model v${v}`}>
       {m.own_model ? "Own" : "Global"} <span className="text-grey">v{v}</span>
     </span>
   );
@@ -354,8 +347,8 @@ function RetrainCell({ m, next, compact }: { m: RepoModelStatus | undefined; nex
   const hasNext = next && next !== "—";
   const why = m?.last_retrain ? `Last retrain ${m.last_retrain.day} (${m.last_retrain.reason})` : "Never retrained";
   return (
-    <span className={`block min-w-0 ${compact ? "" : "text-[13px]"}`} title={compact ? `${why}${hasNext ? `; next: ${next}` : ""}` : undefined}>
-      <span className="block truncate text-nickel">
+    <span className={`block ${compact ? "" : "text-ui"}`} title={`${why}${hasNext ? `; next: ${next}` : ""}`}>
+      <span className="block text-nickel">
         {m?.last_retrain ? (
           <>
             {m.last_retrain.day}
@@ -366,7 +359,7 @@ function RetrainCell({ m, next, compact }: { m: RepoModelStatus | undefined; nex
         )}
       </span>
       {hasNext && (
-        <span className="block truncate text-[12px] text-grey">
+        <span className="block text-xs text-grey">
           next: {next}
         </span>
       )}
@@ -377,7 +370,7 @@ function RetrainCell({ m, next, compact }: { m: RepoModelStatus | undefined; nex
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[12px] text-grey">{label}</dt>
+      <dt className="text-xs text-grey">{label}</dt>
       <dd className="mt-0.5">{children}</dd>
     </div>
   );

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Mark } from "@/components/mark";
 import { Shell } from "@/components/shell";
-import { ButtonLink, Notice } from "@/components/ui";
+import { AccountAvatar, ButtonLink, LINK, Notice } from "@/components/ui";
 import { BASE_PATH, getSession } from "@/lib/auth";
 import { config, installUrl, missingConfig } from "@/lib/github";
 
@@ -33,13 +33,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
             installed.
           </p>
           {error && ERRORS[error] && (
-            <p role="alert" className="mt-5 rounded-md border border-alert/30 bg-alert-wash px-3 py-2 text-sm text-alert">
+            <p role="alert" className="mt-5 rounded-lg border border-alert/30 bg-alert-wash px-3 py-2 text-sm text-alert">
               {ERRORS[error]}
             </p>
           )}
           {missing.length > 0 ? (
-            <p className="mt-6 rounded-md border bg-surface px-3 py-2 text-sm text-nickel">
-              Missing settings: <code className="font-mono text-[13px]">{missing.join(", ")}</code>. See
+            <p className="mt-6 rounded-lg border bg-surface px-3 py-2 text-sm text-nickel">
+              Missing settings: <code className="font-mono text-ui">{missing.join(", ")}</code>. See
               services/app/README.md.
             </p>
           ) : (
@@ -60,7 +60,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
     <Shell session={session}>
       {session.installations.length === 0 ? (
         <div className="max-w-xl space-y-4">
-          <h1 className="text-xl font-semibold tracking-tight">Install Riffle to get started</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Install Riffle to get started</h1>
           <Notice title="No account of yours has the Riffle App installed">
             <p>
               Install it on your user or an organisation and choose its repositories. Riffle then ranks each pull
@@ -79,13 +79,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         </div>
       ) : (
         <div className="max-w-xl">
-          <h1 className="text-xl font-semibold tracking-tight">Choose an account</h1>
-          <ul className="mt-4 divide-y rounded-md border bg-surface">
+          <h1 className="text-2xl font-semibold tracking-tight">Choose an account</h1>
+          <ul className="mt-4 divide-y rounded-lg border bg-surface">
             {session.installations.map((i) => (
               <li key={i.id}>
-                <Link href={`/i/${i.id}`} className="flex items-center justify-between px-4 py-3 text-sm hover:bg-wash">
-                  <span className="font-medium">{i.account_login}</span>
-                  <span className="text-grey">{i.account_type === "User" ? "User" : "Organisation"}</span>
+                <Link href={`/i/${i.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-wash">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <AccountAvatar src={i.avatar_url} artKey={i.account_login} size={22} />
+                    <span className="truncate font-medium">{i.account_login}</span>
+                  </span>
+                  <span className="text-ui text-grey">{i.account_type === "User" ? "User" : "Organisation"}</span>
                 </Link>
               </li>
             ))}
@@ -93,7 +96,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
           {install && (
             <p className="mt-4 text-sm text-nickel">
               Missing one?{" "}
-              <a href={install} className="text-accent hover:underline">
+              <a href={install} className={LINK}>
                 Install the App on another account
               </a>
               .

@@ -14,7 +14,8 @@ import {
   type Session,
 } from "./session";
 
-export const BASE_PATH = "/app";
+import { BASE_PATH } from "./base-path";
+export { BASE_PATH };
 
 export async function getSession(): Promise<Session | null> {
   const key = config().sessionKey;

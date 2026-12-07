@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { Check, Settings } from "lucide-react";
+import { Check, LogOut, RefreshCw, Settings } from "lucide-react";
 import { Lockup } from "./lockup";
 import { Menu } from "./menu";
 import { NavTabs } from "./nav-tabs";
-import { Avatar } from "./ui";
+import { AccountAvatar, Avatar, button, MENU_ITEM, SEGMENT, SEGMENTED, Tag } from "./ui";
 import { BASE_PATH } from "@/lib/auth";
 import { PLAN_LABEL, type Plan } from "@/lib/queries";
 import { setPlan } from "@/app/i/[installation]/plan-action";
@@ -70,15 +70,12 @@ function Brand() {
 function SignOut({ session }: { session: Session }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="hidden min-w-0 items-center gap-2 text-sm text-nickel sm:flex">
+      <span className="hidden min-w-0 items-center gap-2 text-ui text-nickel sm:flex">
         <Avatar src={session.user.avatar_url} size={22} />
         <span className="truncate">{session.user.login}</span>
       </span>
       <form action={`${BASE_PATH}/auth/logout`} method="post">
-        <button
-          type="submit"
-          className="whitespace-nowrap rounded-md border bg-surface px-2.5 py-1 text-[13px] font-medium text-nickel hover:border-nickel hover:text-ink"
-        >
+        <button type="submit" className={button("secondary", "sm")}>
           Sign out
         </button>
       </form>
@@ -88,12 +85,9 @@ function SignOut({ session }: { session: Session }) {
 
 function PlanBadge({ plan }: { plan: Plan["plan"] }) {
   return (
-    <span
-      title={`This account is on the ${PLAN_LABEL[plan]} plan`}
-      className={`inline-flex shrink-0 items-center rounded-[5px] px-1.5 text-[11px] font-medium leading-[18px] ${plan === "pro" ? "bg-[#758BFD]/20 text-[#3f4fcf] dark:text-[#AEB8FE]" : "bg-grey/15 text-nickel"}`}
-    >
+    <Tag tone={plan === "pro" ? "pro" : "neutral"} title={`This account is on the ${PLAN_LABEL[plan]} plan`}>
       {PLAN_LABEL[plan]}
-    </span>
+    </Tag>
   );
 }
 
@@ -105,35 +99,35 @@ function AccountMenu({ session, current, plan }: { session: Session; current: In
       label={`Account ${current.account_login}`}
       summary={
         <span className="flex min-w-0 items-center gap-2">
-          <Avatar src={current.avatar_url ?? session.user.avatar_url} size={24} />
-          <span className="max-w-[10rem] truncate text-sm font-medium text-ink">{current.account_login}</span>
+          <AccountAvatar src={current.avatar_url} artKey={current.account_login} size={24} />
+          <span className="max-w-[10rem] truncate text-ui font-medium text-ink">{current.account_login}</span>
           {plan && <PlanBadge plan={plan} />}
         </span>
       }
     >
-      <p className="px-3 pb-1 pt-1 text-[12px] text-grey">{same ? "Personal account" : `Signed in as ${session.user.login}`}</p>
-      <ul className="border-t pt-1">
+      <p className="px-3 pb-1.5 pt-1 text-xs text-grey">{same ? "Personal account" : `Signed in as ${session.user.login}`}</p>
+      <ul className="border-t px-1 pt-1">
         {session.installations.map((i) => (
           <li key={i.id}>
             <Link
               href={`/i/${i.id}`}
               aria-current={current.id === i.id ? "page" : undefined}
-              className="flex items-center gap-2 px-3 py-1.5 text-sm text-nickel hover:bg-wash hover:text-ink aria-[current=page]:text-ink"
+              className={`${MENU_ITEM} aria-[current=page]:text-ink`}
             >
-              <Avatar src={i.avatar_url ?? null} size={18} />
+              <AccountAvatar src={i.avatar_url} artKey={i.account_login} size={18} />
               <span className="min-w-0 flex-1 truncate">{i.account_login}</span>
               {current.id === i.id ? (
                 <Check className="size-3.5 text-accent" aria-label="current" />
               ) : (
-                <span className="text-[11px] text-grey">{i.account_type === "User" ? "user" : "org"}</span>
+                <span className="text-xs text-grey">{i.account_type === "User" ? "user" : "org"}</span>
               )}
             </Link>
           </li>
         ))}
       </ul>
       <div className="mt-1 border-t px-3 py-2.5">
-        <p className="text-[12px] text-grey">Plan · test only, no billing</p>
-        <form action={setPlan} className="mt-1.5 grid grid-cols-2 gap-1 rounded-md border bg-bg p-0.5">
+        <p className="text-xs text-grey">Plan · test only, no billing</p>
+        <form action={setPlan} className={`${SEGMENTED} mt-1.5 grid grid-cols-2`}>
           <input type="hidden" name="tenant" value={current.id} />
           <input type="hidden" name="back" value={`/i/${current.id}`} />
           {(["free", "pro"] as const).map((p) => (
@@ -143,29 +137,28 @@ function AccountMenu({ session, current, plan }: { session: Session; current: In
               name="plan"
               value={p}
               aria-pressed={plan === p}
-              className="rounded px-2 py-1 text-[12px] font-medium text-nickel hover:text-ink aria-pressed:bg-wash aria-pressed:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--color-stroke)]"
+              className={SEGMENT}
             >
               {PLAN_LABEL[p]}
             </button>
           ))}
         </form>
-        <p className="mt-1.5 text-[12px] leading-4 text-grey">
+        <p className="mt-1.5 text-xs text-grey">
           {plan === "pro" ? "All repos ranked, per-repo models." : "5 repos ranked, global model."}
         </p>
       </div>
       <div className="border-t px-1 pt-1">
-        <Link
-          href={`/i/${current.id}/settings`}
-          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-nickel hover:bg-wash hover:text-ink"
-        >
-          <Settings className="size-3.5" aria-hidden />
+        <Link href={`/i/${current.id}/settings`} className={MENU_ITEM}>
+          <Settings className="size-3.5 text-grey" aria-hidden />
           Settings
         </Link>
-        <a href={`${BASE_PATH}/auth/refresh?next=/`} className="block rounded-md px-2 py-1.5 text-[13px] text-nickel hover:bg-wash hover:text-ink">
+        <a href={`${BASE_PATH}/auth/refresh?next=/`} className={MENU_ITEM}>
+          <RefreshCw className="size-3.5 text-grey" aria-hidden />
           Refresh accounts
         </a>
         <form action={`${BASE_PATH}/auth/logout`} method="post">
-          <button type="submit" className="w-full rounded-md px-2 py-1.5 text-left text-[13px] text-nickel hover:bg-wash hover:text-ink">
+          <button type="submit" className={MENU_ITEM}>
+            <LogOut className="size-3.5 text-grey" aria-hidden />
             Sign out{!same ? ` ${session.user.login}` : ""}
           </button>
         </form>

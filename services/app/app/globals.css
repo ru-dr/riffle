@@ -32,6 +32,29 @@
   --color-brand-1: var(--rf-brand-1);
   --color-brand-2: var(--rf-brand-2);
   --color-brand-3: var(--rf-brand-3);
+  /* The Pro plan and AI features: the brand periwinkle, readable on both backgrounds. */
+  --color-pro: var(--rf-pro);
+  --color-pro-wash: var(--rf-pro-wash);
+
+  /* One type scale for the whole dashboard (replaces twelve arbitrary pixel sizes).
+     2xs: dense mono labels; xs: tags, table heads, meta; ui: controls, help text, secondary lines;
+     sm: body and table cells; title: section and card titles; display: the one big number. */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 12px;
+  --text-xs--line-height: 1.125rem;
+  --text-ui: 13px;
+  --text-ui--line-height: 1.25rem;
+  --text-sm: 14px;
+  --text-sm--line-height: 1.25rem;
+  --text-title: 15px;
+  --text-title--line-height: 1.375rem;
+  --text-display: 34px;
+  --text-display--line-height: 1;
+
+  /* Control heights: every button, field, select and segmented control is one of these. */
+  --spacing-control-sm: 1.75rem;
+  --spacing-control: 2rem;
 }
 
 :root {
@@ -62,6 +85,9 @@
   --rf-brand-2: #758bfd;
   --rf-brand-3: #aeb8fe;
   --rf-focus: #758bfd;
+  --rf-pro: #3f4fcf;
+  --rf-pro-wash: rgba(117, 139, 253, 0.16);
+  --rf-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f6877' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 
@@ -95,6 +121,9 @@
     --rf-brand-2: #758bfd;
     --rf-brand-3: #aeb8fe;
     --rf-focus: #aeb8fe;
+    --rf-pro: #aeb8fe;
+    --rf-pro-wash: rgba(117, 139, 253, 0.2);
+    --rf-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a1a8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     color-scheme: dark;
   }
 }
@@ -122,17 +151,7 @@ body {
   border-radius: 4px;
 }
 
-/* Brand moments: a gradient rule, gradient text and a gradient-ringed tile. */
-.brand-rule {
-  background: linear-gradient(90deg, var(--rf-brand-1), var(--rf-brand-2) 50%, var(--rf-brand-3));
-}
-.brand-text {
-  /* Two stops only: the pale third stop is below 3:1 on the light background. */
-  background: linear-gradient(100deg, var(--rf-brand-1), var(--rf-brand-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
+/* Brand moment: a gradient-ringed tile (the PR rank and the plain-words summary). */
 .brand-ring {
   border: 1px solid transparent;
   background:
@@ -140,12 +159,10 @@ body {
     linear-gradient(120deg, var(--rf-brand-1), var(--rf-brand-2) 55%, var(--rf-brand-3)) border-box;
 }
 
-/* A small mono label. */
-.eyebrow {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+/* Lucide icons: one stroke width everywhere, whatever their size. */
+svg.lucide {
+  stroke-width: 1.75;
+  flex-shrink: 0;
 }
 
 .tabular {

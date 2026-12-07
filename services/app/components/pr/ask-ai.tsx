@@ -1,7 +1,9 @@
 "use client";
 
 // The "Ask AI" and "Regenerate" buttons of the PR page's summary.
+import { RefreshCw, Sparkles } from "lucide-react";
 import { useActionState } from "react";
+import { button } from "@/components/ui";
 import { askAi, type AskState } from "@/app/i/[installation]/ask-ai-action";
 
 export function AskAi({
@@ -24,16 +26,16 @@ export function AskAi({
         type="submit"
         disabled={pending}
         aria-busy={pending}
-        className={
-          regenerate
-            ? "rounded-md border px-2 py-0.5 text-[12px] text-nickel hover:text-ink disabled:cursor-wait disabled:opacity-60"
-            : "inline-flex items-center gap-1.5 rounded-md border border-[#758BFD]/60 px-3 py-1.5 text-[13px] font-medium text-[#3f4fcf] hover:bg-[#758BFD]/10 disabled:cursor-wait disabled:opacity-60 dark:text-[#AEB8FE]"
-        }
+        className={regenerate ? button("secondary", "sm", "disabled:cursor-wait") : button("ai", "md", "disabled:cursor-wait")}
       >
-        {!regenerate && <span aria-hidden>✦</span>}
+        {regenerate ? (
+          <RefreshCw className={`size-3.5 text-grey ${pending ? "motion-safe:animate-spin" : ""}`} aria-hidden />
+        ) : (
+          <Sparkles className="size-3.5" aria-hidden />
+        )}
         {pending ? (regenerate ? "Regenerating…" : "Asking…") : regenerate ? "Regenerate" : "Ask AI"}
       </button>
-      <span role="status" aria-live="polite" className="text-[12px]">
+      <span role="status" aria-live="polite" className="text-xs">
         {pending ? (
           <span className="text-grey">The model is writing a summary of this PR. This can take up to a minute.</span>
         ) : failed ? (

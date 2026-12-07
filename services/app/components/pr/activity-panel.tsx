@@ -1,5 +1,5 @@
 // What Riffle's services did with this PR's deliveries, from Loki. Fails soft.
-import { ChevronRight } from "lucide-react";
+import { Activity, ChevronRight } from "lucide-react";
 import { Card, Empty } from "@/components/ui";
 import { ACTIVITY_DAYS, queryActivity, type StepKind } from "@/lib/activity";
 import { duration } from "@/lib/checks";
@@ -18,7 +18,7 @@ const fmt = new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric", h
 export async function ActivityPanel({ deliveryIds, prNumber }: { deliveryIds: string[]; prNumber: number }) {
   const r = await queryActivity(process.env.LOKI_URL, deliveryIds, { prNumber });
   return (
-    <Card title="Activity" aside={`last ${ACTIVITY_DAYS} days · UTC`} id="activity">
+    <Card title="Activity" icon={Activity} aside={`last ${ACTIVITY_DAYS} days · UTC`} id="activity">
       {!r.ok ? (
         <Empty>Activity unavailable{r.reason === "not_configured" ? ": no log store is configured." : ": the log store did not answer."}</Empty>
       ) : r.timelines.length === 0 ? (
@@ -28,7 +28,7 @@ export async function ActivityPanel({ deliveryIds, prNumber }: { deliveryIds: st
           {r.timelines.map((t, n) => (
             <li key={t.deliveryId}>
               <details open={n === 0}>
-                <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-[12px] text-grey hover:bg-wash">
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-xs text-grey hover:bg-wash">
                   <ChevronRight className="chev size-3.5 shrink-0 transition-transform" aria-hidden />
                   <span className="min-w-0 flex-1 truncate font-mono" title="Delivery id">
                     {t.deliveryId}
@@ -43,8 +43,8 @@ export async function ActivityPanel({ deliveryIds, prNumber }: { deliveryIds: st
                       <span className="absolute -left-[1.5rem] top-0.5 rounded-full bg-surface">
                         <StateIcon state={s.level === "info" ? "info" : s.level} />
                       </span>
-                      <p className="text-[13px] font-medium text-ink">{s.title}</p>
-                      <p className="text-[12px] text-grey">
+                      <p className="text-ui font-medium text-ink">{s.title}</p>
+                      <p className="text-xs text-grey">
                         <span className="font-mono">{s.service || SERVICE[s.kind]}</span>
                         {" · "}
                         <time dateTime={s.at.toISOString()}>{fmt.format(s.at)}</time>

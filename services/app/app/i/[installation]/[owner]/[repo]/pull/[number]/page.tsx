@@ -1,5 +1,5 @@
 // One PR: GitHub's data next to Riffle's rank, band, explanation and history. Each panel streams and fails soft.
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { Activity, ArrowLeft, ArrowUpRight, FileDiff, History as HistoryIcon, ScanSearch, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -7,7 +7,7 @@ import { ActivityPanel } from "@/components/pr/activity-panel";
 import { CiPanel } from "@/components/pr/ci-panel";
 import { DiffPanel } from "@/components/pr/diff-view";
 import { ExplainPanel } from "@/components/pr/explain-panel";
-import { Avatar, Band, Card, LineDelta, Notice, OutcomeBar, PanelSkeleton, Unranked, When } from "@/components/ui";
+import { ArtRule, Avatar, Band, button, Card, LineDelta, Notice, OutcomeBar, PanelSkeleton, Tag, Unranked, When, type Tone } from "@/components/ui";
 import { requireInstallation } from "@/lib/auth";
 import { config } from "@/lib/github";
 import { getPull, type GhResult, type Pull } from "@/lib/pulls";
@@ -70,24 +70,24 @@ export default async function PrPage({ params }: { params: Promise<Params> }) {
       <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="contents xl:block xl:min-w-0 xl:space-y-6">
           <div className="@container order-1 min-w-0">
-            <Suspense fallback={<Card title="Why it ranks here"><PanelSkeleton rows={3} label="Loading the explanation" /></Card>}>
+            <Suspense fallback={<Card title="Why it ranks here" icon={ScanSearch}><PanelSkeleton rows={3} label="Loading the explanation" /></Card>}>
               <ExplainPanel tenantId={id} s={latest} />
             </Suspense>
           </div>
           <div className="order-3 min-w-0">
-            <Suspense fallback={<Card title="Files changed"><PanelSkeleton rows={6} label="Loading the files" /></Card>}>
+            <Suspense fallback={<Card title="Files changed" icon={FileDiff}><PanelSkeleton rows={6} label="Loading the files" /></Card>}>
               <DiffPanel token={session.token} repo={fullName} number={pr} prUrl={prUrl} />
             </Suspense>
           </div>
         </div>
         <aside className="contents xl:block xl:min-w-0 xl:space-y-6" aria-label="Checks, activity and history">
           <div className="order-2 min-w-0">
-            <Suspense fallback={<Card title="Checks"><PanelSkeleton rows={4} label="Loading the checks" /></Card>}>
+            <Suspense fallback={<Card title="Checks" icon={ShieldCheck}><PanelSkeleton rows={4} label="Loading the checks" /></Card>}>
               <CiPanel token={session.token} repo={fullName} sha={headSha} prUrl={prUrl} />
             </Suspense>
           </div>
           <div className="order-4 min-w-0">
-            <Suspense fallback={<Card title="Activity"><PanelSkeleton rows={4} label="Loading the activity" /></Card>}>
+            <Suspense fallback={<Card title="Activity" icon={Activity}><PanelSkeleton rows={4} label="Loading the activity" /></Card>}>
               <ActivityPanel deliveryIds={history.map((s) => s.delivery_id)} prNumber={pr} />
             </Suspense>
           </div>
@@ -124,16 +124,11 @@ function Header({
 }) {
   const p = pull.ok ? pull.data : null;
   const state = p ? (p.merged_at ? "merged" : p.state === "closed" ? "closed" : p.draft ? "draft" : "open") : null;
-  const stateStyle: Record<string, string> = {
-    open: "border-accent/30 bg-accent-wash text-accent",
-    draft: "border-stroke bg-wash text-nickel",
-    merged: "border-info/30 bg-wash text-info",
-    closed: "border-alert/30 bg-alert-wash text-alert",
-  };
+  const stateTone: Record<string, Tone> = { open: "accent", draft: "neutral", merged: "info", closed: "alert" };
   const ranked = isRanked(latest);
   return (
     <header className="rounded-lg border bg-surface">
-      <div className="brand-rule h-[2px] rounded-t-lg" aria-hidden />
+      <ArtRule src="rays-purple" className="rounded-t-lg" />
       <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
@@ -144,7 +139,7 @@ function Header({
             )}{" "}
             {p && <span className="font-normal text-grey">#{pr}</span>}
           </h1>
-          <p className="mt-2.5 flex flex-wrap items-center gap-2 text-[13.5px] text-nickel">
+          <p className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-nickel">
             {ranked ? <Band band={latest.rank_band} /> : <Unranked reason={latest.unranked_reason} />}
             <span>
               {ranked && latest.rank_band
@@ -152,12 +147,12 @@ function Header({
                 : "Not ranked, so it stays in the queue without a band: review it as you normally would."}
             </span>
           </p>
-          <p className="mt-1.5 text-[12.5px] text-grey">
+          <p className="mt-1.5 text-ui text-grey">
             Ranked <When at={latest.scored_at} now={now} /> on <code className="font-mono">{latest.head_sha.slice(0, 7)}</code>
             {p && p.head.sha !== latest.head_sha && <span className="text-warn"> · newer commits since</span>}
           </p>
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-grey">
-            {state && <span className={`rounded-full border px-2 py-0.5 text-[12px] font-medium capitalize ${stateStyle[state]}`}>{state}</span>}
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-ui text-grey">
+            {state && <Tag tone={stateTone[state]} className="capitalize">{state}</Tag>}
             {p?.user && (
               <a href={p.user.html_url} className="flex items-center gap-1.5 text-nickel hover:underline">
                 <Avatar src={p.user.avatar_url} size={20} />
@@ -165,10 +160,10 @@ function Header({
               </a>
             )}
             {p && (
-              <span className="flex min-w-0 max-w-full items-center gap-1 font-mono text-[12px]">
-                <span className="truncate rounded bg-wash px-1.5 py-0.5 text-nickel">{p.base.ref}</span>
+              <span className="flex min-w-0 max-w-full items-center gap-1 font-mono text-xs">
+                <span className="truncate rounded-[5px] bg-wash px-1.5 py-0.5 text-nickel" title={p.base.ref}>{p.base.ref}</span>
                 <ArrowLeft className="size-3 shrink-0" aria-label="from" />
-                <span className="truncate rounded bg-wash px-1.5 py-0.5 text-nickel">{p.head.ref}</span>
+                <span className="truncate rounded-[5px] bg-wash px-1.5 py-0.5 text-nickel" title={p.head.ref}>{p.head.ref}</span>
               </span>
             )}
             {p && (
@@ -193,7 +188,7 @@ function Header({
         </div>
         <a
           href={prUrl}
-          className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border bg-surface px-3 py-1.5 text-sm font-medium text-ink hover:border-nickel"
+          className={button("secondary", "md", "self-start")}
         >
           Open on GitHub <ArrowUpRight className="size-3.5" aria-hidden />
         </a>
@@ -204,20 +199,20 @@ function Header({
 
 function History({ history, now }: { history: Score[]; now: Date }) {
   return (
-    <Card title="Rank history" aside={`${history.length} ${history.length === 1 ? "ranking" : "rankings"}`} id="history">
+    <Card title="Rank history" icon={HistoryIcon} aside={`${history.length} ${history.length === 1 ? "ranking" : "rankings"}`} id="history">
       <ol className="divide-y">
         {history.map((s, i) => (
-          <li key={s.delivery_id} className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
+          <li key={s.delivery_id} className="flex items-center gap-3 px-4 py-2.5 text-ui">
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2">
                 {isRanked(s) ? <Band band={s.rank_band} /> : <Unranked reason={s.unranked_reason} />}
                 <span className="tabular font-medium">{s.rank_score?.toFixed(2) ?? "–"}</span>
               </p>
-              <p className="mt-0.5 truncate text-[12px] text-grey">
+              <p className="mt-0.5 truncate text-xs text-grey">
                 <When at={s.scored_at} now={now} /> · {s.trigger ?? "–"} · <code className="font-mono">{s.head_sha.slice(0, 7)}</code>
               </p>
               {(i === 0 || s.model_version !== history[i - 1].model_version) && (
-                <p className="truncate font-mono text-[11px] text-grey" title={s.model_version ?? undefined}>
+                <p className="truncate font-mono text-2xs text-grey" title={s.model_version ?? undefined}>
                   {s.model_version ?? "no model"}
                 </p>
               )}

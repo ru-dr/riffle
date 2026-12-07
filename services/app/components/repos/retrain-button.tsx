@@ -2,7 +2,8 @@
 // One repo's "Retrain now" tag and button, on the Repositories page.
 import { useState, useTransition } from "react";
 import type { RetrainState } from "@/app/i/[installation]/repos/retrain-action";
-import { TAG } from "@/components/ui";
+import { RefreshCw } from "lucide-react";
+import { button, Tag, type Tone } from "@/components/ui";
 import { retrainCell, type RetrainInfo } from "@/lib/model-settings";
 
 /** The latest requests, and the Server Action bound to the installation. */
@@ -10,24 +11,24 @@ export interface RetrainControls extends RetrainInfo {
   action: (repo: string) => Promise<RetrainState>;
 }
 
-const RETRAIN_TONE = {
-  progress: "bg-accent/15 text-accent",
-  done: "bg-grey/15 text-nickel",
-  alert: "bg-alert/15 text-alert",
-  quiet: "",
-} as const;
+const RETRAIN_TONE: Record<"progress" | "done" | "alert" | "quiet", Tone> = {
+  progress: "accent",
+  done: "neutral",
+  alert: "alert",
+  quiet: "muted",
+};
 
 export function RetrainButton({ repo, controls, admin, repoModels }: { repo: string; controls: RetrainControls; admin: boolean; repoModels: boolean }) {
   const [pending, start] = useTransition();
   const [answer, setAnswer] = useState<RetrainState | null>(null);
   const cell = retrainCell(controls.latest[repo], controls, { admin, repoModels });
   return (
-    <div className="flex flex-col items-start gap-1 sm:items-end">
-      <div className="flex items-center gap-1.5">
+    <div className="flex min-w-0 flex-col items-start gap-1 sm:items-end">
+      <div className="flex items-center justify-end gap-2">
         {cell.text && (
-          <span className={`${TAG} ${RETRAIN_TONE[cell.tone]}`} title={cell.detail}>
+          <Tag tone={RETRAIN_TONE[cell.tone]} title={cell.detail}>
             {cell.text}
-          </span>
+          </Tag>
         )}
         <button
           type="button"
@@ -44,13 +45,14 @@ export function RetrainButton({ repo, controls, admin, repoModels }: { repo: str
               }
             })
           }
-          className="whitespace-nowrap rounded-md border px-2 py-0.5 text-[12px] text-nickel hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+          className={button("secondary", "sm")}
         >
+          <RefreshCw className={`size-3.5 text-grey ${pending ? "motion-safe:animate-spin" : ""}`} aria-hidden />
           {pending ? "Requesting…" : "Retrain now"}
         </button>
       </div>
       {answer && (
-        <span role="status" aria-live="polite" className={`max-w-56 text-[11.5px] leading-4 ${answer.ok ? "text-grey" : "text-alert"}`}>
+        <span role="status" aria-live="polite" className={`max-w-56 whitespace-normal text-xs ${answer.ok ? "text-grey" : "text-alert"}`}>
           {answer.message}
         </span>
       )}

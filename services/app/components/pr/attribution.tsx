@@ -28,17 +28,17 @@ export function AttributionWaterfall({ a }: { a: Attribution }) {
   const moved = w.end - w.start;
   return (
     <div>
-      <p className="text-[13px] text-nickel">
+      <p className="text-ui text-nickel">
         A typical PR starts at <span className="tabular font-mono text-ink">{w.start.toFixed(2)}</span>; this one ends at{" "}
         <span className="tabular font-mono text-ink">{w.end.toFixed(2)}</span> (
         <span className={`tabular font-mono ${moved >= 0 ? "text-clean" : "text-alert"}`}>{signed(moved, 2)}</span>).
       </p>
 
       <ul className="mt-2.5 divide-y divide-stroke/60" aria-label="The rank built up from a typical PR's, largest inputs first">
-        <li className={`${GRID} py-1.5 text-[12px] text-grey`}>
+        <li className={`${GRID} py-1.5 text-xs text-grey`}>
           <span>A typical PR</span>
           <span />
-          <span className="relative flex h-2 justify-between font-mono text-[10.5px] leading-none" aria-hidden>
+          <span className="relative flex h-2 justify-between font-mono text-2xs leading-none" aria-hidden>
             <span>0</span>
             <span>1</span>
           </span>
@@ -48,39 +48,39 @@ export function AttributionWaterfall({ a }: { a: Attribution }) {
           const muted = s.group === null;
           const up = s.rank >= 0;
           return (
-            <li key={s.key} className={`${GRID} py-1.5 text-[13px]`}>
+            <li key={s.key} className={`${GRID} py-1.5 text-ui`}>
               <span
                 className={`truncate ${muted ? "text-grey" : "text-ink"}`}
                 title={s.group ? `${s.label} (${GROUP_SHORT[s.group]})` : s.label}
               >
                 {s.label}
               </span>
-              <span className="tabular truncate font-mono text-[12px] text-nickel" title={s.display || undefined}>
+              <span className="tabular truncate font-mono text-xs text-nickel" title={s.display || undefined}>
                 {s.display}
               </span>
               <Segment from={s.from} to={s.to} muted={muted} />
-              <span className={`tabular text-right font-mono text-[12px] ${up ? "text-clean" : "text-alert"} ${muted ? "opacity-60" : ""}`}>
+              <span className={`tabular text-right font-mono text-xs ${up ? "text-clean" : "text-alert"} ${muted ? "opacity-60" : ""}`}>
                 {signed(s.rank)}
               </span>
             </li>
           );
         })}
-        <li className={`${GRID} py-1.5 text-[13px] font-medium text-ink`}>
+        <li className={`${GRID} py-1.5 text-ui font-medium text-ink`}>
           <span>Rank</span>
           <span />
           <span className="relative h-2" aria-hidden>
             <span className="absolute -inset-y-[3px] w-px bg-ink" style={{ left: pct(w.end) }} />
           </span>
-          <span className="tabular text-right font-mono text-[12px]">{w.end.toFixed(2)}</span>
+          <span className="tabular text-right font-mono text-xs">{w.end.toFixed(2)}</span>
         </li>
       </ul>
 
-      <p className="mt-2 text-[12px] leading-5 text-grey">
+      <p className="mt-2 text-xs leading-5 text-grey">
         Measured on the model&apos;s LightGBM part; the other members and calibration add {signed(a.blend.rank)}.
       </p>
 
       <details className="mt-3 rounded-md border">
-        <summary className="flex cursor-pointer select-none items-center gap-2 px-3 py-2 text-[13px] text-nickel hover:text-ink">
+        <summary className="flex cursor-pointer select-none items-center gap-2 px-3 py-2 text-ui text-nickel hover:text-ink">
           <ChevronRight className="chev size-3.5 text-grey transition-transform" aria-hidden />
           Show the numbers
         </summary>
@@ -95,7 +95,7 @@ function NumbersTable({ a }: { a: Attribution }) {
     <tr key={key} className={total ? "font-medium text-ink" : ""}>
       <th scope="row" className="py-1.5 pr-3 text-left font-normal">
         {label}
-        {value && <span className="ml-1.5 font-mono text-[11px] text-grey">{value}</span>}
+        {value && <span className="ml-1.5 font-mono text-2xs text-grey">{value}</span>}
       </th>
       <td className="px-2 text-right">{total ? p.rank.toFixed(3) : signed(p.rank)}</td>
       {OUTCOMES.map((o) => (
@@ -107,7 +107,7 @@ function NumbersTable({ a }: { a: Attribution }) {
   );
   return (
     <div className="overflow-x-auto border-t px-3 py-2">
-      <table className="w-full min-w-[36rem] text-[12px] text-nickel tabular">
+      <table className="w-full min-w-[36rem] text-xs text-nickel tabular">
         <caption className="sr-only">Every part of this PR&apos;s rank and outcome probabilities; they add up to the final row</caption>
         <thead className="text-grey">
           <tr>
