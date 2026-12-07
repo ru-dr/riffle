@@ -309,11 +309,11 @@ export function SettingsForm(p: Props) {
           onSubmit={() => {
             submitted.current = Object.keys(SECTION_CHANGED).filter((id) => SECTION_CHANGED[id](v, baseline));
           }}
-          className="min-w-0 space-y-10"
+          className="min-w-0 max-w-[68rem] space-y-10"
           noValidate
         >
           {p.readOnlyNote}
-          <fieldset disabled={!p.canEdit || pending} className="grid min-w-0 items-start gap-10 2xl:grid-cols-2 2xl:gap-x-10">
+          <fieldset disabled={!p.canEdit || pending} className="grid min-w-0 items-start gap-10">
             <legend className="sr-only">Settings</legend>
 
             {/* General */}
@@ -397,7 +397,7 @@ export function SettingsForm(p: Props) {
             </Section>
 
             {/* Repositories */}
-            <div className="min-w-0 2xl:col-start-2 2xl:row-span-3 2xl:row-start-1">
+            <div className="min-w-0">
               <ReposSection status={statusOf("repositories")} repos={p.repos} on={v.on} setOn={(on) => set("on", on)} plan={p.plan} error={errors.repos} reposUrl={p.reposUrl} />
             </div>
 
@@ -409,7 +409,7 @@ export function SettingsForm(p: Props) {
             </Section>
 
             {/* Model lifecycle: expert thresholds, collapsed. Its fields post even while closed. */}
-            <details ref={modelRef} id="model" className="group min-w-0 scroll-mt-8 2xl:col-span-2">
+            <details ref={modelRef} id="model" className="group min-w-0 scroll-mt-8">
               <summary className="flex cursor-pointer select-none items-center gap-2 rounded-md text-title font-semibold">
                 <Chevron />
                 Advanced: model lifecycle
@@ -631,7 +631,7 @@ function ReposSection({
               </button>
             </span>
           </div>
-          <div className="max-h-[24rem] overflow-y-auto overscroll-contain 2xl:max-h-[44rem]">
+          <div className="max-h-[24rem] overflow-y-auto overscroll-contain">
             <ul className="divide-y">
               {repos.map((r) => {
                 const isOn = on.has(r.repo_id);
