@@ -53,6 +53,7 @@ def test_no_row_gives_the_defaults_which_match_org_config():
     assert s.senior_top == rb["percentile"]["properties"]["senior_recommended_top_fraction"]["default"]
     assert s.review_top == rb["percentile"]["properties"]["review_first_top_fraction"]["default"]
     assert s.min_scores == rb["min_scored_prs"]["default"]
+    assert s.mode == schema["properties"]["mode"]["default"] == "active"
 
 
 def test_a_saved_document_and_repos_turned_off_are_read():
@@ -64,16 +65,23 @@ def test_a_saved_document_and_repos_turned_off_are_read():
     assert not s.enabled("acme-corp/payments") and s.enabled("acme-corp/web")
 
 
+@pytest.mark.parametrize("mode", ["active", "shadow", "off"])
+def test_the_mode_is_read(mode):
+    assert settings.SettingsStore(Rows((doc(mode=mode), [])), VALIDATOR).get("48213").mode == mode
+
+
 @pytest.mark.parametrize("bad", [
     doc(ranking={"mode": "custom"}),                                             # not in the schema's enum
     doc(rank_bands={"percentile": {"senior_recommended_top_fraction": 0.5, "review_first_top_fraction": 0.2}}),
     doc(rank_bands={"min_scored_prs": 1}),                                       # below the schema's minimum
     doc(rank_bands={"mode": "absolute"}),                                        # valid, but not built here
     {"ranking": {"mode": "risk_first"}},                                         # no schema_version
+    doc(mode="paused"),                                                          # not a Riffle mode
 ])
 def test_an_invalid_document_ranks_with_the_defaults_but_keeps_repos_off(bad):
     s = settings.SettingsStore(Rows((bad, ["o/off"])), VALIDATOR).get("48213")
     assert s.rank_mode == "merge_first" and s.senior_top == 0.05 and s.min_scores == 20
+    assert s.mode == "active"                                   # an invalid document never silences GitHub
     assert not s.enabled("o/off")
 
 
@@ -247,3 +255,55 @@ def test_unreadable_settings_still_rank_with_the_defaults(fakes, loaded, message
     s = make(fakes, loaded, settings=settings.SettingsStore(Rows(), VALIDATOR))
     assert s.handle(json.dumps(message).encode()) == "ranked"
     assert fakes["publisher"].sent[0][1]["rank_mode"] == "merge_first"
+
+
+# ---- mode: shadow and off
+
+def test_active_results_say_so(fakes, loaded, message):
+    make(fakes, loaded).handle(json.dumps(message).encode())
+    assert check_published(fakes["publisher"], message["delivery_id"])[0]["mode"] == "active"
+
+
+def test_shadow_scores_logs_and_stores_exactly_as_active(fakes, loaded, message, history):
+    from conftest import FakeHistory, FakePublisher, FakeStore
+    out = {}
+    for mode in ("active", "shadow"):
+        fakes.update(store=FakeStore(), publisher=FakePublisher(), history=FakeHistory(history))
+        s = make(fakes, loaded, settings=Fixed(settings.Settings(mode=mode)))
+        assert s.handle(json.dumps(message).encode()) == "ranked"
+        out[mode] = (*check_published(fakes["publisher"], message["delivery_id"]),
+                     fakes["store"].rows[message["delivery_id"]])
+    (a_res, a_log, a_row), (s_res, s_log, s_row) = out["active"], out["shadow"]
+    assert s_res["mode"] == "shadow" and a_res["mode"] == "active"
+    assert {**s_res, "mode": "active"} == a_res                 # same rank, band and predictions
+    assert s_log == a_log and s_row == a_row                    # the score log and Postgres row do not change
+
+
+def test_off_stores_the_pr_unranked_mode_off_and_still_logs_it(fakes, loaded, message):
+    s = make(fakes, loaded, settings=Fixed(settings.Settings(mode="off")))
+    assert s.handle(json.dumps(message).encode()) == "mode_off"
+    result, log = check_published(fakes["publisher"], message["delivery_id"])
+    assert result["unranked_reason"] == "mode_off" and result["rank_score"] is None and result["mode"] == "off"
+    assert log["unranked_reason"] == "mode_off"
+    assert message["delivery_id"] in fakes["store"].rows        # fail open: stored and listed, unranked
+
+
+def test_a_mode_off_result_republished_after_turning_riffle_on_still_says_off(fakes, loaded, message):
+    class Switch:
+        mode = "off"
+
+        def get(self, tenant_id, repo=None):
+            return settings.Settings(mode=self.mode)
+    sw = Switch()
+    s = make(fakes, loaded, settings=sw)
+    s.handle(json.dumps(message).encode())
+    sw.mode = "active"
+    fakes["publisher"].sent.clear()
+    assert s.handle(json.dumps(message).encode()) == "duplicate"
+    assert fakes["publisher"].sent[0][1]["mode"] == "off"
+
+
+def test_unreadable_settings_keep_todays_behaviour_mode_active(fakes, loaded, message):
+    s = make(fakes, loaded, settings=settings.SettingsStore(Rows(), VALIDATOR))
+    s.handle(json.dumps(message).encode())
+    assert fakes["publisher"].sent[0][1]["mode"] == "active"

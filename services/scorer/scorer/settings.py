@@ -1,4 +1,4 @@
-"""The ranking settings of each repo and the tenant's disabled repos, read from Postgres and cached per tenant.
+"""The mode and ranking settings of each repo and the tenant's disabled repos, read from Postgres and cached per tenant.
 
 Sources, merged at read time: built-in defaults, the dashboard's document (tenant_settings), the org's
 .github/riffle.yml, then the repo's (repo_settings, kept by the app worker). Then organization.locked_keys are put
@@ -14,7 +14,7 @@ import os
 import threading
 import copy
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import jsonschema
 
@@ -33,10 +33,13 @@ SELECT (SELECT s.config FROM tenant_settings s WHERE s.tenant_id = %s) AS config
 DEFAULT_LOCKED = ["/organization", "/llm/provider", "/llm/send"]
 
 MODES = ("merge_first", "risk_first")
+# org_config mode: shadow scores and logs as usual but the app posts nothing; off stores PRs unranked (mode_off).
+RIFFLE_MODES = ("active", "shadow", "off")
 
 
 @dataclass(frozen=True)
 class Settings:
+    mode: str = "active"
     rank_mode: str = ranking.RANK_MODE
     senior_top: float = ranking.SENIOR_RECOMMENDED_TOP_FRACTION
     review_top: float = ranking.REVIEW_FIRST_TOP_FRACTION
@@ -64,6 +67,7 @@ def from_config(config, validator: jsonschema.protocols.Validator | None) -> Set
     bands = config.get("rank_bands") or {}
     pct = bands.get("percentile") or {}
     out = Settings(
+        mode=config.get("mode", DEFAULTS.mode),
         rank_mode=ranking_.get("mode", DEFAULTS.rank_mode),
         senior_top=float(pct.get("senior_recommended_top_fraction", DEFAULTS.senior_top)),
         review_top=float(pct.get("review_first_top_fraction", DEFAULTS.review_top)),
@@ -74,6 +78,8 @@ def from_config(config, validator: jsonschema.protocols.Validator | None) -> Set
         raise ValueError("senior_recommended_top_fraction is above review_first_top_fraction")
     if bands.get("mode", "percentile") != "percentile":
         raise ValueError("rank_bands.mode absolute is not built in the scorer")
+    if out.mode not in RIFFLE_MODES:
+        raise ValueError(f"mode {out.mode!r} is not a Riffle mode")
     if out.rank_mode not in MODES:
         raise ValueError(f"ranking.mode {out.rank_mode!r} is not built in the scorer")
     return out
@@ -223,8 +229,7 @@ class SettingsStore:
                 log.warning("settings of tenant %s, repo %s are invalid (%s); dropping the next source",
                             tenant_id, repo, e)
                 got = DEFAULTS
-        return Settings(rank_mode=got.rank_mode, senior_top=got.senior_top, review_top=got.review_top,
-                        min_scores=got.min_scores, disabled_repos=t.disabled)
+        return replace(got, disabled_repos=t.disabled)
 
     def get(self, tenant_id: str, repo: str | None = None) -> Settings:
         """Never raises: a failed read gives the defaults, which still score."""

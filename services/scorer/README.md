@@ -5,6 +5,11 @@ PRs in `mined_prs` (with the training feature code), scores with the repo's own 
 MLflow, stores the result in `score_results` and publishes `ScoreResult` and `ScoreLog`. Scoring is
 idempotent per `delivery_id` and fails open: every PR is stored and published, ranked or unranked with a reason.
 
+The tenant's org_config `mode` (Settings, General; read from `tenant_settings` with the ranking settings, cached a
+minute) is carried on every `ScoreResult` as `mode`. `shadow` scores, stores and logs exactly as `active`; only
+app-github reads it, and posts nothing. `off` stores and publishes the PR unranked with `mode_off` (still listed).
+Settings that cannot be read, or are invalid, give `active`: today's behaviour.
+
 `riffle_scorer/` is not part of the service image: it is the model library the trainer imports.
 
 ## Run locally
