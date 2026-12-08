@@ -179,6 +179,8 @@ func cloudSummary(c *core.Ctx, addrs cloudAddrs) {
 		"  1. Install the App on the repositories to rank: " + install,
 		model,
 		"  3. Sign in to the dashboard at " + addrs.AppBaseURL + " and pick per-repository settings.",
+		"  4. Optional: upload .github/assets/app-logo.png as the App's logo (" + settings + ", Display information);",
+		"     a manifest cannot set one, so the App shows GitHub's generated image until then.",
 	} {
 		c.UI.Info(l)
 	}
