@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { Mark } from "@/components/mark";
 import { Shell } from "@/components/shell";
 import { AccountAvatar, ButtonLink, LINK, Notice } from "@/components/ui";
-import { BASE_PATH, getSession } from "@/lib/auth";
+import { BASE_PATH, getJar } from "@/lib/auth";
+import { activeAccount, otherAccounts } from "@/lib/session";
 import { config, installUrl, missingConfig } from "@/lib/github";
 
 const ERRORS: Record<string, string> = {
@@ -14,7 +15,8 @@ const ERRORS: Record<string, string> = {
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
-  const session = await getSession();
+  const jar = await getJar();
+  const session = activeAccount(jar);
   const c = config();
   const install = installUrl(c);
 
@@ -57,7 +59,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
   if (session.installations.length === 1) redirect(`/i/${session.installations[0].id}`);
 
   return (
-    <Shell session={session}>
+    <Shell session={session} others={otherAccounts(jar, session)}>
       {session.installations.length === 0 ? (
         <div className="max-w-xl space-y-4">
           <h1 className="text-2xl font-semibold tracking-tight">Install Riffle to get started</h1>

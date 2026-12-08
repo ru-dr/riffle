@@ -39,6 +39,20 @@ cd services/app && bun test
 APP_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:5432/postgres bun test   # also on Postgres (drops its public schema)
 ```
 
+## Who sees an account
+
+Sign-in is GitHub's. The dashboard shows a person only their own personal account and the orgs they are an
+active member of (`ownInstallations` in `lib/github.ts`). GitHub also lists an installation for anyone who can
+reach one of its repositories, such as a collaborator on someone else's repo or an outside collaborator on an
+org's. Those are dropped, so a collaborator never sees the other person's account or any of its repositories. If
+GitHub cannot confirm an org membership, that org is hidden.
+
+Several GitHub accounts can be signed in on one browser. "Add another account" in the account menu opens
+GitHub's account picker (`prompt=select_account`), and the menu switches between the accounts (`POST
+/auth/switch`). Each account keeps its own token and installations. "Sign out" signs out the account in use,
+and another one takes over. At most five accounts fit in the cookie. Cookies from before this change (session
+version 1) are refused, so everyone signs in once more.
+
 ## Settings
 
 | Variable | Default | Meaning |

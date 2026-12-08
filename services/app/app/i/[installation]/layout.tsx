@@ -1,5 +1,6 @@
 import { Shell } from "@/components/shell";
-import { requireInstallation } from "@/lib/auth";
+import { getJar, requireInstallation } from "@/lib/auth";
+import { otherAccounts } from "@/lib/session";
 import { tenantPlan, type Plan } from "@/lib/queries";
 
 export default async function InstallationLayout({
@@ -19,7 +20,7 @@ export default async function InstallationLayout({
     console.error(JSON.stringify({ level: "error", msg: "plan read failed", tenant_id: installation, error: String(e) }));
   }
   return (
-    <Shell session={session} current={current} plan={plan?.plan}>
+    <Shell session={session} others={otherAccounts(await getJar(), session)} current={current} plan={plan?.plan}>
       {children}
     </Shell>
   );

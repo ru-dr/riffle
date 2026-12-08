@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, LogOut, RefreshCw, Settings } from "lucide-react";
+import { Check, LogOut, RefreshCw, Settings, UserPlus } from "lucide-react";
 import { Lockup } from "./lockup";
 import { Menu } from "./menu";
 import { NavTabs } from "./nav-tabs";
@@ -7,7 +7,7 @@ import { AccountAvatar, Avatar, button, MENU_ITEM, SEGMENT, SEGMENTED, Tag } fro
 import { BASE_PATH } from "@/lib/auth";
 import { PLAN_LABEL, type Plan } from "@/lib/queries";
 import { setPlan } from "@/app/i/[installation]/plan-action";
-import type { Installation, Session } from "@/lib/session";
+import { MAX_ACCOUNTS, type Installation, type Session } from "@/lib/session";
 
 /** One content width for the bar, the page and the footer, so their edges line up. */
 const FRAME = "mx-auto w-full max-w-[120rem] px-4 sm:px-6 lg:px-10";
@@ -15,11 +15,14 @@ const FRAME = "mx-auto w-full max-w-[120rem] px-4 sm:px-6 lg:px-10";
 /** The page frame: one top bar (brand, sections, account), the page, and the footer. */
 export function Shell({
   session,
+  others = [],
   current,
   plan,
   children,
 }: {
   session?: Session | null;
+  /** The other accounts signed in on this browser, to switch to. */
+  others?: Session[];
   current?: Installation;
   plan?: Plan["plan"];
   children: React.ReactNode;
@@ -36,9 +39,9 @@ export function Shell({
           )}
           <div className="ml-auto flex items-center">
             {session && current ? (
-              <AccountMenu session={session} current={current} plan={plan} />
+              <AccountMenu session={session} others={others} current={current} plan={plan} />
             ) : session ? (
-              <SignOut session={session} />
+              <SignOut session={session} others={others} />
             ) : null}
           </div>
         </div>
@@ -66,20 +69,76 @@ function Brand() {
   );
 }
 
-/** Outside an installation: who is signed in, and sign-out. */
-function SignOut({ session }: { session: Session }) {
+/** Outside an installation: who is signed in, the other accounts to switch to, adding one, and sign-out. */
+function SignOut({ session, others }: { session: Session; others: Session[] }) {
   return (
-    <div className="flex items-center gap-3">
-      <span className="hidden min-w-0 items-center gap-2 text-ui text-nickel sm:flex">
-        <Avatar src={session.user.avatar_url} size={22} />
-        <span className="truncate">{session.user.login}</span>
-      </span>
-      <form action={`${BASE_PATH}/auth/logout`} method="post">
-        <button type="submit" className={button("secondary", "sm")}>
-          Sign out
-        </button>
-      </form>
-    </div>
+    <Menu
+      label={`Signed in as ${session.user.login}`}
+      summary={
+        <span className="flex min-w-0 items-center gap-2 text-ui text-nickel">
+          <Avatar src={session.user.avatar_url} size={22} />
+          <span className="max-w-[10rem] truncate">{session.user.login}</span>
+        </span>
+      }
+    >
+      <SignedIn session={session} others={others} />
+    </Menu>
+  );
+}
+
+/**
+ * The GitHub accounts signed in on this browser: switch to another, add one (GitHub's account picker), sign out
+ * of the one in use or of all. Each account sees only its own installations.
+ */
+function SignedIn({ session, others }: { session: Session; others: Session[] }) {
+  const ITEM = `${MENU_ITEM} w-full text-left`;
+  return (
+    <>
+      <p className="px-3 pb-1.5 pt-1 text-xs text-grey">GitHub accounts</p>
+      <ul className="px-1">
+        <li className={`${MENU_ITEM} text-ink`} aria-current="true">
+          <Avatar src={session.user.avatar_url} size={18} />
+          <span className="min-w-0 flex-1 truncate">{session.user.login}</span>
+          <Check className="size-3.5 text-accent" aria-label="in use" />
+        </li>
+        {others.map((o) => (
+          <li key={o.user.id}>
+            <form action={`${BASE_PATH}/auth/switch`} method="post">
+              <input type="hidden" name="to" value={o.user.id} />
+              <input type="hidden" name="next" value="/" />
+              <button type="submit" className={ITEM} title={`Switch to ${o.user.login}`}>
+                <Avatar src={o.user.avatar_url} size={18} />
+                <span className="min-w-0 flex-1 truncate">{o.user.login}</span>
+                <span className="text-xs text-grey">switch</span>
+              </button>
+            </form>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-1 border-t px-1 pt-1">
+        {others.length < MAX_ACCOUNTS - 1 && (
+          <a href={`${BASE_PATH}/auth/login?add=1`} className={MENU_ITEM}>
+            <UserPlus className="size-3.5 text-grey" aria-hidden />
+            Add another account
+          </a>
+        )}
+        <form action={`${BASE_PATH}/auth/logout`} method="post">
+          <button type="submit" className={ITEM}>
+            <LogOut className="size-3.5 text-grey" aria-hidden />
+            Sign out {session.user.login}
+          </button>
+        </form>
+        {others.length > 0 && (
+          <form action={`${BASE_PATH}/auth/logout`} method="post">
+            <input type="hidden" name="all" value="1" />
+            <button type="submit" className={ITEM}>
+              <LogOut className="size-3.5 text-grey" aria-hidden />
+              Sign out of all accounts
+            </button>
+          </form>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -92,7 +151,17 @@ function PlanBadge({ plan }: { plan: Plan["plan"] }) {
 }
 
 /** The account: who and which plan in the bar; other accounts, the plan switch and sign-out in its menu. */
-function AccountMenu({ session, current, plan }: { session: Session; current: Installation; plan?: Plan["plan"] }) {
+function AccountMenu({
+  session,
+  others,
+  current,
+  plan,
+}: {
+  session: Session;
+  others: Session[];
+  current: Installation;
+  plan?: Plan["plan"];
+}) {
   const same = current.account_login === session.user.login;
   return (
     <Menu
@@ -156,12 +225,9 @@ function AccountMenu({ session, current, plan }: { session: Session; current: In
           <RefreshCw className="size-3.5 text-grey" aria-hidden />
           Refresh accounts
         </a>
-        <form action={`${BASE_PATH}/auth/logout`} method="post">
-          <button type="submit" className={MENU_ITEM}>
-            <LogOut className="size-3.5 text-grey" aria-hidden />
-            Sign out{!same ? ` ${session.user.login}` : ""}
-          </button>
-        </form>
+      </div>
+      <div className="mt-1 border-t pt-1">
+        <SignedIn session={session} others={others} />
       </div>
     </Menu>
   );

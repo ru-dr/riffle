@@ -4,23 +4,31 @@ import { notFound, redirect } from "next/navigation";
 import { config } from "./github";
 import { isTenantId } from "./db";
 import {
+  activeAccount,
   canSee,
   safeNext,
   SESSION_COOKIE,
   SESSION_SECONDS,
-  seal,
+  sealFitting,
   unseal,
   type Installation,
+  type Jar,
   type Session,
 } from "./session";
 
 import { BASE_PATH } from "./base-path";
 export { BASE_PATH };
 
-export async function getSession(): Promise<Session | null> {
+/** Every account signed in on this browser, or null. */
+export async function getJar(): Promise<Jar | null> {
   const key = config().sessionKey;
   if (!key) return null;
   return unseal((await cookies()).get(SESSION_COOKIE)?.value, key);
+}
+
+/** The account in use. */
+export async function getSession(): Promise<Session | null> {
+  return activeAccount(await getJar());
 }
 
 /** The signed-in user and the installation they asked for; 404 for any other id, so real ids are not revealed. */
@@ -43,8 +51,13 @@ export function cookieOptions(maxAge = SESSION_SECONDS) {
   };
 }
 
-export function sealSession(s: Session): string {
-  return seal(s, config().sessionKey);
+/** Seconds until the last account in the jar expires: the cookie's max-age. */
+export function jarMaxAge(j: Jar, now = Date.now()): number {
+  return Math.max(0, Math.max(...j.accounts.map((a) => a.expires)) - Math.floor(now / 1000));
+}
+
+export function sealJar(j: Jar): string {
+  return sealFitting(j, config().sessionKey);
 }
 
 export { safeNext };

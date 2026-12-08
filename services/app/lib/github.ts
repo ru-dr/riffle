@@ -58,11 +58,13 @@ export function manageUrl(
   return `${c.githubUrl}/${owner}/installations/${encodeURIComponent(installation.id)}`;
 }
 
-export function authorizeUrl(c: Config, state: string): string {
+/** `selectAccount`: GitHub shows its account picker instead of using the account signed in on github.com. */
+export function authorizeUrl(c: Config, state: string, opts: { selectAccount?: boolean } = {}): string {
   const u = new URL(`${c.githubUrl}/login/oauth/authorize`);
   u.searchParams.set("client_id", c.clientId);
   u.searchParams.set("redirect_uri", `${c.baseUrl}/auth/callback`);
   u.searchParams.set("state", state);
+  if (opts.selectAccount) u.searchParams.set("prompt", "select_account");
   return u.toString();
 }
 
@@ -130,4 +132,30 @@ export async function userInstallations(c: Config, token: string, f: Fetch = fet
     if (r.installations.length < 100 || out.length >= r.total_count) break;
   }
   return out.sort((a, b) => a.account_login.localeCompare(b.account_login));
+}
+
+/**
+ * The installations this user may open: a personal account's own installation, and those of orgs they are an
+ * active member of. GitHub's list also has every installation where the user can merely access a repository
+ * (a collaborator on someone else's repo, an outside collaborator on an org's); those are dropped, so another
+ * person's account never shows. A membership GitHub does not confirm (error, 404, pending) is not shown.
+ */
+export async function ownInstallations(c: Config, token: string, login: string, f: Fetch = fetch): Promise<Installation[]> {
+  const all = await userInstallations(c, token, f);
+  const keep = await Promise.all(
+    all.map((i) =>
+      i.account_type === "User" ? i.account_login.toLowerCase() === login.toLowerCase() : orgMember(c, token, i.account_login, f),
+    ),
+  );
+  return all.filter((_, k) => keep[k]);
+}
+
+/** Whether the user is an active member (any role) of the org, asked of GitHub; any failure is no. */
+export async function orgMember(c: Config, token: string, org: string, f: Fetch = fetch): Promise<boolean> {
+  try {
+    const m = await api<{ state?: string }>(c, token, `/user/memberships/orgs/${encodeURIComponent(org)}`, f);
+    return m.state === "active";
+  } catch {
+    return false;
+  }
 }
