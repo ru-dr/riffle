@@ -127,9 +127,9 @@ export function ModelSettingsSections({
             </div>
           </BlockRow>
           <Row
-            label="New outcomes needed"
+            label="Outcomes before retraining"
             htmlFor={F.minNewOutcomes}
-            help={`Closed PRs with a known outcome since the last training before a scheduled retrain. Default ${D.lifecycle.retrain.minNewOutcomes}.`}
+            help={`A scheduled retrain waits until this many PRs have closed with a known outcome since the last training. Default ${D.lifecycle.retrain.minNewOutcomes}.`}
             error={errors.min_new_outcomes}
           >
             <Stepper id={F.minNewOutcomes} value={v.minNewOutcomes} onChange={(x) => set("minNewOutcomes", x)} min={B.minNewOutcomes.min} max={B.minNewOutcomes.max} step={50} unit="PRs" error={errors.min_new_outcomes} />
@@ -185,9 +185,9 @@ export function ModelSettingsSections({
             <Stepper id={F.rollbackMaxDrop} value={v.rollbackMaxDrop} onChange={(x) => set("rollbackMaxDrop", x)} min={B.rollbackMaxSkillDrop.min} max={B.rollbackMaxSkillDrop.max} step={0.01} decimals={3} unit="skill" error={errors.rollback_max_drop} decimal />
           </Row>
           <Row
-            label="Outcomes needed"
+            label="Outcomes to judge rollback"
             htmlFor={F.rollbackMinOutcomes}
-            help={`Fewer known outcomes is not enough data: never a pass or a fail. Default ${D.lifecycle.autoRollback.minOutcomes}.`}
+            help={`PRs in the window with a known outcome before live skill is compared; with fewer, no pass and no rollback. Default ${D.lifecycle.autoRollback.minOutcomes}.`}
             error={errors.rollback_min_outcomes}
           >
             <Stepper id={F.rollbackMinOutcomes} value={v.rollbackMinOutcomes} onChange={(x) => set("rollbackMinOutcomes", x)} min={B.rollbackMinOutcomes.min} max={B.rollbackMinOutcomes.max} step={10} unit="PRs" error={errors.rollback_min_outcomes} />

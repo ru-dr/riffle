@@ -1,5 +1,5 @@
 "use client";
-// The one numeric control: [−] value unit [+], the height, border, radius and focus ring of every other control.
+// The one numeric control: [−] value [+] with its unit outside the box, the height, border, radius and focus ring of every other control.
 // The value is typed freely and commits on blur or Enter (clamped and rounded); arrows step, Shift steps by ten,
 // and holding a button repeats. The form posts the committed value from a hidden input.
 import { Minus, Plus } from "lucide-react";
@@ -113,58 +113,63 @@ export function Stepper({
 
   const chars = Math.max(1, shown.length);
   return (
-    <div
-      className={`flex h-control ${STEPPER_W} shrink-0 items-stretch overflow-hidden rounded-md border bg-bg text-ui transition-colors hover:border-nickel focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--rf-focus)] ${error ? "border-alert" : ""}`}
-    >
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={`Decrease by ${step}`}
-        disabled={atMin}
-        onPointerDown={hold(-step)}
-        onPointerUp={stop}
-        onPointerLeave={stop}
-        onPointerCancel={stop}
-        className={`${BTN} border-r`}
+    <div className={`flex ${STEPPER_W} shrink-0 items-center gap-2`}>
+      <div
+        className={`flex h-control min-w-0 flex-1 items-stretch overflow-hidden rounded-md border bg-bg text-ui transition-colors hover:border-nickel focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--rf-focus)] ${error ? "border-alert" : ""}`}
       >
-        <Minus className="size-3.5" aria-hidden />
-      </button>
-      <label htmlFor={id} className="flex min-w-0 flex-1 cursor-text items-center justify-center gap-1">
-        <input
-          id={id}
-          type="text"
-          role="spinbutton"
-          inputMode={decimal ? "decimal" : "numeric"}
-          autoComplete="off"
-          aria-valuemin={min}
-          aria-valuemax={max}
-          aria-valuenow={Number.isFinite(n) ? n : undefined}
-          aria-valuetext={`${value} ${unit}`.trim()}
-          aria-invalid={!!error}
-          aria-describedby={describedBy ?? `${id}-hint${error ? ` ${id}-error` : ""}`}
-          value={shown}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={onKey}
-          style={{ width: `${chars + 0.5}ch`, outline: "none" }}
-          className="tabular min-w-0 bg-transparent text-right text-ui text-ink"
-        />
-        {unit && <span className="shrink-0 text-ui text-grey">{unit}</span>}
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Decrease by ${step}`}
+          disabled={atMin}
+          onPointerDown={hold(-step)}
+          onPointerUp={stop}
+          onPointerLeave={stop}
+          onPointerCancel={stop}
+          className={`${BTN} border-r`}
+        >
+          <Minus className="size-3.5" aria-hidden />
+        </button>
+        <label htmlFor={id} className="flex min-w-0 flex-1 cursor-text items-center justify-center gap-1">
+          <input
+            id={id}
+            type="text"
+            role="spinbutton"
+            inputMode={decimal ? "decimal" : "numeric"}
+            autoComplete="off"
+            aria-valuemin={min}
+            aria-valuemax={max}
+            aria-valuenow={Number.isFinite(n) ? n : undefined}
+            aria-valuetext={`${value} ${unit}`.trim()}
+            aria-invalid={!!error}
+            aria-describedby={describedBy ?? `${id}-hint${error ? ` ${id}-error` : ""}`}
+            value={shown}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={onKey}
+            style={{ width: `${chars + 0.5}ch`, outline: "none" }}
+            className="tabular min-w-0 bg-transparent text-center text-ui text-ink"
+          />
+        </label>
+        <input type="hidden" name={id} value={value} />
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Increase by ${step}`}
+          disabled={atMax}
+          onPointerDown={hold(step)}
+          onPointerUp={stop}
+          onPointerLeave={stop}
+          onPointerCancel={stop}
+          className={`${BTN} border-l`}
+        >
+          <Plus className="size-3.5" aria-hidden />
+        </button>
+      </div>
+      {/* Fixed width, so the boxes of a column of steppers line up whatever their unit ("error" is the longest). */}
+      <label htmlFor={id} className="w-11 shrink-0 text-ui text-grey">
+        {unit}
       </label>
-      <input type="hidden" name={id} value={value} />
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={`Increase by ${step}`}
-        disabled={atMax}
-        onPointerDown={hold(step)}
-        onPointerUp={stop}
-        onPointerLeave={stop}
-        onPointerCancel={stop}
-        className={`${BTN} border-l`}
-      >
-        <Plus className="size-3.5" aria-hidden />
-      </button>
     </div>
   );
 }
