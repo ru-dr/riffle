@@ -70,9 +70,11 @@ func manifest(name, baseURL string, port int) map[string]any {
 	base := strings.TrimRight(baseURL, "/")
 	app := base + "/app"
 	return map[string]any{
-		"name":                     name,
-		"url":                      app,
-		"description":              "Ranks pull requests by learned risk. Self-hosted; it never merges, approves or hides a PR.",
+		"name": name,
+		"url":  app,
+		"description": "Riffle orders your pull request review queue. For every PR it predicts whether it will land clean, " +
+			"land after rework or go nowhere, and puts the ones most likely to land first. Self-hosted in your own cloud: " +
+			"it posts a neutral check and never merges, approves or hides a pull request.",
 		"hook_attributes":          map[string]any{"url": base + "/webhook", "active": true},
 		"redirect_url":             fmt.Sprintf("http://127.0.0.1:%d/callback", port),
 		"callback_urls":            []string{app + "/auth/callback"},
